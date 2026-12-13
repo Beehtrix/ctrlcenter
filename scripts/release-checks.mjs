@@ -7,7 +7,8 @@
 //   note and the running app. The try-out skill leaves the result on the
 //   entry's issue, as the maintainer's account, in a comment that opens
 //   "Tried";
-// - none landed in the 24 hours before the release. Fixes may.
+// - none landed in the 24 hours before the release. Fixes may. Only the
+//   maintainer can set this aside, for one week's release: SUSPENDED below.
 //
 //   node scripts/release-checks.mjs [--at <when>]
 //
@@ -20,6 +21,18 @@ import { pathToFileURL } from "node:url";
 const REPO = "boostctrl/ctrlcenter";
 const OWNER = REPO.split("/")[0];
 const DAY_MS = 86_400_000;
+
+// The releases the maintainer let keep what landed in their last 24 hours,
+// by the day each goes out in New York, with who decided and when. Each is
+// one week's release alone: the rule is back for the next.
+export const SUSPENDED = new Map([
+  ["2026-12-13", "the maintainer, 2026-12-12: 3.7.0 keeps everything that landed, View as (#786) among it"],
+]);
+
+// Why the 24-hour rule doesn't hold for a release going out at `at`, if it doesn't.
+export function suspension(at, suspended = SUSPENDED) {
+  return suspended.get(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at));
+}
 
 // The entries under Added and Changed in what isn't released yet: Unreleased,
 // and, with `candidates`, the release candidates under it, whose entries are
@@ -89,14 +102,16 @@ function main(args) {
     return 0;
   }
 
+  const suspended = suspension(at);
   const cutoff = new Date(at - DAY_MS).toISOString();
-  const commit = git("rev-list", "-1", "--first-parent", `--before=${cutoff}`, "HEAD");
-  const tooLate = new Set(late(now, commit ? features(git("show", `${commit}:CHANGELOG.md`), { candidates: true }) : []));
+  const commit = suspended ? "" : git("rev-list", "-1", "--first-parent", `--before=${cutoff}`, "HEAD");
+  const tooLate = new Set(suspended ? [] : late(now, commit ? features(git("show", `${commit}:CHANGELOG.md`), { candidates: true }) : []));
   // Since the last release that wasn't a candidate, nor only fixes: one of
   // those is merged into develop, so it isn't a first parent (#853).
   const since = Date.parse(git("log", "-1", "--format=%cI", git("describe", "--first-parent", "--tags", "--abbrev=0", "--match", "v*", "--exclude", "*-*")));
 
   let missing = 0;
+  if (suspended) console.log(`The 24-hour rule is set aside for this release (${suspended}).`);
   console.log(`Features to check (${now.length}):`);
   for (const f of now) {
     const problems = [];

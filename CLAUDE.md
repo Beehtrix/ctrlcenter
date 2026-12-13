@@ -148,7 +148,9 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   changed feature that lands within 24 hours of a release isn't in it: the
   week's goes out on Sunday at 10:23 in New York, so from Saturday at 10:23
   until it's out `develop` takes only fixes, tests and docs. A feature
-  finished in between waits on a branch.
+  finished in between waits on a branch. Only the maintainer sets this
+  aside, for one week's release at a time (`SUSPENDED` in
+  `scripts/release-checks.mjs`; 3.7.0's was).
 - **Every new or changed feature is tried first** (the same day): the try-out
   skill, by an agent with only the release note and the running app. No
   result, no release.
