@@ -303,6 +303,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **Adding an account names the account in the toast**: "Added Riley"
+  instead of the sign-in name "Added riley". (#978)
+
 - **Revealing an inbound webhook's token keeps your place**: the focus moves
   to the URL's **Copy**, where it fell to the top of the page when
   **Reveal** went away. (#928)
