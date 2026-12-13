@@ -140,10 +140,14 @@ export function Security() {
           kept from before the last import, or{" "}
           <Code>config.v2.bak.yaml</Code>, kept from the upgrade to 3.0.
           Encrypting the stored credentials covers <Code>config.yaml</Code>{" "}
-          alone, and a copy of the config folder carries the others.{" "}
-          <strong>Delete</strong> on the row deletes that file, after asking
-          and confirming it&apos;s you; nothing deletes it otherwise. Keep it
-          if you may go back to the version it came from.
+          alone, and a copy of the config folder carries the others. The row
+          says when the copy was kept and whether it holds a two-factor
+          secret, which wants turning off and on again if anyone may have had
+          a copy. <strong>Delete</strong> on the row deletes that file, after
+          asking, and confirming it&apos;s you if you haven&apos;t lately; a
+          copy that can&apos;t be read gets a row too. Nothing else deletes
+          one, though an import replaces <Code>config.yaml.bak</Code>. Keep
+          it if you may go back to the version it came from.
         </P>
       </Part>
       <Part title="Recent activity">

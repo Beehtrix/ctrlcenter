@@ -74,3 +74,50 @@ describe("SecurityChecklist's old copies", () => {
   });
 });
 
+// #888's try-out: cancelling "Confirm it's you" said it as an error, and a
+// copy already deleted from another tab said it wasn't there.
+describe("SecurityChecklist's old copies, from the try-out", () => {
+  const copy = { id: "copy:config.yaml.bak", level: "warn", title: "config.yaml.bak holds credentials in plain text", detail: "", file: "config.yaml.bak" };
+  const mount = (answer: () => Response) => {
+    let gone = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url !== "/api/security/old-copies") return Response.json({ rows: gone ? [] : [copy] });
+        const res = answer();
+        if (res.status === 404) gone = true;
+        return res;
+      })
+    );
+    const onChange = vi.fn();
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} onChange={onChange} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    return onChange;
+  };
+  const press = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Delete config.yaml.bak" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+  };
+
+  it("says nothing when \"Confirm it's you\" is cancelled, and keeps the row", async () => {
+    const onChange = mount(() => Response.json({ error: "Confirm it's you to continue", reauthRequired: true }, { status: 403 }));
+    await press();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Delete config.yaml.bak" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/Confirm it's you to continue/)).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("takes a copy deleted from another tab as done", async () => {
+    const onChange = mount(() => Response.json({ error: "That copy isn't there" }, { status: 404 }));
+    await press();
+    expect(await screen.findByText("config.yaml.bak is already gone")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete config.yaml.bak" })).toBeNull());
+    expect(onChange).toHaveBeenCalled();
+  });
+});
+

@@ -16,7 +16,10 @@ import path from "node:path";
 import { configFromText } from "./config";
 import { plaintextCredentials } from "./config-crypto";
 
-export type OldCopy = { name: string; plaintext: number };
+// `plaintext` is null for a copy that can't be read as a config: there's no
+// telling what it holds, so it's said too (#888's try-out). `modified` is
+// when it was written, which tells two 2.x copies apart.
+export type OldCopy = { name: string; plaintext: number | null; twoFactor: number; modified: number };
 
 // Resolved when asked, as tests point CONFIG_PATH at a scratch folder.
 // turbopackIgnore: a runtime path, not a build input.
@@ -27,8 +30,8 @@ function configPath(): string {
 const V2_COPY = /^config\.v2\.bak(\.[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[0-9]+)?)?\.yaml$/;
 const isOldCopy = (name: string, base: string) => name === `${base}.bak` || V2_COPY.test(name);
 
-// The copies that hold a credential in plaintext, by name, with how many.
-// One that can't be read as a config is left out: there's no telling.
+// The copies that hold a credential in plaintext, by name, with how many,
+// and those that can't be read as a config.
 export async function oldConfigCopies(): Promise<OldCopy[]> {
   const file = configPath();
   const dir = path.dirname(file);
@@ -40,18 +43,27 @@ export async function oldConfigCopies(): Promise<OldCopy[]> {
   }
   const out: OldCopy[] = [];
   for (const name of names.filter((n) => isOldCopy(n, path.basename(file))).sort()) {
+    let text: string;
+    let modified: number;
     try {
-      const plaintext = plaintextCredentials(configFromText(await fs.readFile(path.join(dir, name), "utf8")));
-      if (plaintext > 0) out.push({ name, plaintext });
+      const at = path.join(dir, name);
+      [text, modified] = await Promise.all([fs.readFile(at, "utf8"), fs.stat(at).then((s) => s.mtimeMs)]);
     } catch {
-      // Gone meanwhile, or not a config: nothing to say of it.
+      continue; // Gone meanwhile.
+    }
+    try {
+      const { all, twoFactor } = plaintextCredentials(configFromText(text));
+      if (all > 0) out.push({ name, plaintext: all, twoFactor, modified });
+    } catch {
+      out.push({ name, plaintext: null, twoFactor: 0, modified });
     }
   }
   return out;
 }
 
 // Delete one, by its name as oldConfigCopies gives it: only a copy that's
-// there and holds a plaintext credential, never another file or a path.
+// there and holds a plaintext credential, or can't be read, never another
+// file or a path.
 // Whether it was deleted.
 export async function deleteOldConfigCopy(name: string): Promise<boolean> {
   if (!(await oldConfigCopies()).some((c) => c.name === name)) return false;

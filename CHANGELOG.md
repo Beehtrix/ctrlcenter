@@ -113,8 +113,11 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   but `config.yaml.bak`, kept from before the last import, and
   `config.v2.bak.yaml`, kept from the upgrade to 3.0, still hold what they
   were written with, and a copy of the config folder carries them. Each
-  gets a row with **Delete**, which deletes that file once you've said yes
-  and confirmed it's you. Nothing deletes one otherwise. (#888)
+  gets a row saying when it was kept and what it holds, a two-factor secret
+  among them, with **Delete**, which deletes that file once you've said yes,
+  and confirmed it's you if you haven't lately. A copy that can't be read
+  is named too. Nothing else deletes one, but an import replaces
+  `config.yaml.bak` with a new one. (#888)
 
 ### Changed
 

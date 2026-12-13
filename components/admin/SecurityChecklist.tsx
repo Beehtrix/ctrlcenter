@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button, Hint } from "./ui";
 import { DOCS_PLACES } from "@/lib/docs-site";
@@ -56,13 +56,22 @@ const copyMessage = (file: string) =>
     ? `It's the 2.x config, kept from the upgrade to go back to 2.x with. Once it's deleted, going back to 2.x needs a backup of your own. CtrlCenter goes on reading config.yaml as before.`
     : `It's the copy of config.yaml from before the last import or format change, kept to go back to. The next import makes a new one, with the credentials encrypted. CtrlCenter goes on reading config.yaml as before.`;
 
-export default function SecurityChecklist({ version }: { version: number }) {
+// `onChange`: a copy was deleted, for the page to read what follows from it
+// again (Recent activity, the sidebar's counts).
+export default function SecurityChecklist({ version, onChange }: { version: number; onChange?: () => void }) {
   const [rows, setRows] = useState<ChecklistRow[] | null>(null);
   // Bumped after a copy is deleted, to read the rows again.
   const [reread, setReread] = useState(0);
   const [deleting, setDeleting] = useState<string | null>(null);
   const toast = useToast();
   const confirm = useConfirm();
+  // Where the focus goes once a row it was on has gone (#888's try-out).
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  const gone = () => {
+    setReread((n) => n + 1);
+    onChange?.();
+    requestAnimationFrame(() => summaryRef.current?.focus());
+  };
 
   async function deleteCopy(file: string) {
     const ok = await confirm({ title: `Delete ${file}?`, message: copyMessage(file), confirmLabel: "Delete", danger: true });
@@ -75,11 +84,20 @@ export default function SecurityChecklist({ version }: { version: number }) {
         body: JSON.stringify({ file }),
       });
       if (!res.ok) {
-        toast(apiErrorMessage(await res.json().catch(() => null), `Couldn't delete ${file}`), "error");
+        const body = (await res.json().catch(() => null)) as { reauthRequired?: boolean } | null;
+        // Cancelled at "Confirm it's you": nothing to say, and nothing done.
+        if (res.status === 403 && body?.reauthRequired) return;
+        // Deleted meanwhile, from another tab: what was asked has happened.
+        if (res.status === 404) {
+          toast(`${file} is already gone`);
+          gone();
+          return;
+        }
+        toast(apiErrorMessage(body, `Couldn't delete ${file}`), "error");
         return;
       }
       toast(`${file} deleted`);
-      setReread((n) => n + 1);
+      gone();
     } catch {
       toast(`Couldn't delete ${file}`, "error");
     } finally {
@@ -113,7 +131,7 @@ export default function SecurityChecklist({ version }: { version: number }) {
   const warn = rows.filter((r) => r.level === "warn").length;
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-ink-70">
+      <p ref={summaryRef} tabIndex={-1} className="text-sm text-ink-70 outline-none">
         {bad === 0 && warn === 0
           ? "Nothing to fix."
           : [
@@ -152,12 +170,15 @@ export default function SecurityChecklist({ version }: { version: number }) {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="mt-2"
-                  disabled={deleting !== null}
-                  aria-label={`${deleting === r.file ? "Deleting" : "Delete"} ${r.file}`}
+                  // A finger's 44px on a touch screen.
+                  className="mt-2 pointer-coarse:min-h-11"
+                  // Only the one pressed waits: "Deleting…" read as done
+                  // while "Confirm it's you" was still asking.
+                  disabled={deleting === r.file}
+                  aria-label={`Delete ${r.file}`}
                   onClick={() => void deleteCopy(r.file!)}
                 >
-                  {deleting === r.file ? "Deleting…" : "Delete"}
+                  Delete
                 </Button>
               )}
             </div>

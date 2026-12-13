@@ -1307,6 +1307,8 @@ describe("readConfigInternal stays off public surfaces", () => {
     "app/api/tokens/route.ts",
     // Admin-only security checklist (#367): reads once, then gates on the hash.
     "app/api/security/credentials/route.ts",
+    // Deletes an old config copy (#888): admin-only, behind a recent confirmation.
+    "app/api/security/old-copies/route.ts",
     "app/api/security/route.ts",
     // Admin-only step-up confirmation (#366): verifies the credentials.
     "app/api/reauth/route.ts",

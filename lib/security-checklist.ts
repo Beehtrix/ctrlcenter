@@ -356,18 +356,38 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             }
   );
 
-  // An old copy still holding credentials in plaintext (#888): said, and
-  // deleted only when the admin presses the row's button.
+  // An old copy still holding credentials in plain text, or one that can't
+  // be read to tell (#888): said, with when it was written, which tells two
+  // 2.x copies apart, and deleted only when the admin presses its button.
   for (const copy of f.oldCopies ?? []) {
-    const held = `${n(copy.plaintext)} in plaintext`;
+    const v2 = copy.name.startsWith("config.v2.bak");
+    const on = new Date(copy.modified).toISOString().slice(0, 10);
+    const what = v2
+      ? `The 2.x config, kept on ${on} from the upgrade to 3.0 to go back to,`
+      : `The copy of config.yaml kept on ${on} from before an import or a format change,`;
+    const keep = v2 ? "Delete it if you won't go back to 2.x." : "Delete it if you won't go back to that copy; the next import makes a new one.";
+    if (copy.plaintext === null) {
+      rows.push({
+        id: `copy:${copy.name}`,
+        level: "warn",
+        title: `${copy.name} can't be read`,
+        file: copy.name,
+        detail: `${what} isn't a config CtrlCenter can read, so it can't tell whether it holds passwords or keys in plain text. Open it to see. ${keep}`,
+      });
+      continue;
+    }
+    const k = copy.plaintext;
+    const them = k === 1 ? "it" : "them";
+    const twoFactor =
+      copy.twoFactor > 0
+        ? ` ${copy.twoFactor === 1 ? "One is a two-factor secret" : `${copy.twoFactor} are two-factor secrets`}: if anyone may have had a copy, turn ${copy.twoFactor === 1 ? "that account's" : "those accounts'"} two-factor off and on again for a new one, as deleting the file can't reach a copy already made.`
+        : "";
     rows.push({
       id: `copy:${copy.name}`,
       level: "warn",
-      title: copy.name,
+      title: `${copy.name} holds credentials in plain text`,
       file: copy.name,
-      detail: copy.name.startsWith("config.v2.bak")
-        ? `The 2.x config, kept from the upgrade to 3.0 to go back to, holds ${held}, from before they were encrypted. A copy of the config folder carries them. Delete it if you won't go back to 2.x.`
-        : `The copy of config.yaml from before the last import or format change holds ${held}, from before they were encrypted. A copy of the config folder carries them. Delete it if you won't go back to that copy; the next import makes a new one.`,
+      detail: `${what} holds ${n(k)} in plain text, from before ${k === 1 ? "it was" : "they were"} encrypted, and a copy of the config folder carries ${them}.${twoFactor} ${keep}`,
     });
   }
 

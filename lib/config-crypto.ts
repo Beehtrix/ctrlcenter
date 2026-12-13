@@ -223,15 +223,22 @@ const storable = (v: string) => v !== "" && !isEnvRef(v);
 
 // How many credentials a config holds in plaintext, as an old copy of the
 // file keeps them (#888): every one, a two-factor secret being set up or
-// switched off included, as any of them is readable in the copy. Counted by
-// value, so the founding account's secret, in the file twice, is one.
-export function plaintextCredentials(config: Config): number {
+// switched off included, as any of them is readable in the copy; and how
+// many of them are two-factor secrets, which deleting the copy can't take
+// back from a copy of it already made. Counted by value, so the founding
+// account's secret, in the file twice, is one.
+export function plaintextCredentials(config: Config): { all: number; twoFactor: number } {
   const found = new Set<string>();
   mapConfig(config, (v) => {
     if (storable(v) && !isSealed(v)) found.add(v);
     return v;
   });
-  return found.size;
+  const twoFactor = new Set(
+    [config.auth.totp, ...config.auth.users.map((u) => u.totp)]
+      .flatMap((t) => [t.secret, t.pendingSecret])
+      .filter((v) => storable(v) && !isSealed(v))
+  );
+  return { all: found.size, twoFactor: twoFactor.size };
 }
 
 // The config as config.yaml holds it: every credential encrypted under the

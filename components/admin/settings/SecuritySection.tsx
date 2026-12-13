@@ -9,6 +9,7 @@ import { secondFactorSummary } from "@/lib/sign-in-summary";
 import SecurityChecklist from "../SecurityChecklist";
 import SecurityActivity from "../SecurityActivity";
 import StoredCredentials from "../StoredCredentials";
+import { useAdmin } from "../AdminContext";
 
 // What is about the site (#578): the checklist, everyone's sessions and the
 // idle timeout, the stored credentials and the recent activity. An admin's
@@ -17,13 +18,21 @@ import StoredCredentials from "../StoredCredentials";
 export default function SecuritySection({ me }: { me: { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } }) {
   // Bumped when the stored credentials change, so the checklist re-reads.
   const [version, setVersion] = useState(0);
+  const { refreshOverview } = useAdmin();
   const second = secondFactorSummary(me.twoFactor, me.passkeys, me.twoFactorRequired);
   const checklist = (
     <Card
       title="Checklist"
       intro="What this deployment looks like from the app's side. Clear the red rows before putting the portal on a public port."
     >
-      <SecurityChecklist version={version} />
+      {/* A copy deleted there is in Recent activity and the counts (#888's try-out). */}
+      <SecurityChecklist
+        version={version}
+        onChange={() => {
+          setVersion((v) => v + 1);
+          refreshOverview();
+        }}
+      />
     </Card>
   );
   const sessions = (

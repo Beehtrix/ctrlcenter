@@ -46,9 +46,12 @@ describe("old copies of the config (#888)", () => {
     // Not a copy, whatever it holds; and one copy with nothing in plaintext.
     await put("notes.yaml", OLD);
     await put("config.v2.bak.2026-01-02.yaml", YAML.dump({ settings: { title: "Old" } }));
+    // And one that isn't a config at all: there's no telling what it holds.
+    await put("config.v2.bak.2026-02-03.yaml", "auth:\n  totp:\n    secret: A\n    secret: B\n");
     const found = await copies.oldConfigCopies();
-    expect(found.map((c) => c.name)).toEqual(["config.v2.bak.yaml", "config.yaml.bak"]);
-    expect(found.find((c) => c.name === "config.yaml.bak")?.plaintext).toBe(1);
+    expect(found.map((c) => c.name)).toEqual(["config.v2.bak.2026-02-03.yaml", "config.v2.bak.yaml", "config.yaml.bak"]);
+    expect(found.find((c) => c.name === "config.yaml.bak")).toMatchObject({ plaintext: 1, twoFactor: 1 });
+    expect(found.find((c) => c.name === "config.v2.bak.2026-02-03.yaml")?.plaintext).toBeNull();
     expect(found.find((c) => c.name === "config.v2.bak.yaml")?.plaintext).toBeGreaterThan(10);
   });
 
@@ -57,10 +60,16 @@ describe("old copies of the config (#888)", () => {
     const facts = await checklist.collectSecurityFacts(await readConfigInternal(), { sessions: false });
     const rows = checklist.securityChecklist(facts).filter((r) => r.file);
     expect(rows.map((r) => [r.id, r.level, r.file])).toEqual([
+      ["copy:config.v2.bak.2026-02-03.yaml", "warn", "config.v2.bak.2026-02-03.yaml"],
       ["copy:config.v2.bak.yaml", "warn", "config.v2.bak.yaml"],
       ["copy:config.yaml.bak", "warn", "config.yaml.bak"],
     ]);
-    expect(rows[1].detail).toContain("1 stored credential in plaintext");
+    expect(rows[0].title).toBe("config.v2.bak.2026-02-03.yaml can't be read");
+    expect(rows[2].title).toBe("config.yaml.bak holds credentials in plain text");
+    // One credential, said as one, and what to do about a two-factor secret.
+    expect(rows[2].detail).toMatch(/holds 1 stored credential in plain text, from before it was encrypted, and a copy of the config folder carries it\. One is a two-factor secret: .*turn that account's two-factor off and on again/);
+    // When each was written, which tells two copies apart.
+    expect(rows[1].detail).toMatch(/kept on \d{4}-\d{2}-\d{2} from the upgrade to 3\.0/);
   });
 
   it("is for an admin who has just confirmed it's them", async () => {
@@ -79,6 +88,11 @@ describe("old copies of the config (#888)", () => {
     expect(await there("config.yaml")).toBe(true);
     expect(await there("notes.yaml")).toBe(true);
     expect(await there("config.v2.bak.2026-01-02.yaml")).toBe(true);
+  });
+
+  it("deletes a copy it can't read, when asked", async () => {
+    expect((await remove("config.v2.bak.2026-02-03.yaml")).status).toBe(200);
+    expect(await there("config.v2.bak.2026-02-03.yaml")).toBe(false);
   });
 
   it("deletes one when asked, and records it", async () => {
