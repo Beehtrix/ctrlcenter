@@ -165,7 +165,7 @@ describe("the Overview (#591)", () => {
         title: "Nginx Proxy Manager needs attention",
         detail: "A certificate has expired, and 2 proxy hosts are offline.",
         action: "Open Integrations",
-        href: "/admin/integrations",
+        href: "/admin/integrations?show=problems",
       }),
     ]);
     expect(o.stats[1]).toMatchObject({
@@ -411,7 +411,7 @@ describe("the Overview folds a long run of one kind (#603)", () => {
     expect(o.attention[7]).toMatchObject({
       title: "7 more integrations aren't working",
       detail: "Service 4, Service 5, Service 6, Service 7 and 3 more.",
-      href: "/admin/integrations",
+      href: "/admin/integrations?show=problems",
     });
     // The counts still count every item: 8 + 10 + 1.
     expect(o.badges.overview).toEqual({ text: "19", level: "bad" });

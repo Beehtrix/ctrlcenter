@@ -39,3 +39,12 @@ describe("the deck's \"and N more\"", () => {
     expect(screen.getByText("and 2 more, from Sonarr 6 and Sonarr 7")).toBeTruthy();
   });
 });
+
+// #936: the ring's name said how many answer, and nothing of what's red.
+describe("the deck's ring", () => {
+  it("says what's offline, red or amber, as its legend does", () => {
+    render(<CommandDeck snapshot={seven} now={0} />);
+    expect(screen.getByRole("img", { name: "0 of 7 services answering, 7 offline" })).toBeTruthy();
+  });
+});
+

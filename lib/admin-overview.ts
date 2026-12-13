@@ -39,6 +39,11 @@ export type AttentionItem = {
   folded?: AttentionItem[];
 };
 
+// The Integrations page with its Problems filter on (#936): an integration
+// that answers with a problem is fixed in the service, and the deck opened
+// with everything shown.
+export const PROBLEMS_HREF = "/admin/integrations?show=problems";
+
 // Past a few rows of one kind, the rest fold into one (#603): a host that
 // stops takes eight apps and ten integrations with it, and eighteen rows
 // saying the same thing pushed the ones still worth reading two screens
@@ -68,7 +73,7 @@ const FOLDS: Partial<
           : `${n} more ${n === 1 ? "integration needs" : "integrations need"} attention`,
     where: "Integrations",
     action: "Open Integrations",
-    href: "/admin/integrations",
+    href: PROBLEMS_HREF,
   },
 };
 
@@ -357,7 +362,7 @@ export function buildOverview(f: OverviewFacts): Overview {
       detail: (i.trouble ?? []).map((t) => sentence(t.message)).join(" "),
       where: "Integrations",
       action: "Open Integrations",
-      href: "/admin/integrations",
+      href: PROBLEMS_HREF,
     });
   }
   const unhealthy = failing.length + troubled.filter((i) => i.level === "bad").length;

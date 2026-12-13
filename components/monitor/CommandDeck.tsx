@@ -64,7 +64,25 @@ function StatusCore({
   return (
     <div
       role="img"
-      aria-label={n > 0 ? `${online} of ${n} services answering` : "No services connected"}
+      // What the arcs' colours say too (#936): the count answering said
+      // nothing of what's red or amber among them.
+      aria-label={
+        n > 0
+          ? [
+              `${online} of ${n} services answering`,
+              // Counted as the legend beside it counts them.
+              ...(
+                [
+                  [entries.filter((e) => e.state === "live" && e.alert).length, "need fixing"],
+                  [entries.filter((e) => e.state === "live" && e.warn && !e.alert).length, "worth a look"],
+                  [entries.filter((e) => e.state === "unreachable").length, "offline"],
+                ] as const
+              ).map(([count, what]) => count > 0 && `${count} ${what}`),
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : "No services connected"
+      }
       className="relative mx-auto h-28 w-28 shrink-0 sm:h-44 sm:w-44 lg:h-48 lg:w-48"
     >
       <span aria-hidden className={`absolute inset-6 rounded-full opacity-25 blur-2xl ${glow}`} />

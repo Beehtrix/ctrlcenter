@@ -309,6 +309,11 @@ export default function IntegrationsManager({
   });
   const problems = cards.filter((c) => c.problem).length;
   const [view, setView] = useState<"all" | "problems">("all");
+  // Opened at ?show=problems, from the Overview's rows (#936): Problems on.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, from the address it opened at
+    if (new URLSearchParams(window.location.search).get("show") === "problems") setView("problems");
+  }, []);
   // The deck's "and N more" (#936): the Problems filter, and the reader
   // taken to it, keyboard focus and all.
   const cardsHeading = useRef<HTMLHeadingElement>(null);

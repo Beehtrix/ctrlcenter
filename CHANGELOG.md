@@ -337,7 +337,10 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   the **Problems** filter and takes you to it. The focus ring on the deck's
   list is drawn whole. In light mode, amber dots, bars and the ring's arcs
   are a brighter amber that can't be taken for red, as the dark brown they
-  were could. (#936)
+  were could. The ring tells a screen reader what's offline, red or amber,
+  not only how many answer; the Overview's rows for an integration open the
+  deck with **Problems** on, and say "worth a look" once; and a phone's
+  bottom bar no longer lets the page's text show through it. (#936)
 - **The Integrations deck's totals count the lighter integrations.** DNS
   queries adds Pi-hole's to AdGuard's, and Downloads adds Transmission's and
   Deluge's speeds to qBittorrent's; each shows with only a lighter one

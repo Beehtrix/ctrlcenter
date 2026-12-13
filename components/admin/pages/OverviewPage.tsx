@@ -83,7 +83,8 @@ function AttentionRow({ item: a, nested = false }: { item: AttentionItem; nested
         <Dot level={a.level} />
         <div className="min-w-0 flex-[1_1_18rem]">
           <p className="font-semibold text-ink-90">
-            <span className="sr-only">{LEVEL[a.level]}: </span>
+            {/* Said once: "Sonarr is worth a look" says it already (#936). */}
+            {!a.title.toLowerCase().includes(LEVEL[a.level].toLowerCase()) && <span className="sr-only">{LEVEL[a.level]}: </span>}
             {a.title}
           </p>
           <p className="text-[13px] break-words text-ink-50">{a.detail}</p>

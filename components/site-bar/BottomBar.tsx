@@ -327,7 +327,9 @@ export default function BottomBar({
       <nav
         aria-label="Main"
         data-bottom-bar
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-fg/10 bg-[color-mix(in_srgb,var(--background)_92%,transparent)] px-2 pt-0.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden"
+        // Solid, as the admin's bar on a phone is: through 92% the page's
+        // text showed under the tabs as ghost text (#936).
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-fg/10 bg-[var(--background)] px-2 pt-0.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
       >
         {home && <Tab href={home.href} label="Home" glyph="home" current={home.current} />}
         <button
