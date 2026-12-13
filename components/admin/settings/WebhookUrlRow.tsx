@@ -89,7 +89,7 @@ export function WebhookUrlRow({
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-ink-45">
           {hidden
-            ? "The token is hidden; reveal it (asks for your password) or regenerate it, then paste into "
+            ? "The token is hidden; reveal it (it asks for your password if you haven't given it lately) or regenerate it, then paste into "
             : "Paste into "}
           {WEBHOOK_LABELS[service]} → {WEBHOOK_WHERE[service]}.
         </p>
