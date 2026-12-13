@@ -47,10 +47,9 @@ export function useAccountSync(accountId: string | null) {
   // Whether this browser kept its own look and settings for the account
   // when the page loaded, so only the dashboard is synced (#1020).
   const keepsOwn = useRef(false);
-  // This browser's copy, as much of it as this page may send now; null
-  // when it may send nothing.
-  const local = useCallback(
-    () => (accountId ? sendable(accountId, keepsOwn.current, readLocalPrefs()) : null),
+  // `values`, as much of them as this page may send now.
+  const scoped = useCallback(
+    (values: AccountPrefs) => (accountId ? sendable(accountId, keepsOwn.current, values) : values),
     [accountId]
   );
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -66,10 +65,9 @@ export function useAccountSync(accountId: string | null) {
 
   const sendNow = useCallback(
     async (keepalive: boolean): Promise<SendResult> => {
-      const from = held.current;
-      const now = local();
-      if (from === null || now === null || !accountId) return "ok";
-      let diff = prefsDiff(from, now);
+      const base = held.current;
+      if (base === null || !accountId) return "ok";
+      let diff = prefsDiff(scoped(base), scoped(readLocalPrefs()));
       for (const [k, v] of Object.entries(setAside.current)) {
         if (diff[k] === v) delete diff[k];
         else delete setAside.current[k];
@@ -90,13 +88,13 @@ export function useAccountSync(accountId: string | null) {
         ({ result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big }));
       }
       if (result === "ok") {
-        held.current = applied(from, diff);
+        held.current = applied(base, diff);
         settlePending(accountId, diff);
         if (Object.keys(setAside.current).length === 0) setTooLarge(null);
       }
       return result;
     },
-    [accountId, local]
+    [accountId, scoped]
   );
 
   const send = useCallback(
@@ -157,13 +155,12 @@ export function useAccountSync(accountId: string | null) {
   }, [syncing, send]);
 
   const changed = useCallback(() => {
-    const now = local();
-    if (held.current === null || now === null || !accountId) return;
+    if (held.current === null || !accountId) return;
     // Marked pending at once, so a reload before the send keeps it (#654).
-    addPending(accountId, Object.keys(prefsDiff(held.current, now)));
+    addPending(accountId, Object.keys(prefsDiff(scoped(held.current), scoped(readLocalPrefs()))));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
-  }, [send, accountId, local]);
+  }, [send, accountId, scoped]);
 
   return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null) };
 }

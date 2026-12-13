@@ -199,9 +199,10 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("stops a page in another tab sending once this browser switches", async () => {
+  it("stops a page in another tab sending the look once this browser switches, but not the dashboard", async () => {
     localStorage.setItem("ctrlcenter:theme", "light");
-    boot({ values: { "ctrlcenter:theme": "light" } });
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' } });
     const { result } = renderHook(() => useAccountSync("sam"));
     localStorage.setItem(OWN_PREFS_KEY, "sam");
     localStorage.setItem("ctrlcenter:theme", "dark");
@@ -209,6 +210,27 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     await pagehide();
     expect(await flushAccountPrefs()).toBe("ok");
     expect(sent).toEqual([]);
+    // The dashboard follows the account either way.
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","nas"]' } }]);
+  });
+
+  it("leaves what's here when the account's copy wasn't brought, as it's this browser's own", async () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(keepsOwnPrefs("sam")).toBe(true);
+  });
+
+  it("keeps a dashboard change the account hasn't confirmed pending across the switch", async () => {
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, "{}");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:dashboard", "ctrlcenter:theme"] }));
+    status = 413;
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:dashboard"] });
   });
 });
 

@@ -111,6 +111,20 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
   });
 
+  it("keeps a browser's own look, changes and all, through another account signing in over it (#1020)", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    load("sam", { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' });
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    // Kim signs in without Sam signing out first.
+    expect(load("kim", { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["kims"]' })).toMatchObject({ state: "ok" });
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["kims"]');
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+  });
+
   it("follows the account's copy on every later load, changes from other devices included", () => {
     load("sam", { "ctrlcenter:theme": "light" });
     localStorage.setItem("ctrlcenter:font", "stale");

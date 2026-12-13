@@ -206,8 +206,19 @@ export function mirrorAccountPrefs(
     // This account's first load in this browser (or after another
     // account's): the browser's own choices are what's here now, or the
     // visitor's kept from before the other account signed in.
-    const own = mark === null ? read() : parse(store.getItem(visitorKey));
-    if (mark === null) store.setItem(visitorKey, JSON.stringify(own || {}));
+    let own = mark === null ? read() : parse(store.getItem(visitorKey));
+    // After an account this browser kept its own look for (#1020), that
+    // look is what's here now, changes and all; only its dashboard is the
+    // one kept aside.
+    if (mark !== null && store.getItem(ownKey) === mark) {
+      const here = read() || {};
+      for (const k of dashboardKeys) {
+        if (own && typeof own[k] === "string") here[k] = own[k];
+        else delete here[k];
+      }
+      own = here;
+    }
+    if (mark === null || store.getItem(ownKey) === mark) store.setItem(visitorKey, JSON.stringify(own || {}));
     // The account's copy comes first, without asking (#1020); one with
     // nothing kept (or everything reset) takes this browser's. The
     // browser's own are kept aside above, for when this account signs out.

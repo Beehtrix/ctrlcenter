@@ -3,6 +3,7 @@
 // page goes or the person signs out. The page-load half, which brings the
 // account's copy before the first paint, is mirrorAccountPrefs.
 import {
+  ACCOUNT_MARK_KEY,
   ACCOUNT_PREF_KEYS,
   DASHBOARD_KEYS,
   OWN_PREFS_KEY,
@@ -144,14 +145,13 @@ export function keepsOwnPrefs(accountId: string): boolean {
   }
 }
 
-// What a page that syncs `accountId` may send now (#1020): everything, as
-// it follows the account; only the dashboard, as it keeps its own look and
-// settings; or nothing (null) once this browser has switched between the
-// two since the page loaded, here or in another tab, so a page on its way
-// out can't send one copy over the other.
-export function sendable(accountId: string, keepsOwn: boolean, values: AccountPrefs): AccountPrefs | null {
-  if (keepsOwnPrefs(accountId) !== keepsOwn) return null;
-  return keepsOwn ? dashboardOf(values) : values;
+// What of `values` a page that syncs `accountId` may send now (#1020): all
+// of it while it follows the account; only the dashboard, which follows the
+// account either way, while it keeps its own look and settings, or once it
+// has switched since the page loaded, here or in another tab, so a page on
+// its way out can't send one look over the other.
+export function sendable(accountId: string, keepsOwn: boolean, values: AccountPrefs): AccountPrefs {
+  return keepsOwn || keepsOwnPrefs(accountId) ? dashboardOf(values) : values;
 }
 
 export function dashboardOf(values: AccountPrefs): AccountPrefs {
@@ -181,13 +181,23 @@ export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "faile
   if (sent === "failed") return "failed";
   try {
     const store = window.localStorage;
-    const stash = readStash();
-    store.setItem(VISITOR_KEY, JSON.stringify(stash));
+    // Only a copy marked as the account's is put away: unmarked (the
+    // account's couldn't be read when the page loaded), what's here is
+    // this browser's own, and the next load sorts it out.
+    const theirs = store.getItem(ACCOUNT_MARK_KEY) === accountId;
     store.setItem(OWN_PREFS_KEY, accountId);
-    const own = { ...stash };
-    for (const k of DASHBOARD_KEYS) delete own[k];
-    writeLocalPrefs({ ...own, ...dashboardOf(readLocalPrefs()) });
-    store.removeItem(PENDING_KEY);
+    if (theirs) {
+      const stash = readStash();
+      store.setItem(VISITOR_KEY, JSON.stringify(stash));
+      const own = { ...stash };
+      for (const k of DASHBOARD_KEYS) delete own[k];
+      writeLocalPrefs({ ...own, ...dashboardOf(readLocalPrefs()) });
+    }
+    // A dashboard change the account hasn't confirmed still goes.
+    writePending(
+      accountId,
+      readPending(accountId).filter((k) => (DASHBOARD_KEYS as readonly string[]).includes(k))
+    );
   } catch {
     return "failed";
   }
