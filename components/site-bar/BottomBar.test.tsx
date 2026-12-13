@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditModeProvider } from "@/components/EditMode";
 import SiteBarClient, { type SiteBarProps } from "./SiteBarClient";
+import BottomBar, { ViewAsSearchButton } from "./BottomBar";
 
 // The phone's bottom bar (#641): the site bar's same places, along the
 // bottom edge.
@@ -192,3 +193,68 @@ describe("the bottom bar (#641)", () => {
     expect(tabs()).toEqual(["Home", "Menu", "Settings"]);
   });
 });
+
+// #953: View as on a phone had neither the member's bottom bar nor their
+// search. Theirs, at View as's addresses, without their account.
+describe("the bottom bar under View as (#953)", () => {
+  const theirs: SiteBarProps = {
+    ...props,
+    index: {
+      ...props.index,
+      boards: [
+        { id: "home", name: "Home", href: "/admin/view-as/kim" },
+        { id: "media", name: "Media", href: "/admin/view-as/kim/b/media" },
+      ],
+      pages: [{ id: "status", name: "Status", href: "/admin/view-as/kim/status" }],
+    },
+    boards: [
+      { id: "home", name: "Home", href: "/admin/view-as/kim", glyph: "board", current: true },
+      { id: "media", name: "Media", href: "/admin/view-as/kim/b/media", glyph: "board", current: false },
+    ],
+    pages: [{ id: "status", name: "Status", href: "/admin/view-as/kim/status", glyph: "status", current: false }],
+    you: null,
+    onBoard: false,
+    here: "/admin/view-as/kim",
+    current: null,
+  };
+
+  it("holds their Home, Menu, Search and Status, and no account of theirs", async () => {
+    render(
+      <>
+        <BottomBar props={theirs} viewAs />
+      </>
+    );
+    expect(tabs()).toEqual(["Home", "Menu", "Search", "Status"]);
+    expect(within(bar()).getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/admin/view-as/kim");
+    expect(within(bar()).getByRole("link", { name: "Status" }).getAttribute("href")).toBe("/admin/view-as/kim/status");
+    await userEvent.click(within(bar()).getByRole("button", { name: "Menu" }));
+    const sheet = screen.getByRole("dialog", { name: "Menu" });
+    expect(within(sheet).queryByText("Sign in")).toBeNull();
+    expect(within(sheet).getByRole("link", { name: "Media" }).getAttribute("href")).toBe("/admin/view-as/kim/b/media");
+  });
+
+  it("finds their boards at View as's addresses, opened by Ctrl K or the bar's Search", async () => {
+    render(
+      <>
+        <ViewAsSearchButton />
+        <BottomBar props={theirs} viewAs />
+      </>
+    );
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const search = screen.getByRole("dialog", { name: "Search" });
+    await userEvent.type(within(search).getByRole("combobox"), "media");
+    await userEvent.keyboard("{Enter}");
+    expect(push).toHaveBeenCalledWith("/admin/view-as/kim/b/media");
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
+
+    // The bar's Search, and focus back on it when it closes. (The bottom
+    // bar's Search tab is the other: each is hidden where the other shows.)
+    const button = screen.getAllByRole("button", { name: "Search" })[0];
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+K /");
+    await userEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(button);
+  });
+});
+

@@ -20,6 +20,15 @@ import { useFocusTrap } from "@/components/admin/useFocusTrap";
 // Sign in or the admin portal (named for what it holds, #793);
 // Search the same search as the site bar, full screen. Pages end above it
 // (globals.css pads the body), so nothing hides under it.
+//
+// Under View as (#953) it is the member's: their boards, pages and search,
+// at View as's addresses, without their account tab, Sign in or the bell,
+// which are theirs alone. Ctrl K or / opens their search on any screen,
+// and the bar's Search button on a larger one, as the bar there is View
+// as's own.
+
+// What View as's bar sends to open the member's search (#953).
+export const VIEW_AS_SEARCH = "ctrlcenter:view-as-search";
 
 const TAB =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
@@ -59,7 +68,34 @@ function Tab({
   );
 }
 
-export default function BottomBar({ props, unread = null }: { props: SiteBarProps; unread?: number | null }) {
+// View as's bar's Search, on a larger screen (#953): opens the member's
+// search, which the bottom bar holds.
+export function ViewAsSearchButton() {
+  return (
+    <button
+      type="button"
+      aria-keyshortcuts="Control+K /"
+      onClick={() => window.dispatchEvent(new Event(VIEW_AS_SEARCH))}
+      className={`${buttonClasses("ghost")} hidden min-h-11 shrink-0 items-center gap-2 md:inline-flex`}
+    >
+      <Glyph name="search" size={16} />
+      Search
+      <kbd aria-hidden className="rounded border border-fg/15 px-1 font-mono text-[10px] text-ink-50">
+        Ctrl K
+      </kbd>
+    </button>
+  );
+}
+
+export default function BottomBar({
+  props,
+  unread = null,
+  viewAs = false,
+}: {
+  props: SiteBarProps;
+  unread?: number | null;
+  viewAs?: boolean;
+}) {
   const { index, searchField, boards, pages, you, admin, onBoard, current, here } = props;
   const { setEditing, isAdmin: canEdit } = useEditMode();
   const customize = useCustomize();
@@ -74,6 +110,9 @@ export default function BottomBar({ props, unread = null }: { props: SiteBarProp
     if (sheet) sheetRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
   }, [sheet, sheetRef]);
   const searchButton = useRef<HTMLButtonElement>(null);
+  // What had the focus when the keys or View as's bar opened the search,
+  // to give it back to (#953); else the Search tab.
+  const opener = useRef<HTMLElement | null>(null);
   const sheetId = useId();
   const listId = useId();
   const search = useSiteSearchState(
@@ -104,10 +143,39 @@ export default function BottomBar({ props, unread = null }: { props: SiteBarProp
     if (searching) inputRef.current?.focus();
   }, [searching]);
 
+  // Under View as, the search opens from the keyboard and from its bar
+  // (#953): there's no site bar with a field above.
+  useEffect(() => {
+    if (!viewAs || !searchField) return;
+    const open = () => {
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
+      setSheet(false);
+      setSearching(true);
+    };
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        open();
+      } else if (e.key === "/" && !typing) {
+        e.preventDefault();
+        open();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(VIEW_AS_SEARCH, open);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(VIEW_AS_SEARCH, open);
+    };
+  }, [viewAs, searchField]);
+
   const closeSearch = () => {
     search.setQuery("");
     setSearching(false);
-    searchButton.current?.focus();
+    (opener.current ?? searchButton.current)?.focus();
+    opener.current = null;
   };
 
   const place = (p: MenuPlace) => (
@@ -153,8 +221,9 @@ export default function BottomBar({ props, unread = null }: { props: SiteBarProp
               </>
             )}
             {/* Signed out, Sign in, back to this page, where the larger
-                screens' menu has it (#701). */}
-            {!you && (
+                screens' menu has it (#701). Not under View as: their
+                account is theirs alone (#953). */}
+            {!you && !viewAs && (
               <>
                 <div className={GROUP}>Account</div>
                 <Link href={`/login?next=${encodeURIComponent(here)}`} className={ITEM}>
@@ -196,7 +265,13 @@ export default function BottomBar({ props, unread = null }: { props: SiteBarProp
       )}
 
       {searching && (
-        <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-50 flex flex-col bg-[var(--background)] md:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search"
+          // Under View as, on a larger screen too (#953).
+          className={`fixed inset-0 z-50 flex flex-col bg-[var(--background)] ${viewAs ? "" : "md:hidden"}`}
+        >
           <div className="flex items-center gap-2 border-b border-fg/10 p-3">
             <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-fg/[0.07] px-3">
               <Glyph name="search" size={18} />
@@ -273,7 +348,9 @@ export default function BottomBar({ props, unread = null }: { props: SiteBarProp
           </button>
         )}
         {status && <Tab href={status.href} label="Status" glyph="status" current={status.current} />}
-        <Tab href="/account" label={you ? "My account" : "Settings"} glyph="account" current={current === "account"} avatar={you?.initials} unread={unread} />
+        {!viewAs && (
+          <Tab href="/account" label={you ? "My account" : "Settings"} glyph="account" current={current === "account"} avatar={you?.initials} unread={unread} />
+        )}
       </nav>
     </>
   );

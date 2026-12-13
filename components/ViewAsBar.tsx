@@ -1,19 +1,25 @@
 import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
+import { ViewAsSearchButton } from "@/components/site-bar/BottomBar";
 
 // View as (#786): in place of the site bar while the admin looks at a
 // member's pages, saying whose they are, that nothing here is theirs to
 // change, and the way back. Their boards and pages are links that stay in
 // View as (#948). It sticks to the top, so it's there however far down the
 // page is read (ViewAsFrame's box around the page is what it sticks in), and
-// keeps its places to one row that scrolls sideways when there are many: one
-// row in all on a larger screen, two on a phone.
+// keeps its places to one row that scrolls sideways when there are many. On
+// a phone it's one row, naming them, and their bottom bar's Menu holds the
+// places, as it does on their own phone (#953).
+// `search`: their search, which a larger screen opens from here and a phone
+// from their bottom bar (#953).
 export default function ViewAsBar({
   account,
   places,
+  search = false,
 }: {
   account: { id: string; name: string; enabled: boolean };
   places: { id: string; name: string; href: string; current: boolean }[];
+  search?: boolean;
 }) {
   const label = account.name || account.id;
   return (
@@ -23,7 +29,7 @@ export default function ViewAsBar({
       data-view-as
       className="sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--background)_82%,var(--accent-from))] backdrop-blur"
     >
-      <div className={`mx-auto grid w-full max-w-8xl grid-cols-[minmax(0,1fr)_auto] items-center ${places.length > 1 ? "h-[6.5rem] grid-rows-2" : "h-14 grid-rows-1"} gap-x-4 px-4 sm:px-10 md:h-14 md:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto] md:grid-rows-1`}>
+      <div className="mx-auto grid h-14 w-full max-w-8xl grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-x-4 px-4 sm:px-10 md:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
         <p
           className="min-w-0 truncate text-sm text-ink-90"
           title={`Viewing as ${label}: read-only, without what they pinned or hid`}
@@ -42,7 +48,7 @@ export default function ViewAsBar({
         {places.length > 1 && (
           <nav
             aria-label={`${label}'s pages`}
-            className="col-span-2 row-start-2 -mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 [scrollbar-width:none] md:col-span-1 md:col-start-2 md:row-start-1 md:[&>:first-child]:ml-auto"
+            className="-mx-1 hidden min-w-0 gap-1 overflow-x-auto px-1 [scrollbar-width:none] md:col-start-2 md:row-start-1 md:flex md:[&>:first-child]:ml-auto"
           >
             {places.map((p) => (
               <Link
@@ -60,12 +66,15 @@ export default function ViewAsBar({
             ))}
           </nav>
         )}
-        <Link
-          href={`/admin/people?edit=${encodeURIComponent(account.id)}&section=sees`}
-          className={`${buttonClasses("ghost")} inline-flex min-h-11 shrink-0 items-center col-start-2 row-start-1 md:col-start-3`}
-        >
-          Done
-        </Link>
+        <div className="col-start-2 row-start-1 flex items-center gap-1 md:col-start-3">
+          {search && <ViewAsSearchButton />}
+          <Link
+            href={`/admin/people?edit=${encodeURIComponent(account.id)}&section=sees`}
+            className={`${buttonClasses("ghost")} inline-flex min-h-11 shrink-0 items-center`}
+          >
+            Done
+          </Link>
+        </div>
       </div>
     </div>
   );

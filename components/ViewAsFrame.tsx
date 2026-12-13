@@ -1,10 +1,14 @@
 import type { ReactNode } from "react";
 import type { PublicConfig } from "@/lib/api-auth";
 import { navPages } from "@/lib/nav";
+import { groupName } from "@/lib/groups";
+import { boardApps } from "@/lib/schema";
 import { viewAsHref } from "@/lib/what-they-see";
 import { NoPrefsOfTheirs } from "@/components/PrefsProvider";
 import { ViewAsAccount } from "@/components/SiteHref";
 import ViewAsBar from "@/components/ViewAsBar";
+import BottomBar from "@/components/site-bar/BottomBar";
+import type { MenuPlace } from "@/components/site-bar/SiteBarClient";
 
 // View as (#786): a member's page, read as them, framed as the admin's
 // look at it. Their boards and pages in the bar, each at View as's address
@@ -15,12 +19,33 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
   const account = viewer!.account;
   // Their start board and My board are theirs alone: the site's first is home.
   const nav = navPages(config, viewer);
-  const places = [
-    ...nav.boards.map((b) => ({ id: b.id, name: b.name, path: b.href })),
-    ...(nav.status ? [{ id: "status", name: "Status", path: "/status" }] : []),
-    ...(nav.weather ? [{ id: "weather", name: "Weather", path: "/weather" }] : []),
-    ...(nav.calendar ? [{ id: "calendar", name: "Calendar", path: "/calendar" }] : []),
+  const boardPlaces = nav.boards.map((b) => ({ id: b.id, name: b.name, path: b.href, icon: b.icon }));
+  const pagePlaces = [
+    ...(nav.status ? [{ id: "status" as const, name: "Status", path: "/status" }] : []),
+    ...(nav.weather ? [{ id: "weather" as const, name: "Weather", path: "/weather" }] : []),
+    ...(nav.calendar ? [{ id: "calendar" as const, name: "Calendar", path: "/calendar" }] : []),
   ];
+  const places = [...boardPlaces, ...pagePlaces];
+  // A status page for one app is under Status.
+  const isCurrent = (path: string) => path === current || (path === "/status" && current.startsWith("/status/"));
+  // Their bottom bar and search (#953), at View as's addresses: what a
+  // phone shows them, and what their search would offer.
+  const boards: MenuPlace[] = boardPlaces.map((b) => ({
+    id: b.id,
+    name: b.name,
+    href: viewAsHref(account.id, b.path),
+    ...(b.icon ? { icon: b.icon } : {}),
+    glyph: "board",
+    current: isCurrent(b.path),
+  }));
+  const sitePages: MenuPlace[] = pagePlaces.map((p) => ({
+    id: p.id,
+    name: p.name,
+    href: viewAsHref(account.id, p.path),
+    glyph: p.id,
+    current: isCurrent(p.path),
+  }));
+  const { settings } = config;
   return (
     <NoPrefsOfTheirs name={account.name}>
       <ViewAsAccount account={account.id}>
@@ -33,11 +58,32 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
               id: p.id,
               name: p.name,
               href: viewAsHref(account.id, p.path),
-              // A status page for one app is under Status.
-              current: p.path === current || (p.path === "/status" && current.startsWith("/status/")),
+              current: isCurrent(p.path),
             }))}
+            search={settings.search.field}
           />
           {children}
+          <BottomBar
+            viewAs
+            props={{
+              index: {
+                apps: boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, url: a.url, icon: a.icon, tags: a.tags })),
+                bookmarks: config.bookmarks.map((b) => ({ id: b.id, name: b.name, url: b.url, icon: b.icon, group: groupName(config.groups, b.group) })),
+                boards: boards.map(({ id, name, href, icon }) => ({ id, name, href, icon })),
+                pages: sitePages.map(({ id, name, href }) => ({ id, name, href })),
+                search: { engine: settings.search.engine, customUrl: settings.search.customUrl, bangs: settings.search.bangs },
+              },
+              searchField: settings.search.field,
+              backdrop: settings.siteBar.backdrop,
+              boards,
+              pages: sitePages,
+              you: null,
+              admin: false,
+              onBoard: false,
+              here: viewAsHref(account.id, current),
+              current: null,
+            }}
+          />
         </div>
       </ViewAsAccount>
     </NoPrefsOfTheirs>

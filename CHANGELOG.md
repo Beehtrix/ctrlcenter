@@ -27,8 +27,11 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   for you alone, with a bar that stays at the top naming them and their
   other boards and pages.
   Their status, weather and calendar pages are there too, as they see them.
-  What's theirs alone, such as their favorites and what they hid, stays
-  out of it. (#786, #948)
+  On a phone, so is their bottom bar, with their search: Home, Menu, Search
+  and Status, each staying in View as. On a larger screen, **Search** in the
+  bar, or Ctrl K, opens their search.
+  What's theirs alone, such as their account, their favorites and what they
+  hid, stays out of it. (#786, #948, #953)
 - **Bring in your setup from Flame.** Flame has no export, so the
   importer on **Admin → Backup** (and in setup's apps step) reads its
   database instead: choose `db.sqlite` from Flame's `data` folder, or a zip
