@@ -12,16 +12,6 @@ here.
 
 ## [Unreleased]
 
-### Changed
-
-- **The Security checklist's Signed-out visitors row is information, not a
-  warning.** It still says what visitors see, and that someone has signed in
-  from outside your network, but it no longer asks for a look or stays on
-  the Overview: showing some things to visitors is your choice to make.
-  (#1008)
-
-## [3.7.0-rc.1] - 2026-12-13
-
 Before going back to 3.6 from here, see
 [Upgrading](https://boostctrl.github.io/ctrlcenter/start/upgrading/#going-back):
 two-factor and the inbound webhooks, which have moved, need a step there.
@@ -78,9 +68,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   they're for. (#790)
 - **The Security checklist says what signed-out visitors see**: how many
   apps and bookmarks, and which boards, with every widget on them, are for
-  everyone. It asks for a
-  look once someone has signed in from outside your network, so it shows on
-  the Overview then. (#785)
+  everyone, and whether someone has signed in from outside your network. It
+  says so as information, never as a warning on the Overview: showing some
+  things to visitors is your choice to make. (#785, #1008)
 - **The home page says when setup isn't finished.** An admin who left the
   guided setup half-way sees "Setup isn't finished" at the top of the home
   page, with **Continue setup**, on a phone too. (#789)
@@ -6145,8 +6135,7 @@ Initial release.
 - Vitest test suite covering config read/write and merge semantics, schema
   validation, authentication, and login rate limiting.
 
-[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0-rc.1...HEAD
-[3.7.0-rc.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...v3.7.0-rc.1
+[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...HEAD
 [3.6.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.4.1...v3.5.0
