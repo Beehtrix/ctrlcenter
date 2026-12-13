@@ -12,6 +12,8 @@ here.
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-13
+
 Before going back to 3.6 from here, see
 [Upgrading](https://boostctrl.github.io/ctrlcenter/start/upgrading/#going-back):
 two-factor and the inbound webhooks, which have moved, need a step there.
@@ -6135,7 +6137,8 @@ Initial release.
 - Vitest test suite covering config read/write and merge semantics, schema
   validation, authentication, and login rate limiting.
 
-[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.4.1...v3.5.0
