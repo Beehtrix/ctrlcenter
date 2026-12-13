@@ -12,6 +12,10 @@ here.
 
 ## [Unreleased]
 
+Before going back to 3.6 from here, see
+[Upgrading](https://boostctrl.github.io/ctrlcenter/start/upgrading/#going-back):
+two-factor and the inbound webhooks, which have moved, need a step there.
+
 ### Added
 
 - **See what a member sees.** An account in **Admin → Accounts &

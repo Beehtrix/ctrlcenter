@@ -65,26 +65,42 @@ export function unreleased(changelog) {
   });
 }
 
-function render(entries) {
-  const headings = [...new Set(entries.map((e) => e.heading))];
-  return headings.map((h) => `\n### ${h}\n\n${entries.filter((e) => e.heading === h).map((e) => `${e.text}\n`).join("")}`).join("") + "\n";
+// A note at the top of Unreleased, before its first heading: a word for
+// everyone upgrading ("going back to 3.6 needs …"), about the release to
+// come. It stays with Unreleased, and goes out with that release, never with
+// a patch of fixes.
+function noteOf(body) {
+  const at = body.search(/^### /m);
+  return (at < 0 ? body : body.slice(0, at)).trim();
 }
 
-// The changelog with these entries in Unreleased, and nothing else.
+function render(entries, note = "") {
+  const headings = [...new Set(entries.map((e) => e.heading))];
+  return (
+    (note ? `\n${note}\n` : "") +
+    headings.map((h) => `\n### ${h}\n\n${entries.filter((e) => e.heading === h).map((e) => `${e.text}\n`).join("")}`).join("") +
+    "\n"
+  );
+}
+
+// The changelog with these entries in Unreleased, its note kept, and nothing
+// else.
 export function withUnreleased(changelog, entries) {
-  const { head, rest } = split(changelog);
-  return head + render(entries) + rest;
+  const { head, body, rest } = split(changelog);
+  return head + render(entries, noteOf(body)) + rest;
 }
 
 // The changelog with these entries moved from Unreleased to a version's section.
 export function released(changelog, entries, { version, prev, today }) {
   const { head, body, rest } = split(changelog);
   const all = unreleased(changelog);
-  // What's moved is re-rendered, so anything that isn't an entry would be lost.
-  if (render(all) !== body) throw new Error("CHANGELOG.md's [Unreleased] has something in it besides headings and entries.");
+  const note = noteOf(body);
+  // What's moved is re-rendered, so anything that isn't an entry, or the
+  // note above them, would be lost.
+  if (render(all, note) !== body) throw new Error("CHANGELOG.md's [Unreleased] has something in it besides a note, headings and entries.");
   const kept = all.filter((e) => !entries.some((r) => r.text === e.text));
   const links = `[Unreleased]: ${REPO_URL}/compare/v${version}...HEAD\n[${version}]: ${REPO_URL}/compare/v${prev}...v${version}`;
-  return `${head}${render(kept)}## [${version}] - ${today}\n${render(entries)}${rest.replace(/^\[Unreleased\]: .*$/m, links)}`;
+  return `${head}${render(kept, note)}## [${version}] - ${today}\n${render(entries)}${rest.replace(/^\[Unreleased\]: .*$/m, links)}`;
 }
 
 // What a commit put in Unreleased, or reworded there, as Unreleased has it now:
