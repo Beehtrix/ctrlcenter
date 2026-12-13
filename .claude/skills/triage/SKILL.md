@@ -158,8 +158,9 @@ pull request GitHub refuses, is always this: it's a setting.
      them to tick **Allow edits by maintainers** on the pull request, so
      it can be kept up to date with `develop` while it waits.
   4. **What comes next**: the thorough review, the approval and the merge
-     come in the next daily run (CLAUDE.md, Outside contributors). Say so,
-     and offer to make the small fixes (a changelog entry, a closing
+     come in the daily review run, each afternoon in New York, the oldest
+     pull requests first, up to four a day (the contributions skill). Say
+     so, and offer to make the small fixes (a changelog entry, a closing
      keyword) ourselves.
 
   If it touches security, the workflows, the Dockerfile or the

@@ -110,7 +110,9 @@ how work flows here.
 
 Fill in the template's checklist, and tick **Allow edits by maintainers** so
 we can keep it up to date. You'll get a first reply within a couple of
-hours, and a thorough review, which runs your change, within about a day.
+hours, and a thorough review, which runs your change, within about a day:
+each afternoon (New York time), the four that have waited longest get
+theirs.
 On your first pull request here, GitHub holds its CI until we start it,
 which we do once we've read the change. Like most of
 CtrlCenter's development, reviews are done with AI coding tools. Once CI

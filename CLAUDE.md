@@ -41,8 +41,10 @@ that wrote it.
 ## Unattended runs
 
 Scheduled tasks in the cloud start the developer with nobody at the
-keyboard: the **daily-run** skill once a day (the week's milestone, and on
-Sundays getting the release ready), and the **triage** skill every two
+keyboard: the **daily-run** skill four nights a week (the week's milestone
+on Tuesday, Thursday and Saturday, and on Sundays getting the release
+ready), the **contributions** skill every afternoon, for outside
+contributors' pull requests (#1014), and the **triage** skill every two
 hours, for what people outside the project opened or wrote. They push to
 `develop` only; the release is cut on the maintainer's machine. A run that reaches something under "Asks
 first" leaves it for the maintainer: its issue gets the `needs-maintainer`
@@ -119,9 +121,12 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 
   Then approve it on GitHub, saying what was checked, and merge it. If it
   touches security, the workflows, the Dockerfile or the dependencies,
-  review it the same way, then label it `needs-maintainer` with the
-  review's verdict (Who decides).
-- **Credit.** Their changelog entry ends "Thanks, @name."
+  review it the same way, without running what it changes at install,
+  build or test time, then label it `needs-maintainer` with the review's
+  verdict (Who decides). The contributions skill does all of this each
+  afternoon, the oldest four first.
+- **Credit.** Their changelog entry ends "Thanks, @name.", which the
+  developer adds after merging rather than asking them for it.
 - **A pull request waiting on its author** (changes asked for, no reply)
   gets a friendly nudge after 14 days. After 30, the developer either
   finishes it in their name (their commits kept, and credited) or closes
@@ -147,8 +152,8 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   before it's pushed or released (#848).
 - **persona-audit** — agents use the build as six kinds of user and report
   where they got stuck, verified and filed as issues (#692).
-- **daily-run**, **triage**, **review** — the unattended runs and the
-  maintainer's catch-up (see Unattended runs).
+- **daily-run**, **contributions**, **triage**, **review** — the unattended
+  runs and the maintainer's catch-up (see Unattended runs).
 
 ## Branch model
 
