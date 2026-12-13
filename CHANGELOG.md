@@ -303,6 +303,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **A favorite's description gets two lines on a phone.** Plex read "Movies
+  and s…" beside the three 44px buttons; it now wraps to a second line before it
+  is cut. (#984)
 - **Revealing an inbound webhook's token keeps your place**: the focus moves
   to the URL's **Copy**, where it fell to the top of the page when
   **Reveal** went away. (#928)

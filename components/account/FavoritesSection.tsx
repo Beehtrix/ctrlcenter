@@ -51,7 +51,9 @@ export default function FavoritesSection({ apps }: { apps: AccountApp[] }) {
                   <Icon icon={app.icon} name={app.name} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{app.name}</span>
-                    {app.subtitle && <span className="block truncate text-xs text-ink-55">{app.subtitle}</span>}
+                    {app.subtitle && (
+                      <span className="line-clamp-2 text-xs text-ink-55">{app.subtitle}</span>
+                    )}
                   </span>
                   <button type="button" aria-label={`Move ${app.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className={ICON_BUTTON}>
                     <Glyph d="M12 19V5M5 12l7-7 7 7" />
