@@ -122,8 +122,9 @@ export function Checks() {
           answer in time. <strong>Certificate not trusted</strong> means a
           self-signed or private certificate: check it over HTTP, or with a
           TLS or TCP check, which don&apos;t judge trust.{" "}
-          <strong>Port not allowed for HTTP</strong> is one of the ports web
-          requests refuse, such as a camera&apos;s 554: use a TCP check.
+          <strong>Port not allowed for web requests</strong> is one of the ports
+          web requests refuse, such as a camera&apos;s 554: change the port in
+          the address, or use a TCP check.
         </P>
       </Part>
     </>

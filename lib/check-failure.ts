@@ -16,6 +16,11 @@ export const DNS_NAME_REASONS = {
   invalid: "Not a name to look up",
 } as const;
 
+// fetch refuses the ports browsers keep out of web requests (9, 25, 554, 6000
+// and the rest), before it connects (#974). Say what it means and what to
+// change: the caller puts the address, and with it the port, in front.
+export const PORT_REFUSED = "Port not allowed for web requests: change the port in the address";
+
 // A name that didn't resolve, or a DNS server that didn't answer: the app's
 // page then points to the documentation on split-horizon DNS.
 export const DNS_REASONS: ReadonlySet<string> = new Set(["Name not found", "DNS server didn't answer"]);
@@ -75,7 +80,7 @@ export function failureReason(e: unknown, timeoutMs?: number): string | null {
     if (BY_CODE[code]) return BY_CODE[code];
     // fetch refuses the ports browsers do (an RTSP camera's 554, say) before
     // connecting, with no code: only this exact message says so.
-    if (link.message === "bad port") return "Port not allowed for HTTP";
+    if (link.message === "bad port") return PORT_REFUSED;
     if (code.startsWith("ERR_SSL_") || code.startsWith("ERR_TLS_")) return "TLS handshake failed";
   }
   return null;
