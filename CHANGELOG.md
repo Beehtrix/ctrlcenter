@@ -303,6 +303,11 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **A number field that can't clamp no longer carries an empty live region**,
+  so a page with a dozen of them no longer holds a dozen `role="status"`
+  lines for a screen reader to walk past. The **At most 15.** note also stays
+  when you tab out of the field, instead of being removed before it is read.
+  (#929)
 - **Revealing an inbound webhook's token keeps your place**: the focus moves
   to the URL's **Copy**, where it fell to the top of the page when
   **Reveal** went away. (#928)

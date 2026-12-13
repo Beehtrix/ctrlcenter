@@ -231,7 +231,8 @@ function useNumberInput(props: NumberProps) {
       const settled = n === null || Number.isNaN(n) ? null : settle(n, spec);
       if (settled !== null && settled !== value) emit(settled);
     }
-    setAnnouncement("");
+    // Not cleared here: a polite message removed on blur or Enter can be lost
+    // before it is spoken, and the next keystroke clears it anyway (#929).
     setDraft(null);
   };
 
@@ -249,7 +250,10 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement, input };
+  // Only a field that can clamp has anything to announce, and only it renders
+  // the live region: a page of plain number fields would otherwise carry one
+  // empty `role="status"` each (#929).
+  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement, announces: clampOnInput, input };
 }
 
 const describedBy = (...ids: (string | false | null | undefined)[]) =>
@@ -266,7 +270,7 @@ export function NumberField({
   hint?: ReactNode;
   placeholder?: string;
 }) {
-  const { id, errorId, hintId, error, announcement, input } = useNumberInput(props);
+  const { id, errorId, hintId, error, announcement, announces, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <label htmlFor={id} className={fieldLabelClasses}>
@@ -288,9 +292,11 @@ export function NumberField({
           {hint}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announces && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }
@@ -305,7 +311,7 @@ export function NumberRow({
   label: ReactNode;
   hint?: ReactNode;
 }) {
-  const { id, errorId, error, announcement, input } = useNumberInput(props);
+  const { id, errorId, error, announcement, announces, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1 text-sm">
       <div className="flex items-center justify-between gap-4">
@@ -324,9 +330,11 @@ export function NumberRow({
           {error}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announces && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }
