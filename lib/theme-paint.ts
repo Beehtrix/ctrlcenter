@@ -340,6 +340,8 @@ export function makeThemePaint() {
       const v = input.status ? input.status[k] : undefined;
       vars["--status-" + k] = typeof v === "string" && HEX.test(v) ? v : null;
     }
+    // A theme's own amber is its marks' too (#936), in either mode.
+    vars["--status-warning-mark"] = vars["--status-warning"];
     const wp = input.wallpaper;
     if (wp && typeof wp.src === "string" && WALLPAPER_SRC.test(wp.src) && wp.src.length <= 2048) {
       const fit = FITS[wp.fit] || FITS.cover;

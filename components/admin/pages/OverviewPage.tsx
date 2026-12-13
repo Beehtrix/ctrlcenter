@@ -27,7 +27,7 @@ import { describeEvent } from "../SecurityActivity";
 const DOT: Record<OverviewLevel | "ok" | "off", string> = {
   ok: "bg-status-up",
   bad: "bg-status-down",
-  warn: "bg-status-warning",
+  warn: "bg-status-warning-mark",
   info: "bg-status-info",
   off: "bg-fg/25",
 };

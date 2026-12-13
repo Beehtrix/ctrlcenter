@@ -108,7 +108,7 @@ export function StatusDot({ id }: { id: string }) {
       <span
         className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
           warn
-            ? "bg-status-warning"
+            ? "bg-status-warning-mark"
             : status.up
               ? "bg-status-up"
               : status.maintenance
@@ -176,7 +176,7 @@ export function StatusSummary({
         )}
         <span
           className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-            !allUp ? "bg-status-down" : incident ? "bg-status-warning" : maintenanceNames.length ? "bg-status-info" : "bg-status-up"
+            !allUp ? "bg-status-down" : incident ? "bg-status-warning-mark" : maintenanceNames.length ? "bg-status-info" : "bg-status-up"
           }`}
         />
       </span>

@@ -374,7 +374,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             >
               <span>{s.label}</span>
               <span className="flex min-h-[1.25rem] items-center gap-1.5 text-[0.8125rem] font-normal text-ink-60">
-                {s.warn && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-status-warning" />}
+                {s.warn && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-status-warning-mark" />}
                 {s.summary}
               </span>
             </button>

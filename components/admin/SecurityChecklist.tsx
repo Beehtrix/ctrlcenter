@@ -16,7 +16,7 @@ import type { ChecklistLevel, ChecklistRow } from "@/lib/security-checklist";
 
 const DOT: Record<ChecklistLevel, string> = {
   ok: "bg-status-up",
-  warn: "bg-status-warning",
+  warn: "bg-status-warning-mark",
   bad: "bg-status-down",
 };
 const LABEL: Record<ChecklistLevel, string> = {

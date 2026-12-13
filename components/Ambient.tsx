@@ -407,7 +407,7 @@ const CIRCUMFERENCE = 2 * Math.PI * R;
 const GAP = 5;
 const ARC_CLASS = {
   up: "stroke-status-up",
-  warning: "stroke-status-warning",
+  warning: "stroke-status-warning-mark",
   maintenance: "stroke-status-info",
   down: "stroke-status-down",
 } as const;

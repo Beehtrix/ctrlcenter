@@ -487,7 +487,7 @@ export default function PeopleManager({
             id: "sign-in",
             label: "Sign-in",
             summary: summaries.signIn,
-            dot: signIn.warn ? "bg-status-warning" : undefined,
+            dot: signIn.warn ? "bg-status-warning-mark" : undefined,
             content: own ? (
               <>
                 <p className="text-sm text-ink-80">

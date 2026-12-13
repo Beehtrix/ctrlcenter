@@ -109,7 +109,7 @@ export function uptimeColor(u: number | null): string {
   if (u == null) return "bg-fg/[0.06]";
   if (u >= 99.5) return "bg-status-up/80"; // perfect
   if (u >= 95) return "bg-status-up/55"; // a few blips
-  if (u >= 75) return "bg-status-warning/70"; // degraded
+  if (u >= 75) return "bg-status-warning-mark/70"; // degraded
   if (u >= 50) return "bg-orange-500/80"; // heavily degraded
   return "bg-status-down/75"; // mostly down
 }
@@ -119,7 +119,7 @@ export function StateDot({ status }: { status: AppStatus | undefined }) {
   const cls = !status
     ? "bg-fg/25"
     : warn
-      ? "bg-status-warning"
+      ? "bg-status-warning-mark"
       : status.up
         ? "bg-status-up"
         : status.maintenance

@@ -286,6 +286,12 @@ here.
 
 ### Fixed
 
+- **The Integrations deck's "and 10 more" opens the rest.** It was plain
+  text that couldn't be pressed or reached with the keyboard; it now shows
+  the **Problems** filter and takes you to it. The focus ring on the deck's
+  list is drawn whole. In light mode, amber dots, bars and the ring's arcs
+  are a brighter amber that can't be taken for red, as the dark brown they
+  were could. (#936)
 - **The Integrations deck's totals count the lighter integrations.** DNS
   queries adds Pi-hole's to AdGuard's, and Downloads adds Transmission's and
   Deluge's speeds to qBittorrent's; each shows with only a lighter one
@@ -297,7 +303,6 @@ here.
   fails and says to look in **Admin → Alerts**, which shows what each channel
   did. A real event is still accepted, so the sender keeps sending, and no
   longer reads as delivered. (#928)
-
 - **Skip to content takes the focus to the page's content**, so the next
   Tab goes on from there; it stayed at the top of the page. On a kiosk, a
   corner's ring for the keyboard is larger and darker, and "Nothing on this

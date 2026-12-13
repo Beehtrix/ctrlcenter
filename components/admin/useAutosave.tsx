@@ -157,7 +157,7 @@ export function SaveStatus({
       <span
         className={`h-1.5 w-1.5 rounded-full ${
           status === "saving"
-            ? "bg-status-warning"
+            ? "bg-status-warning-mark"
             : status === "saved"
               ? "bg-status-up"
               : "bg-status-down"

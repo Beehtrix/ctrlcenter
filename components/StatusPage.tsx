@@ -143,7 +143,7 @@ export default function StatusPage({
                 : !allUp
                   ? "bg-status-down"
                   : incidents.length
-                    ? "bg-status-warning"
+                    ? "bg-status-warning-mark"
                     : maintenanceNames.length
                     ? "bg-status-info"
                     : "bg-status-up"

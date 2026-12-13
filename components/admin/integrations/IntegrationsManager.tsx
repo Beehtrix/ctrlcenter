@@ -309,6 +309,17 @@ export default function IntegrationsManager({
   });
   const problems = cards.filter((c) => c.problem).length;
   const [view, setView] = useState<"all" | "problems">("all");
+  // The deck's "and N more" (#936): the Problems filter, and the reader
+  // taken to it, keyboard focus and all.
+  const cardsHeading = useRef<HTMLHeadingElement>(null);
+  const showProblems = () => {
+    setView("problems");
+    setPinned(null);
+    requestAnimationFrame(() => {
+      cardsHeading.current?.closest("section")?.scrollIntoView({ block: "start" });
+      cardsHeading.current?.focus({ preventScroll: true });
+    });
+  };
   // The card last opened stays whatever the view (rule 5 of #585).
   const [pinned, setPinned] = useState<string | null>(null);
   const shown = cards.filter((c) => view === "all" || c.problem || c.integration.id === openId || c.integration.id === pinned);
@@ -415,7 +426,7 @@ export default function IntegrationsManager({
         id: "connection",
         label: "Connection",
         summary: summaries.connection,
-        dot: content?.state === "unreachable" ? "bg-status-down" : content?.state === "stale" ? "bg-status-warning" : undefined,
+        dot: content?.state === "unreachable" ? "bg-status-down" : content?.state === "stale" ? "bg-status-warning-mark" : undefined,
         content: (
           <>
             {isNew && (
@@ -820,7 +831,7 @@ export default function IntegrationsManager({
       </div>
 
       <div data-steps-aside>
-        <CommandDeck snapshot={live} now={now} />
+        <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} />
       </div>
 
       {/* The cards, up to three across (the admin's own width allows no
@@ -828,9 +839,9 @@ export default function IntegrationsManager({
           in the markup and spans every column; the grid is dense, so the
           cards after it fill the rest of the opened card's row and the editor
           sits under that row, whatever the column count. */}
-      <section aria-labelledby="integration-cards" className="@container">
-        <h2 id="integration-cards" className="sr-only">
-          Services
+      <section aria-labelledby="integration-cards" className="@container scroll-mt-20">
+        <h2 id="integration-cards" ref={cardsHeading} tabIndex={-1} className="sr-only outline-none">
+          {view === "problems" ? "Problems" : "Services"}
         </h2>
         {cards.length > 0 && shown.length === 0 && (
           <p className="rounded-[var(--surface-radius)] border border-dashed border-fg/15 px-5 py-6 text-sm text-ink-60">

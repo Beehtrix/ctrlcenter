@@ -82,7 +82,7 @@ export default function SignInSection({
         </div>
       )}
       <p className="flex items-center gap-2 pb-5 text-sm">
-        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning"}`} />
+        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning-mark"}`} />
         <span data-second-factor className={second.on ? "text-ink-90" : "text-status-warning"}>
           {second.text}
         </span>

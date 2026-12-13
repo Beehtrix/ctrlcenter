@@ -64,7 +64,7 @@ export function DayStrip({ values, className = "h-5 gap-1" }: { values: number[]
 }
 
 const SEGMENT_BG: Record<SegmentTone, string> = {
-  pending: "bg-status-warning/80",
+  pending: "bg-status-warning-mark/80",
   processing: "bg-status-info/70",
   available: "bg-status-up/70",
 };
@@ -116,7 +116,7 @@ export function UsageBar({ ratio, tone, className = "h-1.5" }: { ratio: number; 
 export type ChartColor = 1 | 2 | 3 | 4 | 5 | Tone;
 const TONE_VAR: Record<Tone, string> = {
   up: "var(--status-up)",
-  warn: "var(--status-warning)",
+  warn: "var(--status-warning-mark)",
   down: "var(--status-down)",
   info: "var(--status-info)",
   muted: "color-mix(in srgb, var(--fg) 28%, transparent)",

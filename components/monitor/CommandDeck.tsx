@@ -30,7 +30,7 @@ const page = integrationPath;
 
 const STATE_ARC: Record<ServiceState, string> = {
   live: "text-status-up",
-  stale: "text-status-warning",
+  stale: "text-status-warning-mark",
   unreachable: "text-status-down",
   disabled: "text-fg/25",
   unconfigured: "text-fg/15",
@@ -60,7 +60,7 @@ function StatusCore({
   const n = entries.length;
   const slot = n > 0 ? C / n : C;
   const gap = n > 1 ? Math.min(5, slot * 0.18) : 0;
-  const glow = tone === "down" ? "bg-status-down" : tone === "warn" ? "bg-status-warning" : tone === "up" ? "bg-status-up" : "bg-fg";
+  const glow = tone === "down" ? "bg-status-down" : tone === "warn" ? "bg-status-warning-mark" : tone === "up" ? "bg-status-up" : "bg-fg";
   return (
     <div
       role="img"
@@ -97,7 +97,7 @@ function StatusCore({
                 strokeDashoffset={(-(i * slot) - gap / 2).toFixed(2)}
                 // Red where its tile's gauge is: answering, but with trouble;
                 // amber where its trouble is all worth a look (#804).
-                className={`chart-motion ${e.alert ? "text-status-down" : e.warn ? TONE_TEXT.warn : STATE_ARC[e.state]}`}
+                className={`chart-motion ${e.alert ? "text-status-down" : e.warn ? "text-status-warning-mark" : STATE_ARC[e.state]}`}
               />
             ))
           )}
@@ -426,7 +426,17 @@ export function deckTrouble(
   };
 }
 
-export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapshot; now: number | null }) {
+// `onShowProblems` makes the list's "and N more" a button that shows the
+// rest (#936): the Integrations page's Problems filter.
+export default function CommandDeck({
+  snapshot,
+  now,
+  onShowProblems,
+}: {
+  snapshot: MonitorSnapshot;
+  now: number | null;
+  onShowProblems?: () => void;
+}) {
   const entries = snapshot.map((e) => ({
     label: e.label,
     state: serviceState(e),
@@ -515,7 +525,7 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
               )}
               {amber > 0 && (
                 <li className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-warning" />
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-warning-mark" />
                   <span className="tabular-nums">{amber} worth a look</span>
                 </li>
               )}
@@ -558,7 +568,7 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
         <ul className="divide-y divide-fg/[0.07] border-t border-fg/[0.07]">
           {listed.shown.map((p, i) => (
             <li key={`${p.href}-${i}`}>
-              <Link href={p.href} className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-fg/[0.03] lg:px-8">
+              <Link href={p.href} className="flex items-center gap-3 px-6 py-3 transition-colors -outline-offset-2 hover:bg-fg/[0.03] lg:px-8">
                 <span className={`shrink-0 ${TONE_TEXT[p.tone]}`}>
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
@@ -577,8 +587,26 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
             </li>
           ))}
           {listed.rest.length > 0 && (
-            <li className="px-6 py-2.5 text-xs text-ink-50 lg:px-8">
-              and {listed.rest.length} more{hiddenFrom(listed.rest)}
+            <li>
+              {onShowProblems ? (
+                // Pressed, by mouse or keyboard, it opens them all (#936).
+                <button
+                  type="button"
+                  onClick={onShowProblems}
+                  className="flex min-h-11 w-full items-center gap-3 px-6 py-2.5 text-left text-xs text-ink-60 transition-colors -outline-offset-2 hover:bg-fg/[0.03] hover:text-ink-85 lg:px-8"
+                >
+                  <span className="min-w-0 flex-1">
+                    and {listed.rest.length} more{hiddenFrom(listed.rest)}
+                  </span>
+                  <span className="shrink-0 text-ink-40">
+                    <Glyph name="chevron" />
+                  </span>
+                </button>
+              ) : (
+                <p className="px-6 py-2.5 text-xs text-ink-50 lg:px-8">
+                  and {listed.rest.length} more{hiddenFrom(listed.rest)}
+                </p>
+              )}
             </li>
           )}
         </ul>

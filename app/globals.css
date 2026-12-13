@@ -126,6 +126,9 @@
   --status-up: #00d294;
   --status-down: #ff6568;
   --status-warning: #fcbb00;
+  /* Amber as a mark (a dot, a bar, an arc) rather than as text (#936): the
+     same here, a brighter amber on the light surface below. */
+  --status-warning-mark: var(--status-warning);
   --status-info: #00bcfe;
   /* The Monitor's chart series (#522 stage E): five hues in a fixed order,
      checked for color-blind separation against this surface; a legend
@@ -536,6 +539,10 @@
   /* amber-800, not -700: small warning text on a card's fill sits at 4.0:1
      one shade lighter. */
   --status-warning: #953d00;
+  /* A mark needs 3:1, not text's 4.5:1, and amber-800's brown sat too close
+     to red in a dot or the deck's ring (#936): amber-600, 3.3:1 on the page,
+     reads as amber beside it. */
+  --status-warning-mark: #d97706;
   --status-info: #0069a4;
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
@@ -677,6 +684,7 @@
   --color-status-up: var(--status-up);
   --color-status-down: var(--status-down);
   --color-status-warning: var(--status-warning);
+  --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
   --font-sans: var(--font-jakarta);
 }

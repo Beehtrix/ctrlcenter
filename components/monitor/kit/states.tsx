@@ -74,7 +74,7 @@ export function LiveDot({ state, warn = false }: { state: ServiceState; warn?: b
       {state === "live" && !amber && (
         <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 motion-safe:animate-ping ${STATE_DOT[state]}`} />
       )}
-      <span className={`relative inline-flex h-2 w-2 rounded-full ${amber ? "bg-status-warning" : STATE_DOT[state]}`} />
+      <span className={`relative inline-flex h-2 w-2 rounded-full ${amber ? "bg-status-warning-mark" : STATE_DOT[state]}`} />
     </span>
   );
 }

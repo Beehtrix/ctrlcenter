@@ -38,7 +38,7 @@ export default function SecuritySection({ me }: { me: { twoFactor: boolean; pass
     <Card title="Your sign-in" intro="Your own password, authenticator app and passkeys are under My account, like everyone's, with your API tokens.">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex min-w-0 items-center gap-2 text-sm">
-          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning"}`} />
+          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning-mark"}`} />
           <span className={second.on ? "text-ink-90" : "text-status-warning"}>{second.text}</span>
         </p>
         <Link href="/account?section=sign-in" className={buttonClasses("ghost", "sm")}>
