@@ -42,7 +42,7 @@ describe("SecurityChecklist's old copies", () => {
   it("asks before deleting one, deletes that one, and reads the rows again", async () => {
     const copy = { id: "copy:config.v2.bak.yaml", level: "warn", title: "config.v2.bak.yaml", detail: "Holds 12 stored credentials in plaintext.", file: "config.v2.bak.yaml" };
     let deleted = false;
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
       if (url === "/api/security/old-copies") {
         deleted = true;
         return Response.json({ ok: true });
