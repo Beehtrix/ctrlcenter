@@ -293,6 +293,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **Revealing an inbound webhook's token keeps your place**: the focus moves
+  to the URL's **Copy**, where it fell to the top of the page when
+  **Reveal** went away. (#928)
 - **An icon or a wallpaper that's too big says how big it is**: "That image
   is 6.1 MB; an icon can be at most 512 KB." It read "Image must be 1 byte
   to 512 KB.", and an icon's is now said before anything is sent, and to a

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SECRET_PLACEHOLDER, type WebhookService } from "@/lib/schema";
 import { Button } from "../ui";
 import { CopyUrlField, useOrigin } from "../CopyUrlField";
@@ -50,7 +50,17 @@ export function WebhookUrlRow({
   // regenerated token arrives in full, and the old reveal no longer applies.
   const [revealed, setRevealed] = useState<{ of: string; token: string } | null>(null);
   const [revealing, setRevealing] = useState(false);
+  // Reveal goes once the token shows, so the focus moves to the URL's Copy
+  // rather than dropping to the page (#928).
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [focusCopy, setFocusCopy] = useState(false);
   const revealedToken = revealed?.of === token ? revealed.token : null;
+  useEffect(() => {
+    if (!focusCopy || revealedToken === null) return;
+    rowRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, after the reveal renders
+    setFocusCopy(false);
+  }, [focusCopy, revealedToken]);
   const hidden = token === SECRET_PLACEHOLDER && revealedToken === null;
   const shown = token === SECRET_PLACEHOLDER ? (revealedToken ?? token) : token;
   const url = origin && shown ? `${origin}/api/hooks/${service}?token=${shown}` : "";
@@ -66,6 +76,7 @@ export function WebhookUrlRow({
         throw new Error(apiErrorMessage(body, "Couldn't reveal the token"));
       }
       setRevealed({ of: token, token: ((await res.json()) as { token: string }).token });
+      setFocusCopy(true);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't reveal the token", "error");
     } finally {
@@ -73,7 +84,7 @@ export function WebhookUrlRow({
     }
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={rowRef} className="flex flex-col gap-2">
       <CopyUrlField label="Webhook URL" ariaLabel={`${label} webhook URL`} url={url} canCopy={!hidden} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-ink-45">
