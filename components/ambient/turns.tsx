@@ -257,9 +257,15 @@ const TurnsContext = createContext<Turns>({ turn: 0, cycle: 1, report: () => {} 
 // Which of its `pages` something is on, `turn` ticks in, beside others the
 // longest of which has `cycle`. They turn together and start again
 // together (#892: each went round by itself, so a short list slid back to
-// its start while its neighbour went on): one with fewer pages rests on
-// its last until the longest has been through.
-export const pageAt = (turn: number, pages: number, cycle: number): number => (pages > 1 ? Math.min(turn % Math.max(cycle, pages), pages - 1) : 0);
+// its start while its neighbour went on): one with fewer pages shares the
+// longest's time out between its own, each on for as long as the next
+// (#947: Coming up's first page was on for one turn of five, its second
+// for four).
+export const pageAt = (turn: number, pages: number, cycle: number): number => {
+  if (pages <= 1) return 0;
+  const all = Math.max(cycle, pages);
+  return Math.min(pages - 1, Math.floor(((turn % all) * pages) / all));
+};
 
 // The ticks since what this is in came on show, for something with `pages`
 // of its own to turn through: the stage keeps it on show until it has.
@@ -380,6 +386,10 @@ function columnsDrawn(list: HTMLElement): { items: HTMLElement[]; spare: number 
 // two things adrift, not as a list, and the rest goes over and under them.
 const AIR_MOST = 1.4;
 
+// How far under the least size a panel's text may go to keep it to one
+// page where at that size it takes two (fit, #947).
+export const NEAR_LEAST = 0.85;
+
 // What a list's box has left over once its text is as large as it goes is
 // shared out, so a panel isn't a list at the top of an empty box (#905:
 // two things coming up over a blank third, a headline alone over a blank
@@ -465,6 +475,14 @@ function fit(body: HTMLElement, list: HTMLElement): number {
       list.style.setProperty("--amb-lines", String(lines));
       pages = pagesIn(list);
     }
+  }
+  // One that runs onto a second page at that size by little is set a
+  // little under it, on one (#947: a note of three short lines split over
+  // two pages, the second holding one of them): a page more to wait for is
+  // worse to read from across a room than text a size smaller.
+  if (pages === 2) {
+    if (at(`calc(var(--amb-text) * ${NEAR_LEAST})`) === 1 && !(items && cut(list))) pages = 1;
+    else at("var(--amb-text)");
   }
   let low = px();
   if (at("var(--amb-text-most)") > pages || (items && cut(list))) {
@@ -937,8 +955,10 @@ export function Hold({ ghost = false }: { ghost?: boolean }) {
   const face = `${buttonClasses(held && !ghost ? "primary" : "ghost", "wall")} min-w-[clamp(7rem,17vmin,11rem)] gap-[0.55em]`;
   const inside = (
     <>
+      {/* Its bars whether held or not: the button filled is what says it
+          holds (#947: "Held" beside a play mark read as two things). */}
       <svg aria-hidden viewBox="0 0 12 12" className="size-[0.72em] shrink-0 fill-current">
-        {held && !ghost ? <path d="M2.5 1.2v9.6L10.5 6z" /> : <path d="M2 1.5h3v9H2zM7 1.5h3v9H7z" />}
+        <path d="M2 1.5h3v9H2zM7 1.5h3v9H7z" />
       </svg>
       {/* The button's name says what it does; its state is aria-pressed. */}
       <span aria-hidden>{held && !ghost ? "Held" : "Hold"}</span>

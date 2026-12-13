@@ -51,7 +51,7 @@ export function NotTheirs({ pub, current }: { pub: PublicConfig; current: string
   const label = pub.viewer!.account.name || pub.viewer!.account.id;
   return (
     <ViewAsFrame pub={pub} current={current}>
-      <main id="main-content" className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-6">
+      <main id="main-content" tabIndex={-1} className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
           <h1 className="text-2xl font-bold">Not one of theirs</h1>
           <p className="text-sm text-ink-80">

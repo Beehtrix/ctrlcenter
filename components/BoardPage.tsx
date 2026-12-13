@@ -139,7 +139,7 @@ export default async function BoardPage({
       <StatusProvider enabled={ambient.status || ambient.appStatus === true} incidents={incidents}>
         {/* What hadn't answered by its deadline is asked for again soon (#883). */}
         <Kiosk exit={here} waiting={ambient.late ? ambient.now : undefined}>
-          <main id="main-content">
+          <main id="main-content" tabIndex={-1}>
             <h1 className="sr-only">{boardName(board)}</h1>
             <BoardTheme theme={boardTheme} />
             <Ambient data={ambient} apps={apps} />
@@ -162,7 +162,7 @@ export default async function BoardPage({
 
   const main = (
     <main
-      id="main-content"
+      id="main-content" tabIndex={-1}
       style={
         {
           "--top-gap": `${smallScreenTopGap(topGap)}px`,
@@ -247,7 +247,7 @@ export default async function BoardPage({
 function NothingSharedAs({ site }: { site: PublicConfig }) {
   return (
     <ViewAsFrame pub={site} current="/">
-      <main id="main-content" className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
+      <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
           <h1 className="text-2xl font-bold">Nothing to show yet</h1>
           <p className="text-sm text-ink-80">
@@ -265,7 +265,7 @@ function NothingShared({ site }: { site: PublicConfig }) {
   return (
     <>
       <SiteBar site={site} current={null} here="/" />
-      <main id="main-content" className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
+      <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
           <h1 className="text-2xl font-bold">Nothing to show yet</h1>
           <p className="text-sm text-ink-80">
