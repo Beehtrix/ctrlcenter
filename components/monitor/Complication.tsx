@@ -58,8 +58,10 @@ export default function Complication({
   // Worth a look reads as stale does, amber; red and stale say it first.
   const amber = warn && !alert && state === "live";
   // A red tile's dot is red too, so what needs fixing never looks calmer
-  // than what's worth a look (#804).
-  const red = !!alert && !calm && state === "live";
+  // than what's worth a look (#804). A calm one's too (#916): its headline
+  // stays its own colour, but a lighter integration reporting a problem
+  // kept a green dot beside it.
+  const red = !!alert && state === "live";
   // In-use tiles flow up to three per row on wide screens (two on tablets, one
   // on phones) and grow to fill, so a group of five lays out as a clean 3 + 2.
   // An off / not-set-up tile stays a compact chip that doesn't grow, so a

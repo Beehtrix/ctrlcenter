@@ -286,6 +286,11 @@ here.
 
 ### Fixed
 
+- **The Integrations deck's totals count the lighter integrations.** DNS
+  queries adds Pi-hole's to AdGuard's, and Downloads adds Transmission's and
+  Deluge's speeds to qBittorrent's; each shows with only a lighter one
+  connected, too. A lighter integration that reports a problem has a red
+  dot, as the deck's ring already had it, rather than a green one. (#916)
 - **A Test from Sonarr, Radarr or Seerr fails when no alert channel could
   send it.** The webhook answered that it had delivered the message even when
   every channel refused it, so the Test button read as a success. It now

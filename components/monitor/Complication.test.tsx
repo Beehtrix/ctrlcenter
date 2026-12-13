@@ -33,4 +33,12 @@ describe("Complication", () => {
     expect(container.querySelector(".bg-status-down")).not.toBeNull();
     expect(container.querySelector(".bg-status-warning")).toBeNull();
   });
+
+  // #916: a lighter integration reporting a problem kept a green dot; its
+  // headline stays its own colour.
+  it("draws a calm red tile's dot red, and leaves its number alone", () => {
+    const { container } = render(<Complication label="Uptime Kuma" state="live" alert calm center="7" caption="up" lines={["1 monitor is down"]} />);
+    expect(container.querySelector(".bg-status-down")).not.toBeNull();
+    expect(container.querySelector(".text-status-down")).toBeNull();
+  });
 });

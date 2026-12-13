@@ -3,6 +3,8 @@ import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
 import { deckTrouble, listedProblems, vitalsOf } from "./CommandDeck";
 import { shadowedTautullis } from "@/lib/streams";
 import { STREAMS_PATH } from "@/lib/admin-nav";
+import { LITE_CATALOG } from "@/lib/services/catalog";
+import type { LiteSnapshot } from "@/lib/services/registry";
 
 // The Integrations page's Streams total (#545, #664): Plex's streams, read
 // directly or through Tautulli, and Jellyfin's, a server counted once.
@@ -236,5 +238,76 @@ describe("the Network vital", () => {
   it("warns only past the devices allowed offline", () => {
     expect(network(unifi(2, 0))).toMatchObject({ sub: "2 devices down", tone: "warn" });
     expect(network(unifi(2, 2))).toMatchObject({ sub: "Internet up", tone: undefined });
+  });
+});
+
+// #916: the totals left the lighter integrations out: DNS queries was
+// AdGuard's alone, Downloads qBittorrent's.
+describe("the totals with the lighter integrations", () => {
+  // A lighter integration's reading, its fields by the labels its
+  // definition gives them.
+  const lite = (type: "pihole" | "transmission" | "deluge", fields: Record<string, number>, trouble: string[] = []): MonitorEntry => {
+    const labels = LITE_CATALOG[type].fields.map((f) => f.label);
+    for (const label of Object.keys(fields)) expect(labels).toContain(label);
+    const data: LiteSnapshot = {
+      fields: labels.map((label) => ({ label, value: label in fields ? String(fields[label]) : null, number: fields[label] ?? null })),
+      share: null,
+      trouble: trouble.map((text, rule) => ({ rule, text })),
+    };
+    return { id: type, type, label: type, ...status, data } as MonitorEntry;
+  };
+  const adguard = (totalQueries: number, blockedRatio: number, on = true): MonitorEntry =>
+    ({
+      id: "adguard",
+      type: "adguard",
+      label: "AdGuard Home",
+      ...status,
+      data: { protectionEnabled: on, totalQueries, blocked: 0, blockedRatio, avgProcessingMs: null, windowLabel: null, series: [], blockedSeries: [], topBlocked: [], topQueried: [], topClients: [], safeBrowsing: 0, parental: 0, filters: null },
+    }) as MonitorEntry;
+  const qbit = (down: number, up: number, downloading: number): MonitorEntry => ({
+    id: "qbittorrent",
+    type: "qbittorrent",
+    label: "qBittorrent",
+    ...status,
+    data: {
+      downSpeed: down,
+      upSpeed: up,
+      counts: { total: 4, downloading, seeding: 1, paused: 0, errored: 0, stalled: 0 },
+      torrents: [],
+      stalled: [],
+      errored: [],
+      external: null,
+    },
+  });
+  const vital = (snapshot: MonitorSnapshot, label: string) => vitalsOf(snapshot, 0, { qbittorrent: [1, 2] }).find((v) => v.label === label);
+
+  it("counts Pi-hole's queries with AdGuard's, and what each blocked", () => {
+    // 1,000 at 10% and 3,000 at 30%: 1,000 of 4,000 blocked.
+    expect(vital([adguard(1000, 0.1), lite("pihole", { "Queries today": 3000, Blocked: 30 })], "DNS queries")).toMatchObject({
+      value: "4000",
+      sub: "25% blocked",
+      href: "/admin/integrations/adguard",
+    });
+  });
+
+  it("shows DNS queries for a Pi-hole alone, and says when its blocking is off", () => {
+    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 12 })], "DNS queries")).toMatchObject({ value: "500", sub: "12% blocked", href: "/admin/integrations/pihole" });
+    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 0 }, ["Blocking is off"])], "DNS queries")).toMatchObject({ sub: "Protection off", tone: "down" });
+  });
+
+  it("adds Transmission's and Deluge's speeds to qBittorrent's", () => {
+    const deluge = lite("deluge", { Down: 2_000_000, Up: 500_000, Downloading: 2 });
+    const both = vital([qbit(1_000_000, 500_000, 1), deluge], "Downloads");
+    expect(both).toMatchObject({ value: `↓ ${vital([qbit(3_000_000, 0, 0)], "Downloads")!.value.slice(2)}`, href: "/admin/integrations/qbittorrent" });
+    expect(both!.sub).toMatch(/ · 3 downloading$/);
+    // Its trend is qBittorrent's alone, which would end somewhere else.
+    expect(both!.trend).toBeUndefined();
+    expect(vital([qbit(1, 1, 1)], "Downloads")!.trend).toEqual([1, 2]);
+  });
+
+  it("leaves the count out with a Transmission, which counts seeding as active", () => {
+    const sub = vital([qbit(1_000_000, 0, 1), lite("transmission", { Down: 1_000_000, Up: 0, Active: 5 })], "Downloads")!.sub;
+    expect(sub).not.toContain("downloading");
+    expect(vital([lite("deluge", { Down: 0, Up: 0, Downloading: 0 })], "Downloads")).toMatchObject({ href: "/admin/integrations/deluge" });
   });
 });

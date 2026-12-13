@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { History } from "@/lib/monitor-history";
 import { usePolling } from "@/components/usePolling";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
+import type { LiteSnapshot } from "@/lib/services/registry";
 import { formatBytes, formatSpeed } from "@/lib/format";
 import { integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
 import { shadowedTautullis } from "@/lib/streams";
@@ -134,6 +135,11 @@ const TREND: Partial<Record<MonitorEntry["type"], { key: string; combine: "sum" 
 };
 type Trends = Partial<Record<MonitorEntry["type"], number[]>>;
 
+// A lighter integration's field (#755), by the label its definition gives
+// it, as a number: what the totals add of Pi-hole, Transmission and Deluge
+// (#916). Null when it didn't say.
+const liteNumber = (d: LiteSnapshot, label: string): number | null => d.fields.find((f) => f.label === label)?.number ?? null;
+
 
 // The last hour of each trend, fetched once a minute for the integrations
 // that answer. Empty until the first fetch, and for a type with fewer than
@@ -224,17 +230,23 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       trend: trends.tautulli,
     });
   }
+  // AdGuard's and Pi-hole's together (#916). Pi-hole's health rules are
+  // its blocking being off or failed to start: protection off either way.
   const ag = ofType("adguard");
-  if (ag.length) {
-    const queries = sum(ag.map((e) => e.data!.totalQueries));
-    const blocked = sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio));
-    const off = ag.some((e) => !e.data!.protectionEnabled);
+  const ph = ofType("pihole").filter((e) => liteNumber(e.data!, "Queries today") !== null);
+  if (ag.length || ph.length) {
+    const piQueries = (d: LiteSnapshot) => liteNumber(d, "Queries today") ?? 0;
+    const queries = sum(ag.map((e) => e.data!.totalQueries)) + sum(ph.map((e) => piQueries(e.data!)));
+    const blocked =
+      sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio)) +
+      sum(ph.map((e) => (piQueries(e.data!) * (liteNumber(e.data!, "Blocked") ?? 0)) / 100));
+    const off = ag.some((e) => !e.data!.protectionEnabled) || ph.some((e) => e.data!.trouble.length > 0);
     out.push({
       label: "DNS queries",
       value: formatCount(queries),
       sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`,
       tone: off ? "down" : undefined,
-      href: page(ag[0].id),
+      href: page((ag[0] ?? ph[0]).id),
     });
   }
   const un = ofType("unifi");
@@ -319,18 +331,29 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       href: page(arrs[0].id),
     });
   }
-  // Last, as downloads are among the cards (#876).
+  // Last, as downloads are among the cards (#876). qBittorrent's,
+  // Transmission's and Deluge's together (#916).
   const qb = ofType("qbittorrent");
-  if (qb.length) {
-    const downloading = sum(qb.map((e) => e.data!.counts.downloading));
+  const tr = ofType("transmission").filter((e) => liteNumber(e.data!, "Down") !== null);
+  const dl = ofType("deluge").filter((e) => liteNumber(e.data!, "Down") !== null);
+  if (qb.length || tr.length || dl.length) {
+    const lite = [...tr, ...dl];
+    const rate = (label: string) => sum(lite.map((e) => liteNumber(e.data!, label) ?? 0));
+    // "downloading", not "active", which Gluetun's page says of seeding
+    // and stalled torrents too (#733). Transmission says only how many are
+    // active, seeding among them, so with one the count is left out rather
+    // than said short.
+    const downloading = tr.length
+      ? null
+      : sum(qb.map((e) => e.data!.counts.downloading)) + sum(dl.map((e) => liteNumber(e.data!, "Downloading") ?? 0));
     out.push({
       label: "Downloads",
-      value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)))}`,
-      // "downloading", not "active", which Gluetun's page says of seeding
-      // and stalled torrents too (#733).
-      sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)))} · ${downloading} downloading`,
-      href: page(qb[0].id),
-      trend: trends.qbittorrent,
+      value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}`,
+      sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`,
+      href: page((qb[0] ?? lite[0]).id),
+      // The trend is qBittorrent's history alone: with another client in
+      // the total, it would end somewhere else.
+      trend: lite.length ? undefined : trends.qbittorrent,
     });
   }
   return out;
