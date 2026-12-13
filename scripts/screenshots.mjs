@@ -74,6 +74,9 @@ config.widgets.find((w) => w.id === "countdown").items = [
 // see of CtrlCenter (#876).
 const SHOWN = ["adguard", "speedtest", "truenas", "docker", "plex", "jellyfin", "seerr", "immich", "sonarr", "qbittorrent", "gluetun", "glances"];
 const integrations = fakeIntegrations(fake.base).filter((i) => SHOWN.includes(i.id));
+// Sonarr and Seerr post to addresses of their own (#801), as a 3.7 install's do.
+const WEBHOOK_TOKENS = { sonarr: "5f9c2b7e1a4d8c3f6b0e9a2d7c4f1b8e", seerr: "9a1d4e7b2c5f8a0d3e6b9c2f5a8d1e4b" };
+for (const i of integrations) if (WEBHOOK_TOKENS[i.id]) i.webhook = { enabled: true, token: WEBHOOK_TOKENS[i.id], url: "" };
 config.integrations = integrations;
 fs.writeFileSync(configPath, YAML.dump(config));
 

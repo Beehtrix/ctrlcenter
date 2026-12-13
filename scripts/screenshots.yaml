@@ -38,10 +38,10 @@ settings:
         type: email
         name: Mail
         smtp: { host: smtp.example.com, port: 587, from: home@example.com, to: me@example.com }
+  # Each Sonarr and Seerr's own address is on its integration
+  # (scripts/screenshots.mjs), as since #801.
   webhooks:
     enabled: true
-    sonarr: { enabled: true, token: 5f9c2b7e1a4d8c3f6b0e9a2d7c4f1b8e }
-    radarr: { enabled: true, token: 9a1d4e7b2c5f8a0d3e6b9c2f5a8d1e4b }
 groups:
   - { id: media, name: Media }
   - { id: infrastructure, name: Infrastructure }
