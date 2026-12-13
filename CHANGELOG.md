@@ -301,6 +301,12 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   whose every item is here already; it says which now. An app that comes
   without a status check says "no status check" beside its ticked box, not
   "not checked". (#934)
+- **The admin's list of pages on a phone holds the keyboard while it's
+  open**, from its first entry, and Tab no longer walks out into the page
+  behind it, which is dimmed now. A press outside it closes it, the bottom
+  bar's Menu included, which opened its own sheet over it. Its rows are
+  44px tall, Menu's **Admin portal** is marked as where you are in the
+  admin, and **My account**'s label lines up with the others. (#940)
 - **A news feed card's editor keeps a box to type its address into.** A card
   added and left empty came back without one, and its buttons named each
   address "RSS feed feed 1" for a screen reader; they say "URL 1" now. (#951)

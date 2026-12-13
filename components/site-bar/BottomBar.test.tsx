@@ -194,6 +194,16 @@ describe("the bottom bar (#641)", () => {
   });
 });
 
+// #940: in the admin, Menu's Admin portal is where you are.
+describe("the bottom bar in the admin (#940)", () => {
+  it("marks Admin portal as where you are", async () => {
+    render(<SiteBarClient {...props} admin current="admin" />);
+    await userEvent.click(within(bar()).getByRole("button", { name: "Menu" }));
+    const sheet = screen.getByRole("dialog", { name: "Menu" });
+    expect(within(sheet).getByRole("link", { name: "Admin portal" }).getAttribute("aria-current")).toBe("page");
+  });
+});
+
 // #953: View as on a phone had neither the member's bottom bar nor their
 // search. Theirs, at View as's addresses, without their account.
 describe("the bottom bar under View as (#953)", () => {

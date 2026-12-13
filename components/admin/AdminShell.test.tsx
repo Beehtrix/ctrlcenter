@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { ADMIN_NAV, ADMIN_PAGES } from "@/lib/admin-nav";
@@ -135,6 +135,27 @@ describe("AdminShell", () => {
     // jsdom can't follow a link; the menu's own handler still runs.
     reopened.addEventListener("click", (e) => e.preventDefault());
     await user.click(within(reopened).getByRole("link", { name: "Themes" }));
+    expect(bar().queryByRole("navigation")).toBeNull();
+  });
+
+  // #940: the list on a phone took no focus, and stayed open under the
+  // bottom bar's Menu sheet.
+  it("takes the focus into the narrow screen's list, and closes it at a press outside", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        {frame()}
+        <button type="button">Menu</button>
+      </>
+    );
+    await user.click(bar().getByRole("button", { name: "Admin pages" }));
+    const menu = bar().getByRole("navigation", { name: "Admin" });
+    expect(menu.contains(document.activeElement)).toBe(true);
+    // A press inside it leaves it open; one outside, the bottom bar's Menu
+    // among them, closes it.
+    fireEvent.pointerDown(within(menu).getAllByRole("link")[0]);
+    expect(bar().queryByRole("navigation")).not.toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Menu" }));
     expect(bar().queryByRole("navigation")).toBeNull();
   });
 

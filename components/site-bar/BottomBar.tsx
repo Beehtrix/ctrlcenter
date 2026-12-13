@@ -54,7 +54,8 @@ function Tab({
       {avatar ? (
         <span
           aria-hidden
-          className="relative inline-flex h-6 w-6 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--accent-from),var(--accent-to))] text-[10px] font-extrabold text-[var(--accent-fg,#0b0712)]"
+          // The icons' 22px, so its label lines up with theirs (#940).
+          className="relative inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--accent-from),var(--accent-to))] text-[10px] font-extrabold text-[var(--accent-fg,#0b0712)]"
         >
           {avatar}
           <BellBadge unread={unread} />
@@ -214,7 +215,12 @@ export default function BottomBar({
             {admin && (
               <>
                 <div className={GROUP}>Admin</div>
-                <Link href="/admin" className={ITEM}>
+                {/* Where you are, in the admin, as the current board is (#940). */}
+                <Link
+                  href="/admin"
+                  aria-current={current === "admin" ? "page" : undefined}
+                  className={`${ITEM} ${current === "admin" ? CURRENT : ""}`}
+                >
                   <span className={ITEM_ICON}>
                     <Glyph name="admin" />
                   </span>
