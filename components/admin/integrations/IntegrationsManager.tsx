@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { integrationDoc } from "@/lib/docs-site";
 import type { MonitorSnapshot } from "@/lib/monitor";
 import { SECRET_PLACEHOLDER } from "@/lib/schema";
 import {
@@ -466,6 +467,18 @@ export default function IntegrationsManager({
                 {entry.error}
               </p>
             )}
+            {/* Where to find the address and key this form asks for (#860). */}
+            <Hint>
+              <Link
+                href={integrationDoc(draft.type)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-ink-80"
+              >
+                How to connect {meta.label}
+              </Link>{" "}
+              says where to find its address and key.
+            </Hint>
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
                 label="Name"

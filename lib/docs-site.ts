@@ -9,3 +9,6 @@ export const DOCS_PLACES = {
   splitDns: `${DOCS}start/troubleshooting/#every-app-is-down-at-once`,
   upgradeTo3: `${DOCS}start/upgrading/#from-2x-to-30`,
 } as const;
+
+// One page per service, made when the site is built (#860).
+export const integrationDoc = (id: string) => `${DOCS}integrations/${id}/`;
