@@ -541,7 +541,8 @@ export function Privacy() {
           location and favorites) is yours alone. While you&apos;re signed
           out it&apos;s kept in this browser and nowhere else. Signed in,
           it&apos;s kept with your account too, on the CtrlCenter server, so
-          it follows you to every device.{" "}
+          it follows you to every device, but for the look and settings of a
+          browser set to keep its own.{" "}
           <em>Reset all settings</em> clears it.
         </P>
       </Part>

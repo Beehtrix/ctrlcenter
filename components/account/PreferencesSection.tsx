@@ -73,6 +73,12 @@ export default function PreferencesSection({
   }, []);
   const switchHere = async (to: "account" | "own") => {
     if ((to === "own") === ownHere || !accountId) return;
+    // The switch loads the page again: offline, that's the browser's own
+    // error page, so nothing changes until it's back.
+    if (!navigator.onLine) {
+      setSwitchFailed(true);
+      return;
+    }
     const ok = await confirm(
       to === "own"
         ? {
@@ -84,7 +90,7 @@ export default function PreferencesSection({
         : {
             title: "Follow your account here again?",
             message:
-              "Your account's look and settings come back to this browser, as on your other devices. This browser's own come back when you sign out.",
+              "Your account's look and settings come back to this browser, as on your other devices. When you sign out, this browser shows its own again.",
             confirmLabel: "Follow my account",
           }
     );
@@ -261,7 +267,9 @@ export default function PreferencesSection({
               await confirm({
                 title: "Reset all settings?",
                 message:
-                  "Clears your greeting, time zone, units, weather location, mode, and any theme changes, including one not saved as a theme. Your saved themes and favorites are kept.",
+                  `Clears your greeting, time zone, units, weather location, mode, and any theme changes, including one not saved as a theme, ${
+                    !signedIn || ownHere ? "in this browser only" : "on every device you sign in on"
+                  }. Your saved themes and favorites are kept.`,
                 confirmLabel: "Reset everything",
                 danger: true,
               })

@@ -276,6 +276,20 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
   });
 
+  // The switch loads the page again; offline, that was the browser's error page.
+  it("leaves this browser as it is when switching offline", async () => {
+    const user = userEvent.setup();
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    localStorage.setItem("ctrlcenter:account", "sam");
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    prefs.getByText(/so nothing changed/);
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+    onLine.mockRestore();
+  });
+
   it("orders, unpins and adds favorites", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas", "gone"]));
