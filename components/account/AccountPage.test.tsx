@@ -206,18 +206,31 @@ describe("My account: one page for your own settings (#638)", () => {
   // #727: the browser's zone was shown in the field as if it had been typed.
   it("keeps only a chosen time zone in the field", async () => {
     const user = userEvent.setup();
+    // A browser in another zone than the site's (UTC).
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: "Europe/Berlin" };
+    });
     mount({ section: "preferences" });
     const field = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
     expect(field.value).toBe("");
     await waitFor(() => expect(field.placeholder).not.toBe(""));
     // The browser's own zone, offered by name (#1020: "Keep this browser's"
     // read as the choice of what this browser keeps).
-    const own = `Use ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
-    within(panel("Preferences")).getByRole("button", { name: own });
+    const own = "Use Europe/Berlin";
+    await waitFor(() => within(panel("Preferences")).getByRole("button", { name: own }));
     await user.type(field, "Asia/Tokyo");
     expect(field.value).toBe("Asia/Tokyo");
     expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Asia/Tokyo");
     expect(within(panel("Preferences")).queryByRole("button", { name: own })).toBeNull();
+    zone.mockRestore();
+  });
+
+  it("doesn't offer the browser's zone when it's the site's", async () => {
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await waitFor(() => prefs.getByText(/None chosen, so the site's, UTC, is used/));
+    expect(prefs.queryByRole("button", { name: /^Use UTC/ })).toBeNull();
   });
 
   // #1020: signed in, an account's look and settings follow it to this

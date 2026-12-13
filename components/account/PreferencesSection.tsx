@@ -167,7 +167,8 @@ export default function PreferencesSection({
             onChange={(e) => setTimezone(e.target.value)}
             className={FIELD}
           />
-          {!chosenTimezone && browserTimezone && (
+          {/* Offered by name, and only when it isn't the site's anyway. */}
+          {!chosenTimezone && browserTimezone && browserTimezone !== siteTimezone && (
             <button type="button" onClick={() => setTimezone(browserTimezone)} className={buttonClasses("ghost", "sm")}>
               Use {browserTimezone}
             </button>
