@@ -6,9 +6,14 @@
 // unresponsive service can never hang the render — the page loads and that
 // widget simply degrades or fills in client-side. Widgets are instances since
 // 3.0 (#297): a loader works through every instance of its type.
-import type { ReactNode } from "react";
+//
+// A calendar or a feed that hasn't answered within BOARD_WAIT_MS doesn't hold
+// the board (#955): the page is drawn with its card saying it's loading, and
+// the card streams in when the source answers.
+import { Suspense, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
+import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, fetchCalendar, fetchCalendarRange } from "../calendar-fetch";
 import { fetchFeeds } from "../feed";
 import { fetchWeather } from "../weather";
@@ -53,6 +58,50 @@ type LoadContext = {
 
 type Loader = (ctx: LoadContext) => Promise<Partial<HomeData>>;
 
+// How long the board waits for a calendar or a feed before it's drawn
+// without it (#955). One on the same network answers well inside it; a slow
+// one held every widget on the page, four seconds and more.
+export const BOARD_WAIT_MS = 1_000;
+
+// `read`'s answer, if it comes within `ms`. Late, it goes on, for the card
+// to stream in with.
+async function within<T>(read: Promise<T>, ms: number): Promise<{ late: true } | { late: false; value: T }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([
+    read.then((value) => ({ late: false as const, value })),
+    new Promise<{ late: true }>((resolve) => {
+      timer = setTimeout(() => resolve({ late: true }), ms);
+    }),
+  ]);
+  clearTimeout(timer);
+  return result;
+}
+
+// A late card, streamed into its place when its source answers (#955).
+async function Arrives<T>({ read, children }: { read: Promise<T>; children: (value: T) => ReactNode }) {
+  return <>{children(await read)}</>;
+}
+
+// Its place meanwhile: the card's heading, as the board will show it, and
+// a line saying it's coming, about as tall as the card will be: the board
+// packs its cards by their heights, and a short one moved the cards around
+// it when the real one came. Not role="status": every card on a slow board
+// would speak at once.
+function Pending({ title, showTitle, height }: { title: string; showTitle: boolean; height: string }) {
+  return (
+    <section aria-busy="true">
+      {showTitle && <SectionTitle>{title}</SectionTitle>}
+      <div className="glass-card p-6" style={{ minHeight: height }}>
+        <p className="text-sm text-ink-50">Loading…</p>
+      </div>
+    </section>
+  );
+}
+
+// The board applies a card's heading on its side (registry.tsx's withTitle),
+// which can't reach into a late one: its own row says, from the layout.
+const showsTitle = (ctx: LoadContext, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
+
 // The instances of `type` worth loading: shown on the board, or (for the admin
 // previewing the editor) placed at all.
 function shownOf<T extends WidgetInstance["type"]>(
@@ -78,24 +127,51 @@ const LOADERS: Loader[] = [
       shownOf(ctx, "calendar")
         .filter((cal) => cal.url.trim() !== "")
         .map(async (cal) => {
-          const auth = await getCalendarAuth(cal.id);
-          const events = await asCalendar(cal.id, () =>
-            cal.homeView === "month"
-              ? fetchCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
-              : fetchCalendar(cal.url, cal.count, auth)
-          );
-          // Rendered only when the widget will actually show (CalendarWidget's
-          // own guards), so its layout cell isn't left empty when it won't.
-          if (cal.hideWhenEmpty && events.length === 0) return;
-          nodes[cal.id] = (
+          const read = (async () => {
+            const auth = await getCalendarAuth(cal.id);
+            return asCalendar(cal.id, () =>
+              cal.homeView === "month"
+                ? fetchCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
+                : fetchCalendar(cal.url, cal.count, auth)
+            );
+          })().catch(() => []);
+          const card = (events: Awaited<typeof read>, showTitle?: boolean) => (
             <CalendarWidget
               events={events}
               now={t}
               enabled
               view={cal.homeView}
               hideWhenEmpty={cal.hideWhenEmpty}
+              {...(showTitle === undefined ? {} : { showTitle })}
             />
           );
+          const answer = await within(read, BOARD_WAIT_MS);
+          if (answer.late) {
+            // One set to hide when empty stays hidden while it's slow: it
+            // may have nothing to show (#955).
+            if (cal.hideWhenEmpty) return;
+            const showTitle = showsTitle(ctx, cal.id);
+            nodes[cal.id] = (
+              <Suspense
+                fallback={
+                  // Its heading as CalendarWidget's, and its height: an
+                  // agenda's rows, or a month.
+                  <Pending
+                    title={cal.homeView === "month" ? "Calendar" : "Upcoming"}
+                    showTitle={showTitle}
+                    height={cal.homeView === "month" ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                  />
+                }
+              >
+                <Arrives read={read}>{(events) => card(events, showTitle)}</Arrives>
+              </Suspense>
+            );
+            return;
+          }
+          // Rendered only when the widget will actually show (CalendarWidget's
+          // own guards), so its layout cell isn't left empty when it won't.
+          if (cal.hideWhenEmpty && answer.value.length === 0) return;
+          nodes[cal.id] = card(answer.value);
         })
     );
     return { nodes };
@@ -113,12 +189,27 @@ const LOADERS: Loader[] = [
       shownOf(ctx, "feed").map(async (feed) => {
         const urls = feedUrls(feed);
         if (urls.length === 0) return;
-        nodes[feed.id] = (
+        const read = fetchFeeds(urls, feed.count).catch(() => null);
+        const card = (value: Awaited<typeof read>, showTitle?: boolean) => (
           <FeedWidget
-            feed={await fetchFeeds(urls, feed.count)}
+            feed={value}
             titleOverride={feed.title}
             showSummaries={feed.summaries}
+            {...(showTitle === undefined ? {} : { showTitle })}
           />
+        );
+        const answer = await within(read, BOARD_WAIT_MS);
+        if (!answer.late) {
+          nodes[feed.id] = card(answer.value);
+          return;
+        }
+        // Streamed in when it answers (#955), under the name it's given,
+        // or "Feed" until its own comes.
+        const showTitle = showsTitle(ctx, feed.id);
+        nodes[feed.id] = (
+          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={`${3 + feed.count * 2.1}rem`} />}>
+            <Arrives read={read}>{(value) => card(value, showTitle)}</Arrives>
+          </Suspense>
         );
       })
     );

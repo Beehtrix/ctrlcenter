@@ -290,6 +290,10 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **A slow calendar or news feed no longer holds up the whole board.** The
+  board appears straight away; a card whose source takes longer than a
+  second says it's loading, and fills in when the source answers. A
+  calendar set to hide when it's empty stays hidden until it does. (#955)
 - **The security log lets go of entries older than 90 days as it's
   written.** On a server that ran for months without a restart,
   `security-events.jsonl` kept older addresses and browsers until the next
