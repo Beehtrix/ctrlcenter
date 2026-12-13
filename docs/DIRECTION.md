@@ -92,15 +92,16 @@ the next.
 
 The Release column is the plan the release run follows (#1010): each
 release as its kind (`candidate`, `final` or `hold`), its version and its
-day. On that day, at 10:23 in New York, the release run cuts exactly that;
-on a Sunday with no line it holds and says so. A final whose notes say
+day, and `by hand` when the maintainer cuts it. On that day, at 10:23 in
+New York, the release run cuts exactly that; on a Sunday with no line, or
+one by hand, it cuts nothing and says so. A final whose notes say
 going back needs a manual step, or that migrates the config, needs its
 candidate out first (CLAUDE.md, Releases). To change a week's release,
 change its line here.
 
 | Week of | Release | What's in it |
 | --- | --- | --- |
-| Dec 7 | 3.6.0 (out December 6); candidate 3.7.0-rc.1, Sun Dec 13 (out); final 3.7.0, Sun Dec 13, cut by hand | **Integrations as data, and everything the audits found.** First, the kiosk's ambient view redone (#847), which the maintainer asked for on December 7. The engine (#755) and its first batch (Pi-hole, Beszel, Immich, Lidarr, Readarr, Prowlarr, Transmission, Deluge, Uptime Kuma, Glances, Scrutiny, Speedtest Tracker) with Audiobookshelf. Every open persona-audit finding (#806, and the six on Backlog). Moving in: Flame (#756) and Homepage's Docker hosts (#750). The version in the app (#815), and the open bugs (#748, #749, #754). |
+| Dec 7 | 3.6.0 (out December 6); candidate 3.7.0-rc.1, Sun Dec 13 (out); final 3.7.0, Sun Dec 13, by hand | **Integrations as data, and everything the audits found.** First, the kiosk's ambient view redone (#847), which the maintainer asked for on December 7. The engine (#755) and its first batch (Pi-hole, Beszel, Immich, Lidarr, Readarr, Prowlarr, Transmission, Deluge, Uptime Kuma, Glances, Scrutiny, Speedtest Tracker) with Audiobookshelf. Every open persona-audit finding (#806, and the six on Backlog). Moving in: Flame (#756) and Homepage's Docker hosts (#750). The version in the app (#815), and the open bugs (#748, #749, #754). |
 | Dec 14 | final 3.8.0, Sun Dec 20 | **The long tail, and the home dashboard.** Home Assistant and Proxmox as full integrations (#651); another 15–20 services on the engine, from what home labs run most; a Prometheus `/metrics` reader (Traefik, Caddy, node-exporter); the home dashboard as the household meets it, signed out on a phone, and the pages it opens: a calendar page worth opening even with no events (#839), and pages for media (#840) and the feeds (#841). |
 | Dec 21 | final 3.9.0, Sun Dec 27 | **Theming and the board editor** (tracker #837): more of every part of a theme, fonts first (about 36, and how type is set); two or three looks for an office, with calm palettes and still backgrounds; board templates; and the editor's next round, from an audit of it: the phone view arranged on its own, a card's own look, sections, duplicating and moving several cards. |
 | Dec 28 | final 3.10.0, Sun Jan 3 | **What else the others have**: from a fresh comparison with Homepage, Homarr, Dashy and Glance, the gaps beyond integrations, the largest first. |

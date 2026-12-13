@@ -109,11 +109,12 @@ jobs:
 
   # CLAUDE.md's commit rules (#809): a changelog line with each change to the
   # app, and one closing keyword per issue. The commit-msg hook checks them
-  # first; this checks what arrives, an outside pull request's included.
+  # first; this checks each commit pushed to develop. A pull request is
+  # checked by pr-rules.yml, which runs again when its description changes.
   # Not on main, which only fast-forwards to commits checked on develop, nor
   # when started by hand: what's on develop was checked as it arrived.
   commit-rules:
-    if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,17 +126,7 @@ jobs:
         with:
           node-version: 24
 
-      # A pull request: what it would land, from the merge checked out here,
-      # which follows its base as it is now (#1017, #1002). A push: each
-      # commit it brings.
-      - if: github.event_name == 'pull_request'
-        run: node scripts/commit-rules.mjs --pull-request
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      - if: github.event_name != 'pull_request'
-        run: node scripts/commit-rules.mjs "$RANGE"
+      - run: node scripts/commit-rules.mjs "$RANGE"
         env:
           RANGE: ${{ format('{0}..{1}', github.event.before, github.sha) }}
 

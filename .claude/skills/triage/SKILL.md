@@ -180,10 +180,14 @@ pull request GitHub refuses, is always this: it's a setting.
 - **A pull request waiting its turn** (`claim limit`, #1015): count what
   its author holds (below). While they hold fewer than their limit, take
   the label off their oldest waiting pull request
-  (`gh api -X DELETE $R/issues/N/labels/claim%20limit`), assign them to
-  the open issue it closes where GitHub allows it, as the Assign workflow
-  would, and give it its first look (A pull request). One at a time,
-  until they're at the limit again.
+  (`gh api -X DELETE $R/issues/N/labels/claim%20limit`). If the issue it
+  closes is still free (nobody assigned, and no other open pull request
+  closes it but one waiting its turn too), assign them to it where GitHub
+  allows it, as the Assign workflow would, and give it its first look (A
+  pull request). If someone claimed the issue while it waited, theirs is
+  the first claim, since a pull request waiting its turn claims nothing:
+  thank them and close it, as for a later claim (A pull request). One at
+  a time, until they're at the limit again.
 - **A finding waiting for contributors** (`later: good first issue`):
   once it was filed more than 24 hours ago, take that label off and put
   `good first issue` on, unless today in New York is a release day (a
@@ -196,7 +200,8 @@ pull request GitHub refuses, is always this: it's a setting.
   PushNotification tool, one line naming it and its version, and put it
   first in the report. Twice is better than never: the runs overlap.
 - **What someone holds**: their open issues here
-  (`gh api "$R/issues?assignee=<login>&state=open&per_page=100"`), and
+  (`gh api "$R/issues?assignee=<login>&state=open&per_page=100" --jq '[.[] | select(.pull_request | not)] | length'`:
+  that list holds pull requests too, which don't count), and
   the open issues their open pull requests close
   (`gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open author:<login>'`,
   then each one's closing keywords), leaving out pull requests labelled

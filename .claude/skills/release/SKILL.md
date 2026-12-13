@@ -85,8 +85,9 @@ does exactly what DIRECTION.md's weeks table says for today, and nothing
 the table doesn't say:
 
 1. **Today's line**: the Release column's entry for today's date in New
-   York. With none, or with `hold`, cut nothing: report that nothing was
-   planned (or that it holds), and stop.
+   York. With none, with `hold`, or with one marked `by hand` (the
+   maintainer cuts that one), cut nothing: report that nothing was planned,
+   or that it holds or waits for the maintainer, and stop.
 2. **`candidate X.Y.Z-rc.N`**: the checklist above, then cut it.
 3. **`final X.Y.Z`**:
    - with a candidate of it out (a `vX.Y.Z-rc.N` tag), fold the

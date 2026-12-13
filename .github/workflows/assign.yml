@@ -110,14 +110,16 @@ jobs:
                 | unique | .[]'
           }
           # The most they may hold: ten once two of their pull requests were
-          # merged before the latest release went out, five until then.
+          # merged before the latest release went out, five until then. (By
+          # date: a release of fixes alone counts what was merged before it.)
+          # A search that fails makes this fail, rather than answer five.
           limit() {
             local since shipped=0
             since=$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2> /dev/null) || since=""
             if [ -n "$since" ]; then
-              shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count)
+              shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count) || return 1
             fi
-            if [ "$shipped" -ge 2 ]; then echo 10; else echo 5; fi
+            if [ "${shipped:-0}" -ge 2 ]; then echo 10; else echo 5; fi
           }
           # "<held> <limit>" when $AUTHOR can't take this issue on top of what
           # they hold, nothing otherwise. The project's own people have no
@@ -231,9 +233,12 @@ jobs:
           fi
 
           # What its author holds besides this pull request's own issues
-          # (#1015); kept in step with the assign job's copy above.
+          # (#1015); kept in step with the assign job's copy above. With its
+          # own, more than the limit and it waits its turn. A count that fails
+          # doesn't stand in its way: it claims as it would without the limit.
+          held="" shipped=""
           # shellcheck disable=SC2016 # the $s are GraphQL's and jq's own
-          held=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f who="$AUTHOR" \
+          if held=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f who="$AUTHOR" \
             -f q="repo:$GH_REPO is:pr is:open author:$AUTHOR" -f query='
             query($owner: String!, $name: String!, $who: String!, $q: String!) {
               repository(owner: $owner, name: $name) {
@@ -251,30 +256,38 @@ jobs:
               + [.data.search.nodes[] | select([.labels.nodes[].name] | index("claim limit") | not)
                  | .closingIssuesReferences.nodes[]
                  | select(.state == "OPEN" and .repository.nameWithOwner == env.GH_REPO) | .number]
-              | unique | .[]')
-          n=0
-          for i in $held; do
-            grep -qx -e "$i" <<< "$own" || n=$((n + 1))
-          done
-          since=$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2> /dev/null) || since=""
-          shipped=0
-          if [ -n "$since" ]; then
-            shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count)
+              | unique | .[]'); then
+            since=$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2> /dev/null) || since=""
+            shipped=0
+            if [ -n "$since" ]; then
+              shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count) || shipped=""
+            fi
+          else
+            held=""
           fi
-          max=5; [ "$shipped" -ge 2 ] && max=10
-
-          if [ "$n" -ge "$max" ]; then
+          if [ -z "$shipped" ]; then
+            echo "::warning::Couldn't count what $AUTHOR holds; #$PR claims as it would without the limit" >&2
+            n=0 max=999
+          else
+            n=0
+            for i in $held; do
+              grep -qx -e "$i" <<< "$own" || n=$((n + 1))
+            done
+            max=5; [ "$shipped" -ge 2 ] && max=10
+          fi
+          n=$((n + $(wc -w <<< "$issues")))
+          if [ "$n" -gt "$max" ]; then
             # Over the limit: it waits its turn, labelled so the runs and
             # /assign can tell. Triage lifts the label once they're under.
             if [ "$waiting" != true ]; then
               gh api -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=claim limit" > /dev/null
             fi
-            echo "#$PR waits its turn: $AUTHOR holds $n issues, the most for now ($max)."
+            echo "#$PR waits its turn: with its own, $AUTHOR would hold $n issues, past the most for now ($max)."
             exit 0
           fi
           if [ "$waiting" = true ]; then
             gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/claim%20limit" > /dev/null
-            echo "#$PR no longer waits: $AUTHOR holds $n issues, under $max."
+            echo "#$PR no longer waits: with its own, $AUTHOR holds $n issues, within $max."
           fi
           for issue in $issues; do
             # GitHub assigns only someone who opened the issue, has commented

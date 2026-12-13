@@ -20,8 +20,10 @@
 //   node scripts/commit-rules.mjs <base>..<head>
 //       CI on a push: every commit in the range, merges aside
 //   node scripts/commit-rules.mjs --pull-request
-//       CI on a pull request (#1017): what it would land, from the merge CI
-//       checks out, with its title and body (PR_TITLE, PR_BODY)
+//       pr-rules.yml on a pull request (#1017): an outside one as it would
+//       land, from the merge checked out, with its title and body
+//       (PR_TITLE, PR_BODY); the project's own and Dependabot's, which land
+//       commit by commit, each commit (PR_AUTHOR, PR_ASSOCIATION)
 //
 // Exits 1 with what to change when a rule is broken.
 import { execFileSync } from "node:child_process";
@@ -127,13 +129,8 @@ function main(args) {
   }
 
   if (args[0] === "--pull-request") {
-    if (process.env.PR_AUTHOR === "dependabot[bot]") {
-      console.log("ok    Dependabot's pull request: its bumps can't write a changelog line");
-      return 0;
-    }
-    // CI on a pull request checks out its merge into the branch it targets,
-    // as that branch is now (#1002): HEAD^1 is the branch, HEAD^2 the pull
-    // request.
+    // The merge checked out, into the branch the pull request targets as it
+    // is now (#1002): HEAD^1 is that branch, HEAD^2 the pull request.
     let base, tip;
     const parent = (n) => execFileSync("git", ["rev-parse", `HEAD^${n}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     try {
@@ -143,6 +140,10 @@ function main(args) {
       console.error("--pull-request needs the merge commit CI checks out, with two parents.");
       return 2;
     }
+    // The project's own pull requests and Dependabot's land commit by
+    // commit, so each commit is checked, as on a push.
+    const own = ["OWNER", "MEMBER", "COLLABORATOR"].includes(process.env.PR_ASSOCIATION ?? "");
+    if (own || process.env.PR_AUTHOR === "dependabot[bot]") return commitsInRange(base, tip);
     const title = process.env.PR_TITLE ?? "";
     const files = git("diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
     const commits = git("rev-list", "--no-merges", `${base}..${tip}`)
@@ -160,7 +161,12 @@ function main(args) {
     console.error("Usage: commit-rules.mjs --message-file <file> | <base>..<head> | --pull-request");
     return 2;
   }
-  let [base, head] = range.split("..");
+  const [base, head] = range.split("..");
+  return commitsInRange(base, head);
+}
+
+// Each commit in base..head, merges aside.
+function commitsInRange(base, head) {
   // A new branch, or a force push whose old head this clone hasn't got:
   // the head commit alone.
   const known = (sha) => {
