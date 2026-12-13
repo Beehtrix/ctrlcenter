@@ -40,7 +40,7 @@ export function FeedCardEditor({
                 <MoveButtons
                   index={i}
                   count={feed.urls.length}
-                  label={`${label} feed ${i + 1}`}
+                  label={`${label} URL ${i + 1}`}
                   onMove={urlRows.move}
                 />
               )}
@@ -51,8 +51,10 @@ export function FeedCardEditor({
                 aria-label={`${label} URL ${i + 1}`}
                 className={`${controlClasses} min-w-0 flex-1`}
               />
+              {/* Named as its box is: the type's label is "RSS feed" already,
+                  and "Remove RSS feed feed 1" said it twice (#951). */}
               <RemoveButton
-                label={`Remove ${label} feed ${i + 1}`}
+                label={`Remove ${label} URL ${i + 1}`}
                 onClick={() => urlRows.removeAt(i)}
               />
             </div>

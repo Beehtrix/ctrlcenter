@@ -290,6 +290,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **A news feed card's editor keeps a box to type its address into.** A card
+  added and left empty came back without one, and its buttons named each
+  address "RSS feed feed 1" for a screen reader; they say "URL 1" now. (#951)
 - **A slow calendar or news feed no longer holds up the whole board.** The
   board appears straight away; a card whose source takes longer than a
   second says it's loading, and fills in when the source answers. A
