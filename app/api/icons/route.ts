@@ -7,6 +7,7 @@ import {
   extForType,
   MAX_ICON_BYTES,
 } from "@/lib/uploads";
+import { uploadSizeProblem } from "@/lib/upload-limits";
 
 // The /api/icons collection (list/upload/delete) is admin-only — enforced here
 // rather than via the proxy because the sibling GET /api/icons/[name] that serves
@@ -34,12 +35,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-  if (file.size === 0 || file.size > MAX_ICON_BYTES) {
-    return NextResponse.json(
-      { error: `Image must be 1 byte to ${Math.floor(MAX_ICON_BYTES / 1024)} KB.` },
-      { status: 400 }
-    );
-  }
+  const tooBig = uploadSizeProblem(file.size, MAX_ICON_BYTES, "an icon");
+  if (tooBig) return NextResponse.json({ error: tooBig }, { status: 400 });
   const data = new Uint8Array(await file.arrayBuffer());
   const saved = await saveIcon(file.name || "icon", file.type, data);
   return NextResponse.json(saved, { status: 201 });

@@ -9,6 +9,7 @@ import { useFocusTrap } from "./useFocusTrap";
 import { controlClasses } from "./ui";
 import { buttonClasses } from "@/lib/buttons";
 import { squareIcon } from "./squareIcon";
+import { MAX_ICON_BYTES, uploadSizeProblem } from "@/lib/upload-limits";
 
 const MAX_RESULTS = 120;
 
@@ -72,6 +73,9 @@ export default function IconPicker({
     setUploading(true);
     setUploadError(null);
     try {
+      // Too big is said before anything is sent, with how big it is (#913).
+      const tooBig = uploadSizeProblem(file.size, MAX_ICON_BYTES, "an icon");
+      if (tooBig) throw new Error(tooBig);
       const body = new FormData();
       // A non-square raster is squared here, before it's sent (#838).
       body.append("file", await squareIcon(file));
@@ -189,7 +193,12 @@ export default function IconPicker({
           </div>
         </div>
 
-        {uploadError && <p className="text-sm text-status-down">{uploadError}</p>}
+        {/* Said to a screen reader too (#913). */}
+        {uploadError && (
+          <p role="alert" className="text-sm text-status-down">
+            {uploadError}
+          </p>
+        )}
 
         <input
           ref={inputRef}

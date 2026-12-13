@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/api-auth";
 import { saveWallpaper, isWallpaperType, MAX_WALLPAPER_BYTES } from "@/lib/uploads";
+import { uploadSizeProblem } from "@/lib/upload-limits";
 
 // Upload a wallpaper (#333): admin-only, like the icon collection. The file
 // lands in the uploads dir under a wallpaper- prefix and is served by the
@@ -20,12 +21,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-  if (file.size === 0 || file.size > MAX_WALLPAPER_BYTES) {
-    return NextResponse.json(
-      { error: `Image must be 1 byte to ${Math.floor(MAX_WALLPAPER_BYTES / (1024 * 1024))} MB.` },
-      { status: 400 }
-    );
-  }
+  const tooBig = uploadSizeProblem(file.size, MAX_WALLPAPER_BYTES, "a wallpaper");
+  if (tooBig) return NextResponse.json({ error: tooBig }, { status: 400 });
   const data = new Uint8Array(await file.arrayBuffer());
   const saved = await saveWallpaper(file.name || "wallpaper", file.type, data);
   return NextResponse.json(saved, { status: 201 });
