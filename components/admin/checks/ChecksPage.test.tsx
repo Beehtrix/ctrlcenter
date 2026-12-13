@@ -144,4 +144,17 @@ describe("Checks: a proxy's error passing as up", () => {
     expect(within(row("sonarr")).getAllByText("Passing on its proxy's 502")).not.toHaveLength(0);
     expect(within(row("radarr")).queryByText("Passing on its proxy's 502")).toBeNull();
   });
+
+  it("points at the site interval only while the intervals are on the page (#967)", () => {
+    const apps = configSchema.parse({ apps: [{ id: "plex", name: "Plex", url: "https://plex.lan" }] }).apps;
+    const note = "Press an app to change how it is checked. An interval marked (site) follows the one above.";
+
+    // With checks off the table shows no interval, so the note would point at nothing.
+    const off = render(<ChecksTable apps={apps} statuses={new Map()} checksOn={false} siteInterval={5} />);
+    expect(off.queryByText(note)).toBeNull();
+    off.unmount();
+
+    const on = render(<ChecksTable apps={apps} statuses={new Map()} checksOn siteInterval={5} />);
+    expect(on.getByText(note)).toBeTruthy();
+  });
 });

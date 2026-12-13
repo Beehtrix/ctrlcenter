@@ -136,9 +136,13 @@ export default function ChecksTable({
           </tbody>
         </table>
       )}
-      <p className="text-xs text-ink-50">
-        Press an app to change how it is checked. An interval marked (site) follows the one above.
-      </p>
+      {checksOn && (
+        // Only while the intervals are on the page: with checks off there is no
+        // interval above for a (site) one to follow (#967).
+        <p className="text-xs text-ink-50">
+          Press an app to change how it is checked. An interval marked (site) follows the one above.
+        </p>
+      )}
     </section>
   );
 }

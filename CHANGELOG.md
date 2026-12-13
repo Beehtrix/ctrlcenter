@@ -305,6 +305,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **Monitors no longer points at an interval it does not show**: with status
+  checks off, "An interval marked (site) follows the one above" had nothing
+  above it. The line shows only while the intervals do. (#967)
 - **Revealing an inbound webhook's token keeps your place**: the focus moves
   to the URL's **Copy**, where it fell to the top of the page when
   **Reveal** went away. (#928)
