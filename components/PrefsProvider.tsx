@@ -31,7 +31,7 @@ import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
 import { useAccountSync } from "./prefs/useAccountSync";
-import AccountPrefsChoice, { PrefsTooLarge } from "./prefs/AccountPrefsChoice";
+import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
 
 // The open board's own theme (#337), set by BoardTheme while it's mounted.
@@ -193,7 +193,6 @@ export function PrefsProvider({
   packs = [],
   schedule = null,
   account = null,
-  appNames = {},
   children,
 }: {
   defaults: Defaults;
@@ -218,9 +217,6 @@ export function PrefsProvider({
   // The signed-in account (#637), whose preferences are kept with it: the
   // page brought its copy, and changes are sent back.
   account?: { id: string; name: string } | null;
-  // The apps the signed-in person can see, by id, for naming favorites
-  // when their browser's choices meet their account's.
-  appNames?: Record<string, string>;
   children: ReactNode;
 }) {
   // Start empty so the first client render matches the server (which only knows
@@ -492,20 +488,6 @@ export function PrefsProvider({
         <FavoritesContext.Provider value={favoritesValue}>
         <MyDashboardContext.Provider value={myDashboardValue}>
           {children}
-          {sync.choice && (
-            <AccountPrefsChoice
-              choice={sync.choice}
-              packs={packs}
-              appNames={appNames}
-              site={{
-                dark: { background: defaultTheme.background, accent: defaultTheme.accentFrom },
-                light: {
-                  background: defaultTheme.backgroundLight,
-                  accent: defaultTheme.accentFromLight ?? defaultTheme.accentFrom,
-                },
-              }}
-            />
-          )}
           {sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
         </MyDashboardContext.Provider>
         </FavoritesContext.Provider>

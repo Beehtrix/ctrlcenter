@@ -262,13 +262,18 @@ export function YourSettings() {
           sends a change at once.
         </P>
         <P>
-          The first time you sign in on a browser that has choices of its
-          own, and your account has different ones, you&apos;re asked which to
-          keep: your account&apos;s (with this browser&apos;s favorites added,
-          if you like), or this browser&apos;s, everywhere. Signing out puts
-          the browser back the way it was before. An account keeps up to
-          256&nbsp;KB, room for a hundred or so saved themes; past that, a
-          change stays in the browser it was made in, and the page says so.
+          Signed in, your account&apos;s choices come first: a browser you
+          sign in on shows them at once, whatever it had of its own, and an
+          account with none kept yet takes that browser&apos;s. Signing out
+          puts the browser back the way it was before. To keep a
+          browser&apos;s own choices there instead, the ones it shows signed
+          out, set <strong>On this browser</strong> to{" "}
+          <em>Use this browser&apos;s own</em> under Preferences: what you
+          change there then stays in that browser (your dashboard still
+          follows your account), and <em>Follow my account</em> brings your
+          account&apos;s back. An account keeps up to 256&nbsp;KB, room for a
+          hundred or so saved themes; past that, a change stays in the
+          browser it was made in, and the page says so.
         </P>
         <ul className={LIST_CLASS}>
           <li>

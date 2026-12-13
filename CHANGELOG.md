@@ -121,6 +121,13 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Changed
 
+- **Signing in on a new browser no longer asks which look to keep.** Your
+  account's look, settings and dashboard come first, on every browser you
+  sign in on; an account with none kept yet takes that browser's, and
+  signing out puts the browser's own back. To keep a browser's own look and
+  settings instead, the ones it shows signed out, choose **Use this browser's
+  own** under Settings, Preferences, **On this browser**; your dashboard
+  still follows your account. (#1020)
 - **On a phone, the bottom bar's Boards is now Menu**, named for what it
   holds: Sign in or the admin portal first, then the boards and pages, and
   Help. It takes the keyboard's focus while it's open, and a long board name

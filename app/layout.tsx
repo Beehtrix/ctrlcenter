@@ -303,7 +303,6 @@ export default async function RootLayout({
           packs={packs}
           schedule={schedule}
           account={account}
-          appNames={account ? Object.fromEntries(config.apps.map((a) => [a.id, a.name])) : undefined}
           defaults={{
             timezone: settings.timezone || "UTC",
             latitude: weather.latitude,

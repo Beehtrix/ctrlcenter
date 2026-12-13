@@ -8,14 +8,27 @@ import { useConfirm } from "@/components/admin/Confirm";
 import { supportedTimezones } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
+import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
 import { Row } from "./Row";
 
 const FIELD =
   "accent-focus w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none transition-colors sm:w-72";
 
 // Your preferences (#638): the greeting, time zone, units and weather
-// place, and a way back to the site's defaults.
-export default function PreferencesSection({ signedIn, onProfile }: { signedIn: boolean; onProfile: () => void }) {
+// place, whether this browser follows the account or keeps its own (#1020),
+// and a way back to the site's defaults.
+export default function PreferencesSection({
+  signedIn,
+  accountId,
+  ownHere = false,
+  onProfile,
+}: {
+  signedIn: boolean;
+  accountId?: string;
+  // This browser keeps its own choices for the account (#1020).
+  ownHere?: boolean;
+  onProfile: () => void;
+}) {
   const {
     timezone,
     chosenTimezone,
@@ -37,6 +50,29 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
     reset,
   } = useVisitorPrefs();
   const confirm = useConfirm();
+  const [switchFailed, setSwitchFailed] = useState(false);
+  // Both ways load the page again, with the other copy on show.
+  const switchHere = async (to: "account" | "own") => {
+    if ((to === "own") === ownHere || !accountId) return;
+    const ok = await confirm(
+      to === "own"
+        ? {
+            title: "Use this browser's own settings?",
+            message:
+              "This browser shows the look, settings and favorites it has when you're signed out, and what you change here stays here. Your account, and your other devices, keep theirs. Your dashboard still follows your account.",
+            confirmLabel: "Use this browser's",
+          }
+        : {
+            title: "Follow your account here again?",
+            message: "Your account's look, settings and dashboard come back to this browser, as on your other devices.",
+            confirmLabel: "Follow my account",
+          }
+    );
+    if (!ok) return;
+    setSwitchFailed(false);
+    if (to === "account") followAccountPrefs();
+    else if ((await keepOwnPrefsHere(accountId)) === "failed") setSwitchFailed(true);
+  };
   // Filled after mount: the zone list differs between the server's runtime
   // and the browser's, so rendering it during SSR would mismatch (#49).
   const [zones, setZones] = useState<string[]>([]);
@@ -150,9 +186,38 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
           </Row>
         </>
       )}
+      {signedIn && accountId && (
+        <Row
+          label="On this browser"
+          hint={
+            ownHere
+              ? "This browser keeps its own look, settings and favorites, the ones it shows signed out. What you change here stays here; your dashboard still follows your account."
+              : "Your account's look, settings and dashboard, as on every device you sign in on."
+          }
+        >
+          <div className="flex flex-col gap-2">
+            <ChipGroup
+              label="On this browser"
+              size="md"
+              fit
+              options={[
+                { value: "account" as const, label: "Follow my account" },
+                { value: "own" as const, label: "Use this browser's own" },
+              ]}
+              value={ownHere ? "own" : "account"}
+              onChange={(v) => void switchHere(v)}
+            />
+            {switchFailed && (
+              <p role="status" className="text-xs text-status-down">
+                Your account couldn&apos;t be reached, so nothing changed. Try again in a moment.
+              </p>
+            )}
+          </div>
+        </Row>
+      )}
       <Row
         label="Start over"
-        hint={`Back to the site's look and settings${signedIn ? ", on every device" : ""}. Your saved themes and favorites are kept.`}
+        hint={`Back to the site's look and settings${signedIn && !ownHere ? ", on every device" : ""}. Your saved themes and favorites are kept.`}
       >
         <button
           type="button"

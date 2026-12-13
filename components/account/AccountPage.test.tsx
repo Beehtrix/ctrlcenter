@@ -216,6 +216,45 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(within(panel("Preferences")).queryByRole("button", { name: "Keep this browser's" })).toBeNull();
   });
 
+  // #1020: signed in, an account's look and settings follow it to this
+  // browser, unless this browser keeps its own.
+  it("lets this browser keep its own settings instead of the account's, and follow it again", async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    localStorage.setItem("ctrlcenter:account", "sam");
+    localStorage.setItem("ctrlcenter:visitor", JSON.stringify({ "ctrlcenter:theme": "light" }));
+    const { unmount } = mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    expect(prefs.getByRole("button", { name: "Follow my account" }).getAttribute("aria-pressed")).toBe("true");
+    prefs.getByText(/as on every device you sign in on/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved to your account · follows you to every device");
+    screen.getByText("Synced to your account");
+
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBe("sam");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:account")).toBeNull();
+
+    // After the reload: this browser keeps its own, and says so.
+    unmount();
+    reload.mockClear();
+    mount({ section: "preferences" });
+    const own = within(panel("Preferences"));
+    await waitFor(() => expect(own.getByRole("button", { name: "Use this browser's own" }).getAttribute("aria-pressed")).toBe("true"));
+    own.getByText(/What you change here stays here/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved in this browser only · it keeps its own settings");
+    screen.getByText("This browser's own settings");
+    expect(screen.queryByText("Synced to your account")).toBeNull();
+    expect(own.queryByRole("button", { name: "Save now" })).toBeNull();
+    await user.click(own.getByRole("button", { name: "Follow my account" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Follow my account" }));
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+    expect(reload).toHaveBeenCalled();
+  });
+
   it("orders, unpins and adds favorites", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas", "gone"]));

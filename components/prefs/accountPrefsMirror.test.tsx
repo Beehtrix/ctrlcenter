@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { accountPrefsScript, ACCOUNT_MARK_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefs } from "@/lib/account-prefs-keys";
+import { accountPrefsScript, ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefs } from "@/lib/account-prefs-keys";
 import { serializeForScript } from "@/lib/serialize";
 
 // The inline script that brings an account's preferences into the browser
@@ -50,16 +50,39 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
   });
 
-  it("asks when both have choices and they differ, showing this browser's meanwhile", () => {
+  it("puts the account's first without asking when both have choices (#1020), and the browser's back on sign-out", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ask", values: { "ctrlcenter:theme": "light" } });
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
+    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok", values: { "ctrlcenter:theme": "light" } });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBeNull();
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    // Signed out, this browser's own come back.
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+  });
+
+  it("leaves a browser that keeps its own for this account as it is, and syncs nothing (#1020)", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "own" });
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
     expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    // Asked again on the next load, until answered.
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ask" });
-    // The same choices on both sides need no question.
-    localStorage.setItem("ctrlcenter:theme", "light");
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok" });
+    // Signed out, the same choices stay: they're this browser's own.
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    // Its dashboard still follows the account: the server draws `/` and My
+    // board from the account's copy.
+    expect(load("sam", { "ctrlcenter:theme": "light", "ctrlcenter:dashboard": '{"start":"media"}' })).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    load(null);
+    // Another account signed in here follows its own account, as usual.
+    expect(load("kim", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
   });
 
   it("follows the account's copy on every later load, changes from other devices included", () => {

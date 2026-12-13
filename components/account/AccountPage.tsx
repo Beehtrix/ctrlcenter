@@ -11,7 +11,7 @@ import ProfileCard from "@/components/account/ProfileCard";
 import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
-import { flushAccountPrefs, readLocalPrefs, type FlushResult } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs, type FlushResult } from "@/lib/account-prefs-client";
 import { summarizePrefs } from "@/lib/prefs-summary";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
@@ -98,6 +98,16 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   const [tokens, setTokens] = useState<number | null>(null);
   const [following, setFollowing] = useState(notifications?.following.length ?? 0);
 
+  // Whether this browser keeps its own choices for this account (#1020),
+  // read once storage is there.
+  const [ownHere, setOwnHere] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
+    setOwnHere(account ? keepsOwnPrefs(account.id) : false);
+  }, [account]);
+  // Kept with the account, or in this browser only.
+  const synced = Boolean(account) && !ownHere;
+
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
   useEffect(() => {
@@ -118,7 +128,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   const pinnedLine = pinned === 0 ? "No favorites" : pinned === 1 ? "1 favorite" : `${pinned} favorites`;
   const where = locale.location.isDefault ? locale.timezone : (locale.location.label ?? locale.timezone);
   const prefsLine = locale.weatherEnabled ? `${where} · ${locale.units === "imperial" ? "°F" : "°C"}` : where;
-  const kept = account ? "the same on every device you sign in on" : "in this browser";
+  const kept = synced ? "the same on every device you sign in on" : "in this browser";
 
   // The sections there are, in order: an account's seven (six for a member
   // with no API tokens), and Notifications while they're on; a visitor's
@@ -202,7 +212,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: "Preferences",
       blurb: `Your greeting, time zone, units and weather, ${kept}.`,
       saves: true,
-      body: <PreferencesSection signedIn={Boolean(account)} onProfile={() => choose("profile")} />,
+      body: <PreferencesSection signedIn={Boolean(account)} accountId={account?.id} ownHere={ownHere} onProfile={() => choose("profile")} />,
     },
     {
       id: "dashboard",
@@ -308,13 +318,19 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <span>
                   <span className="font-mono">{account.id}</span> · {account.role}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
-                    <path d="M9 14l2 2 4-4" />
-                  </svg>
-                  Synced to your account
-                </span>
+                {synced ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
+                      <path d="M9 14l2 2 4-4" />
+                    </svg>
+                    Synced to your account
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-fg/20 px-2.5 py-0.5 text-xs text-ink-60">
+                    This browser&apos;s own settings
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -418,7 +434,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <p className="text-sm leading-relaxed text-ink-60">{s.blurb}</p>
               </div>
               <div className="pb-6">{s.body}</div>
-              {s.saves && <SaveBar signedIn={Boolean(account)} />}
+              {s.saves && <SaveBar signedIn={Boolean(account)} ownHere={ownHere} />}
             </section>
           ))}
         </div>
@@ -434,19 +450,25 @@ const SAVE_NOW_SAID: Record<FlushResult, string> = {
   ok: "Saved to your account",
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
   failed: "Couldn't reach your account; it's kept here and sent when it can be",
-  inactive: "Not syncing with your account on this page: answer its question first",
+  inactive: "Not syncing with your account on this page: load it again and try once more",
 };
 
-function SaveBar({ signedIn }: { signedIn: boolean }) {
+function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
   const [said, setSaid] = useState<FlushResult | null>(null);
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
   return (
     <div className="-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7">
       <span className={said && said !== "ok" ? "text-status-down" : "text-ink-60"} role="status">
-        {signedIn ? (said ? SAVE_NOW_SAID[said] : "Saved to your account · follows you to every device") : "Saved in this browser"}
+        {signedIn && ownHere
+          ? "Saved in this browser only · it keeps its own settings"
+          : signedIn
+            ? said
+              ? SAVE_NOW_SAID[said]
+              : "Saved to your account · follows you to every device"
+            : "Saved in this browser"}
       </span>
-      {signedIn && (
+      {signedIn && !ownHere && (
         <button
           type="button"
           onClick={async () => {

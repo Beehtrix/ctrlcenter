@@ -2,10 +2,13 @@
 // this browser's copy, send what changed, and finish sending before the
 // page goes or the person signs out. The page-load half, which brings the
 // account's copy before the first paint, is mirrorAccountPrefs.
+import { DASHBOARD_KEY } from "./prefs";
 import {
   ACCOUNT_MARK_KEY,
   ACCOUNT_PREF_KEYS,
+  OWN_PREFS_KEY,
   PENDING_KEY,
+  VISITOR_KEY,
   type AccountPrefs,
   type AccountPrefsBoot,
 } from "./account-prefs-keys";
@@ -36,14 +39,6 @@ export function writeLocalPrefs(values: AccountPrefs): void {
       if (typeof v === "string") window.localStorage.setItem(k, v);
       else window.localStorage.removeItem(k);
     }
-  } catch {
-    // ignore
-  }
-}
-
-export function markAccount(id: string): void {
-  try {
-    window.localStorage.setItem(ACCOUNT_MARK_KEY, id);
   } catch {
     // ignore
   }
@@ -102,21 +97,6 @@ export function prefsDiff(from: AccountPrefs, to: AccountPrefs): Record<string, 
   return out;
 }
 
-// The favorites of two copies together, the account's first (#637: "add
-// this browser's favorites to yours").
-export function mergeFavorites(account: string | undefined, browser: string | undefined): string | undefined {
-  const list = (s: string | undefined): string[] => {
-    try {
-      const a: unknown = s ? JSON.parse(s) : [];
-      return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
-  };
-  const merged = [...new Set([...list(account), ...list(browser)])];
-  return merged.length ? JSON.stringify(merged) : account;
-}
-
 export type SendResult = "ok" | "too-large" | "failed";
 
 export async function sendPrefs(
@@ -153,4 +133,60 @@ export function registerPrefsFlush(f: (() => Promise<SendResult>) | null): void 
 export async function flushAccountPrefs(): Promise<FlushResult> {
   if (!flusher) return "inactive";
   return flusher().catch((): SendResult => "failed");
+}
+
+// Whether this browser keeps its own choices for this account instead of
+// following it (#1020).
+export function keepsOwnPrefs(accountId: string): boolean {
+  try {
+    return window.localStorage.getItem(OWN_PREFS_KEY) === accountId;
+  } catch {
+    return false;
+  }
+}
+
+// This browser keeps its own choices for the account from now on (#1020):
+// what was changed here goes to the account first, then the browser's own
+// from before signing in come back (or, with none, it keeps a copy of what
+// it shows now), all but the dashboard, which stays the account's, and the
+// page loads again to show them. Answers "failed"
+// and changes nothing when the account couldn't be reached, so nothing made
+// here is lost.
+export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "failed"> {
+  const sent = await flushAccountPrefs();
+  if (sent === "failed") return "failed";
+  try {
+    const store = window.localStorage;
+    let own: AccountPrefs | null = null;
+    try {
+      const o: unknown = JSON.parse(store.getItem(VISITOR_KEY) ?? "null");
+      if (o && typeof o === "object" && Object.keys(o).length > 0) own = o as AccountPrefs;
+    } catch {
+      // A stash that can't be read: keep what's here.
+    }
+    if (own) {
+      const dashboard = store.getItem(DASHBOARD_KEY);
+      writeLocalPrefs({ ...own, [DASHBOARD_KEY]: dashboard ?? undefined });
+    }
+    store.removeItem(VISITOR_KEY);
+    store.removeItem(ACCOUNT_MARK_KEY);
+    store.removeItem(PENDING_KEY);
+    store.setItem(OWN_PREFS_KEY, accountId);
+  } catch {
+    return "failed";
+  }
+  window.location.reload();
+  return "ok";
+}
+
+// Follow the account again (#1020): on the next load its copy comes back
+// (or, with none, this browser's becomes it), and this browser's own are
+// kept aside for when it signs out.
+export function followAccountPrefs(): void {
+  try {
+    window.localStorage.removeItem(OWN_PREFS_KEY);
+  } catch {
+    return;
+  }
+  window.location.reload();
 }

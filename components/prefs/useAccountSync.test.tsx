@@ -1,10 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, renderHook, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, renderHook } from "@testing-library/react";
 import { useAccountSync } from "./useAccountSync";
-import AccountPrefsChoice from "./AccountPrefsChoice";
-import { ACCOUNT_MARK_KEY, PENDING_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
-import { flushAccountPrefs } from "@/lib/account-prefs-client";
+import { ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
+import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs } from "@/lib/account-prefs-client";
 
 // Sending a signed-in account's preferences back as they change (#637).
 let sent: { method: string; values: Record<string, string | null> }[];
@@ -80,67 +78,77 @@ describe("useAccountSync", () => {
   });
 });
 
-describe("the question on a browser with its own choices", () => {
-  function Harness() {
-    const { choice } = useAccountSync("sam");
-    return choice ? (
-      <AccountPrefsChoice choice={choice} packs={[]} appNames={{ nas: "NAS", plex: "Plex", wiki: "Wiki" }} />
-    ) : (
-      <p>answered</p>
-    );
-  }
-
-  it("keeps this browser's, everywhere", async () => {
-    const user = userEvent.setup();
-    localStorage.setItem("ctrlcenter:theme", "dark");
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
-    render(<Harness />);
-    const dialog = screen.getByRole("dialog", { name: "This browser has its own look" });
-    // Each side summed up; the account's chosen to start with.
-    const account = screen.getByRole("radio", { name: "Your account's" });
-    expect(document.activeElement).toBe(account);
-    expect(dialog.textContent).toContain("The site's theme, light");
-    expect(dialog.textContent).toContain("The site's theme, dark");
-    await user.click(screen.getByRole("radio", { name: "This browser's" }));
-    await user.click(screen.getByRole("button", { name: "Use this browser's everywhere" }));
-    expect(sent).toEqual([{ method: "PUT", values: { "ctrlcenter:theme": "dark" } }]);
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
-    screen.getByText("answered");
+describe("a browser keeping its own choices (#1020)", () => {
+  let reload: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
   });
 
-  it("uses the account's, with this browser's favorites added, and loads again to show them", async () => {
-    const user = userEvent.setup();
-    const reload = vi.fn();
-    vi.stubGlobal("location", { ...window.location, reload });
+  it("sends nothing while it keeps its own", async () => {
+    boot({ state: "own", values: { "ctrlcenter:theme": "light" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "dark");
-    localStorage.setItem("ctrlcenter:favorites", '["nas","plex"]');
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex","wiki"]' } });
-    render(<Harness />);
-    await user.click(screen.getByRole("checkbox", { name: "Add this browser's favorites to mine (NAS)" }));
-    await user.click(screen.getByRole("checkbox", { name: /^Add this browser's favorites/ }));
-    await user.click(screen.getByRole("button", { name: "Keep my account's" }));
-    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","wiki","nas"]' } }]);
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
-    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex","wiki","nas"]');
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("inactive");
+    expect(sent).toEqual([]);
+  });
+
+  it("sends what was changed here first, then brings back the browser's own and loads again", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:dashboard", '{"start":"media"}');
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
+    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:dashboard": '{"start":"media"}' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => result.current.changed());
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+    expect(localStorage.getItem("ctrlcenter:density")).toBeNull();
+    // The dashboard stays the account's.
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
+    expect(localStorage.getItem(VISITOR_KEY)).toBeNull();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(keepsOwnPrefs("sam")).toBe(true);
+    expect(keepsOwnPrefs("ana")).toBe(false);
     expect(reload).toHaveBeenCalled();
   });
 
-  it("asks again next time when put off, and says when the account can't be reached", async () => {
-    const user = userEvent.setup();
+  it("keeps what it shows when the browser had nothing of its own", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, "{}");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(keepsOwnPrefs("sam")).toBe(true);
+  });
+
+  it("changes nothing when the account can't be reached, so nothing made here is lost", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark" }));
+    boot({ values: { "ctrlcenter:theme": "light" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
     status = 500;
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
-    localStorage.setItem("ctrlcenter:theme", "dark");
-    render(<Harness />);
-    // Only the account's side offers to add favorites; this browser has none to add.
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    await user.click(screen.getByRole("radio", { name: "This browser's" }));
-    await user.click(screen.getByRole("button", { name: "Use this browser's everywhere" }));
-    screen.getByRole("alert");
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    await user.keyboard("{Escape}");
-    screen.getByText("answered");
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => result.current.changed());
+    expect(await keepOwnPrefsHere("sam")).toBe("failed");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:density")).toBe("compact");
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    expect(keepsOwnPrefs("sam")).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("follows the account again", () => {
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    followAccountPrefs();
+    expect(keepsOwnPrefs("sam")).toBe(false);
+    expect(reload).toHaveBeenCalled();
   });
 });
 
@@ -247,12 +255,4 @@ describe("in step with the account, whatever the page does (#654)", () => {
     expect(await flushAccountPrefs()).toBe("inactive");
   });
 
-  it("asks its question with one object while it stands", () => {
-    localStorage.setItem("ctrlcenter:theme", "dark");
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
-    const { result, rerender } = renderHook(() => useAccountSync("sam"));
-    const first = result.current.choice;
-    rerender();
-    expect(result.current.choice).toBe(first);
-  });
 });

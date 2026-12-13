@@ -69,6 +69,12 @@ export const VISITOR_KEY = "ctrlcenter:visitor";
 // this browser has them, and the page sends them again, so a change made
 // just before a reload, or sent out of order, isn't undone.
 export const PENDING_KEY = "ctrlcenter:prefs-pending";
+// The account, by id, for which this browser keeps its own choices instead
+// of following the account's (#1020): the same ones it shows signed out,
+// changed here only and never sent. The dashboard (start board, My board,
+// what's hidden) still follows the account: the server draws `/` and My
+// board from its copy. Chosen in Settings, per browser.
+export const OWN_PREFS_KEY = "ctrlcenter:prefs-own";
 
 // The most one account keeps, measured as the stored values' JSON: room for
 // a hundred or so saved themes. Past it, a change stays in the browser it
@@ -78,9 +84,9 @@ export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 // What the inline script leaves for the client (window.__ccAccountPrefs):
 // whose copy this is, what the server held, and what's left to do —
 // "ok" (in step), "upload" (the account had nothing stored, so this
-// browser's choices become its), or "ask" (both have choices, and they
-// differ: the person picks, and until then the browser's stay on show).
-export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "ask" };
+// browser's choices become its), or "own" (this browser keeps its own for
+// this account, so nothing is synced, #1020).
+export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "own" };
 
 // The script that runs before the theme script on every page load, with
 // the account's stored values (or { id: null } for a visitor), so the first
@@ -92,7 +98,9 @@ export function mirrorAccountPrefs(
   keys: readonly string[],
   markKey: string,
   visitorKey: string,
-  pendingKey: string
+  pendingKey: string,
+  ownKey: string,
+  dashboardKey: string
 ): void {
   // The account's copy couldn't be read (#654): this page neither brings it
   // nor syncs, and the browser keeps what it has.
@@ -130,8 +138,6 @@ export function mirrorAccountPrefs(
       else store.removeItem(k);
     }
   };
-  const same = (a: Record<string, string> | null, b: Record<string, string> | null) =>
-    keys.every((k) => (a && a[k] !== undefined ? a[k] : null) === (b && b[k] !== undefined ? b[k] : null));
   try {
     const mark = store.getItem(markKey);
     if (!data.id) {
@@ -151,6 +157,16 @@ export function mirrorAccountPrefs(
         state,
       };
     };
+    // This browser keeps its own choices for this account (#1020): they
+    // stay as they are, and nothing is sent, but for the dashboard, which
+    // the server draws from the account's copy.
+    if (store.getItem(ownKey) === data.id) {
+      const dashboard = data.values ? data.values[dashboardKey as keyof AccountPrefs] : undefined;
+      if (typeof dashboard === "string") store.setItem(dashboardKey, dashboard);
+      else if (data.values) store.removeItem(dashboardKey);
+      boot("own");
+      return;
+    }
     // What this account changed here that its copy may not have yet.
     const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown } | null;
     const unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
@@ -172,17 +188,13 @@ export function mirrorAccountPrefs(
     // visitor's kept from before the other account signed in.
     const own = mark === null ? read() : parse(store.getItem(visitorKey));
     if (mark === null) store.setItem(visitorKey, JSON.stringify(own || {}));
-    // An empty copy (everything reset) is no choice to weigh against this
-    // browser's; once this browser follows the account, it's applied above.
+    // The account's copy comes first, without asking (#1020); one with
+    // nothing kept (or everything reset) takes this browser's. The
+    // browser's own are kept aside above, for when this account signs out.
     const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
-    if (!kept || !own || same(own, kept)) {
-      write(kept || own);
-      store.setItem(markKey, data.id);
-      boot(kept ? "ok" : "upload");
-      return;
-    }
-    write(own);
-    boot("ask");
+    write(kept || own);
+    store.setItem(markKey, data.id);
+    boot(kept ? "ok" : "upload");
   } catch {
     // Storage refused: the page shows the site's defaults, as for a visitor.
   }
@@ -191,5 +203,5 @@ export function mirrorAccountPrefs(
 export function accountPrefsScript(serializedData: string): string {
   return `(${mirrorAccountPrefs.toString()})(${serializedData},${JSON.stringify(ACCOUNT_PREF_KEYS)},${JSON.stringify(
     ACCOUNT_MARK_KEY
-  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)})`;
+  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEY)})`;
 }

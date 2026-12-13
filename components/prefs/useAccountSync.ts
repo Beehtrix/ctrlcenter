@@ -1,20 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FAVORITES_KEY } from "@/lib/prefs";
-import type { AccountPrefs, AccountPrefsBoot } from "@/lib/account-prefs-keys";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AccountPrefs } from "@/lib/account-prefs-keys";
 import {
   addPending,
   clearPending,
-  markAccount,
-  mergeFavorites,
   prefsDiff,
   readLocalPrefs,
   readPending,
   registerPrefsFlush,
   sendPrefs,
   settlePending,
-  writeLocalPrefs,
   type SendResult,
 } from "@/lib/account-prefs-client";
 
@@ -36,15 +32,6 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
   return out;
 };
 
-export type AccountChoice = {
-  // The account's stored choices and this browser's differ (#637): which to keep.
-  asking: boolean;
-  // What the account keeps, to set beside this browser's.
-  account: AccountPrefs;
-  choose: (which: "account" | "browser", addFavorites: boolean) => Promise<string | null>;
-  later: () => void;
-};
-
 // Keeps a signed-in account's preferences in step with the server (#637).
 // The page arrived with the account's copy already in this browser
 // (mirrorAccountPrefs); from then on each change is sent shortly after it is
@@ -53,10 +40,9 @@ export type AccountChoice = {
 // things settle and sends the keys that differ.
 export function useAccountSync(accountId: string | null) {
   // What the server holds, as far as this page knows; null while not
-  // syncing (a visitor, storage refused, or a choice still to make).
+  // syncing (a visitor, storage refused, or a browser keeping its own).
   const held = useRef<AccountPrefs | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [boot, setBoot] = useState<AccountPrefsBoot | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
 
@@ -118,13 +104,9 @@ export function useAccountSync(accountId: string | null) {
     if (!accountId) return;
     const b = window.__ccAccountPrefs;
     if (!b || b.id !== accountId) return;
-    if (b.state === "ask") {
-      // The question waits for the person; nothing is sent until then.
-      // What the inline script left is only there once the page has
-      // loaded, so this is the place to read it.
-      setBoot(b);
-      return;
-    }
+    // This browser keeps its own choices for this account (#1020): nothing
+    // is sent.
+    if (b.state === "own") return;
     if (b.state === "upload") {
       // The account had nothing kept: this browser's choices become its,
       // ahead of any change sent after.
@@ -168,48 +150,5 @@ export function useAccountSync(accountId: string | null) {
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
   }, [send, accountId]);
 
-  // The answer to the question. The account's: its copy replaces this
-  // browser's (with this browser's favorites added, if asked), and the page
-  // loads again to show it. This browser's: it replaces the account's,
-  // everywhere. Answers with a message when it couldn't be done.
-  const choose = useCallback(
-    async (which: "account" | "browser", addFavorites: boolean): Promise<string | null> => {
-      if (!boot) return null;
-      const local = readLocalPrefs();
-      if (which === "browser") {
-        const { result, message } = await sendPrefs("PUT", local);
-        if (result !== "ok") return message ?? "Your account couldn't be reached. Try again in a moment.";
-        markAccount(boot.id);
-        clearPending();
-        held.current = local;
-        setBoot(null);
-        setSyncing(true);
-        return null;
-      }
-      const values: AccountPrefs = { ...(boot.values ?? {}) };
-      if (addFavorites) {
-        const merged = mergeFavorites(values[FAVORITES_KEY], local[FAVORITES_KEY]);
-        if (merged !== values[FAVORITES_KEY]) {
-          const { result, message } = await sendPrefs("PATCH", { [FAVORITES_KEY]: merged ?? null });
-          if (result !== "ok") return message ?? "Your account couldn't be reached. Try again in a moment.";
-          if (merged) values[FAVORITES_KEY] = merged;
-        }
-      }
-      writeLocalPrefs(values);
-      markAccount(boot.id);
-      clearPending();
-      window.location.reload();
-      return null;
-    },
-    [boot]
-  );
-
-  // One object while the question stands, so the dialog's focus isn't
-  // moved on every render of the provider (#654).
-  const choice: AccountChoice | null = useMemo(
-    () => (boot ? { asking: true, account: boot.values ?? {}, choose, later: () => setBoot(null) } : null),
-    [boot, choose]
-  );
-
-  return { changed, choice, tooLarge, dismissTooLarge: () => setTooLarge(null) };
+  return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null) };
 }
