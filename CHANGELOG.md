@@ -310,6 +310,8 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **Enter on Cancel cancels**: in a dialog asking you to confirm, pressing
+  Enter with Cancel focused made the change instead. (#1021)
 - **Revealing an inbound webhook's token keeps your place**: the focus moves
   to the URL's **Copy**, where it fell to the top of the page when
   **Reveal** went away. (#928)

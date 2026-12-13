@@ -69,7 +69,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     //
     // A destructive dialog seeds focus on Cancel and leaves Enter to the focused
     // button, so a reflexive Enter backs out instead of deleting (#269); the
-    // destructive action takes a deliberate Tab or click.
+    // destructive action takes a deliberate Tab or click. Any dialog leaves
+    // Enter to a button of its own that has focus, so Enter on Cancel
+    // cancels (#1021).
     const danger = Boolean(pending.danger);
     let ready = false;
     const arm = setTimeout(() => {
@@ -78,14 +80,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     }, 0);
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") settle(false);
-      else if (e.key === "Enter" && ready && !danger) settle(true);
+      else if (e.key === "Enter" && ready && !danger) {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLButtonElement && trapRef.current?.contains(focused)) return;
+        settle(true);
+      }
     }
     document.addEventListener("keydown", onKey);
     return () => {
       clearTimeout(arm);
       document.removeEventListener("keydown", onKey);
     };
-  }, [pending, settle]);
+  }, [pending, settle, trapRef]);
 
   return (
     <ConfirmContext.Provider value={confirm}>

@@ -65,6 +65,16 @@ describe("Confirm dialog (#269)", () => {
     await waitFor(() => expect(results).toEqual([true]));
   });
 
+  // #1021: Enter on Cancel confirmed, the whole document's Enter accepting.
+  it("cancels on Enter when Cancel has focus, in a non-destructive dialog too", async () => {
+    const { user, results } = await open(false);
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(results).toEqual([false]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("Escape cancels", async () => {
     const { user, results } = await open(true);
     await user.keyboard("{Escape}");
