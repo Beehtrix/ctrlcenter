@@ -290,6 +290,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **An import with more integrations than fit says what to unpick on its
+  held button**, "Unpick 15 integrations", rather than offering "Add 32
+  items" it won't do. (#914)
 - **The importer's preview says plainly why there's nothing to add.** Its
   button read "Nothing picked" for a file with nothing in it and for one
   whose every item is here already; it says which now. An app that comes

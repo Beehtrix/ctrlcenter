@@ -139,7 +139,8 @@ describe("Bring in from another dashboard (#544)", () => {
     await user.type(screen.getByLabelText("Or paste a file"), "x");
     await user.click(screen.getByRole("button", { name: "Read" }));
     expect(await screen.findByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add 3 items" })).toHaveProperty("disabled", true);
+    // Held, it says what to do rather than offering to add (#914).
+    expect(screen.getByRole("button", { name: "Unpick 1 integration" })).toHaveProperty("disabled", true);
     await user.click(within(screen.getByRole("group", { name: /Integrations/ })).getByRole("checkbox", { name: /sonarr2/ }));
     expect(screen.queryByText(/more integration fits/)).toBeNull();
     expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);

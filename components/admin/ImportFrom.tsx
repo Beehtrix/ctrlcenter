@@ -553,7 +553,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
               {/* Held, it says why rather than offering what it won't do
-                  (#934). */}
+                  (#914, #934). */}
               {adding
                 ? "Adding…"
                 : added
@@ -564,7 +564,9 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                       : fresh === 0
                         ? "All of it is here already"
                         : "Nothing picked"
-                    : `Add ${plural(count, "item")}`}
+                    : integrationsOver > 0
+                      ? `Unpick ${plural(integrationsOver, "integration")}`
+                      : `Add ${plural(count, "item")}`}
             </Button>
             <Button variant="ghost" type="button" onClick={startOver} disabled={adding || added}>
               Start over
