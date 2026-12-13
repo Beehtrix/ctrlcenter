@@ -9,9 +9,13 @@ description: Cut and publish a release, or a patch of urgent fixes alone. Use wh
 around it.
 
 A release goes out every week, and a patch whenever a fix matters
-(CLAUDE.md, Releases). The weekly one is the developer's call, reported to
-the maintainer afterwards; it isn't held for a feature that isn't ready, which
-moves to the next week's milestone instead.
+(CLAUDE.md, Releases). The weekly one follows the plan in
+[DIRECTION.md](../../../docs/DIRECTION.md)'s weeks table, and is cut by the
+release run on the maintainer's machine (The release run, below); it isn't
+held for a feature that isn't ready, which moves to the next week's milestone
+instead. **Only the release run cuts the planned release.** A session cuts a
+release only when the maintainer asks it to there: a final cut by hand, or a
+release of fixes alone (agreed 2026-12-13, #1010).
 
 ## Before
 
@@ -41,8 +45,15 @@ moves to the next week's milestone instead.
      again once the release is out. Or, if the release can wait, wait.
    - The unattended run on the maintainer's machine can't try or revert
      anything: it stops and reports.
-6. A release candidate (`X.Y.Z-rc.N`) only for a risky release: a config
-   migration, or a change large enough to want a few days in people's hands.
+6. A release candidate (`X.Y.Z-rc.N`) comes first when going back needs a
+   manual step (the notes say so above their first heading) or the release
+   migrates the config, and whenever the plan asks for one (#1010).
+   Otherwise the week's nightly is its candidate.
+7. **After a candidate**, fold its changelog section back into
+   `[Unreleased]` before the final, written for someone coming from the last
+   final release, with the compare link from it (as 7afc417c did for 3.6.0
+   and ba33544e for 3.7.0). The final's notes are its whole section, and the
+   Release workflow takes the candidates' releases off the Releases page.
 
 ## Cut
 
@@ -64,6 +75,31 @@ workflow runs the full gate again before publishing. The dry run's
 **Quality gate** line says which will happen. Pass `--gate` to run it locally
 anyway. When it does run, start the script in the background: on a smaller
 machine it can outlast a 10-minute command limit.
+
+## The release run
+
+The weekly release is cut by the release run: a systemd timer on the
+maintainer's machine starts it on Sundays at 10:23 in New York, with the
+prompt in [docs/RUNS.md](../../../docs/RUNS.md). Nobody is watching it. It
+does exactly what DIRECTION.md's weeks table says for today, and nothing
+the table doesn't say:
+
+1. **Today's line**: the Release column's entry for today's date in New
+   York. With none, or with `hold`, cut nothing: report that nothing was
+   planned (or that it holds), and stop.
+2. **`candidate X.Y.Z-rc.N`**: the checklist above, then cut it.
+3. **`final X.Y.Z`**:
+   - with a candidate of it out (a `vX.Y.Z-rc.N` tag), fold the
+     candidate's section back first (Before, step 7), push it to
+     `develop`, and wait for CI to pass on that commit;
+   - if going back needs a manual step, or the config migrates, and no
+     candidate of it went out: hold, and report that it needs one first;
+   - the checklist above, then cut it.
+4. **Anything marked ✋**, a dry run that doesn't match the line, or a
+   step that fails: hold, and report what stopped it. It can't try or
+   revert anything.
+5. **Watch the Release workflow** to the end (After, below), then report:
+   what it cut, or why it held, and the workflow's result.
 
 ## A fix that can't wait
 

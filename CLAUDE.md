@@ -30,7 +30,9 @@ agreed on 2026-12-06:
   - merging an outside contributor's pull request that touches security,
     the workflows, the Dockerfile or the dependencies;
   - public communication beyond triage (announcements, discussions);
-  - deleting anything: branches, tags, releases, issues, people's data;
+  - deleting anything: branches, tags, releases, issues, people's data
+    (but a run may delete a branch it created once its work has landed;
+    agreed 2026-12-13);
   - changing this section.
 
 After each block of work, report to the maintainer: what shipped, what was
@@ -40,13 +42,18 @@ that wrote it.
 
 ## Unattended runs
 
-Scheduled tasks in the cloud start the developer with nobody at the
-keyboard: the **daily-run** skill four nights a week (the week's milestone
-on Tuesday, Thursday and Saturday, and on Sundays getting the release
-ready), the **contributions** skill every afternoon, for outside
-contributors' pull requests (#1014), and the **triage** skill every two
-hours, for what people outside the project opened or wrote. They push to
-`develop` only; the release is cut on the maintainer's machine. A run that reaches something under "Asks
+Scheduled runs start the developer with nobody at the keyboard
+([docs/RUNS.md](docs/RUNS.md) lists them with their prompts). In the cloud:
+the **daily-run** skill four nights a week (the week's milestone on
+Tuesday, Thursday and Saturday, and on Sundays getting the release ready),
+the **contributions** skill every afternoon, for outside contributors' pull
+requests (#1014), and the **triage** skill every two hours, for what people
+outside the project opened or wrote. They push to `develop` only. On the
+maintainer's machine, the **release** skill's release run on Sundays at
+10:23 in New York cuts exactly what DIRECTION.md's weeks table says (#1010).
+Each prompt is a short pointer to the repository: what a run should know is
+written here, in DIRECTION.md or in its skill, never in a prompt or a run's
+memory notes (#1013). A run that reaches something under "Asks
 first" leaves it for the maintainer: its issue gets the `needs-maintainer`
 label and a comment with the question. When the maintainer opens a session
 to see what needs them, the **review** skill gathers that queue, the runs'
@@ -170,8 +177,10 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
 
 - **A release every week**, cut from `develop`: minor when it has a feature,
   patch when only fixes. Each planned milestone is a week's work, named for its
-  theme. A release candidate comes first only for a risky release (a config
-  migration, a large change); otherwise the week's nightly is its candidate.
+  theme, and DIRECTION.md's weeks table says how it goes out: candidate, final
+  or hold, and the day (#1010). A release candidate comes first when going
+  back needs a manual step or the config migrates, or when the plan asks for
+  one; otherwise the week's nightly is its candidate.
 - **Nothing new in the last 24 hours** (agreed 2026-12-07, #848). A new or
   changed feature that lands within 24 hours of a release isn't in it: the
   week's goes out on Sunday at 10:23 in New York, so from Saturday at 10:23
