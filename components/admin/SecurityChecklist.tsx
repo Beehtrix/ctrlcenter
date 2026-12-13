@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Hint } from "./ui";
+import { Button, Hint } from "./ui";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { helpHref } from "@/lib/help-topics";
 import { settingsCardId } from "@/lib/nav";
 import { useToast } from "./Toast";
+import { useConfirm } from "./Confirm";
 import { apiErrorMessage } from "./apiError";
+import { fetchWithReauth } from "./reauth";
 import type { ChecklistLevel, ChecklistRow } from "@/lib/security-checklist";
 
 // The security checklist card's body (#367): one row per fact, with a
 // coloured dot for its state. Re-reads when `version` changes (the 2FA card
-// beside it turns the factor on or off).
+// beside it turns the factor on or off). A row for an old copy of the config
+// that still holds credentials in plaintext has a Delete, which asks first
+// and deletes only that file (#888).
 
 const DOT: Record<ChecklistLevel, string> = {
   ok: "bg-status-up",
@@ -46,9 +50,42 @@ const ROW_LINK: Record<string, { href: string; external?: boolean }> = {
 };
 const LINK = "font-medium text-ink-90 underline decoration-fg/30 underline-offset-2 hover:decoration-fg/70";
 
+// What each old copy is, for the question before it's deleted (#888).
+const copyMessage = (file: string) =>
+  file.startsWith("config.v2.bak")
+    ? `It's the 2.x config, kept from the upgrade to go back to 2.x with. Once it's deleted, going back to 2.x needs a backup of your own. CtrlCenter goes on reading config.yaml as before.`
+    : `It's the copy of config.yaml from before the last import or format change, kept to go back to. The next import makes a new one, with the credentials encrypted. CtrlCenter goes on reading config.yaml as before.`;
+
 export default function SecurityChecklist({ version }: { version: number }) {
   const [rows, setRows] = useState<ChecklistRow[] | null>(null);
+  // Bumped after a copy is deleted, to read the rows again.
+  const [reread, setReread] = useState(0);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const toast = useToast();
+  const confirm = useConfirm();
+
+  async function deleteCopy(file: string) {
+    const ok = await confirm({ title: `Delete ${file}?`, message: copyMessage(file), confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    setDeleting(file);
+    try {
+      const res = await fetchWithReauth("/api/security/old-copies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file }),
+      });
+      if (!res.ok) {
+        toast(apiErrorMessage(await res.json().catch(() => null), `Couldn't delete ${file}`), "error");
+        return;
+      }
+      toast(`${file} deleted`);
+      setReread((n) => n + 1);
+    } catch {
+      toast(`Couldn't delete ${file}`, "error");
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +106,7 @@ export default function SecurityChecklist({ version }: { version: number }) {
     return () => {
       cancelled = true;
     };
-  }, [version, toast]);
+  }, [version, reread, toast]);
 
   if (rows === null) return <Hint>Checking…</Hint>;
   const bad = rows.filter((r) => r.level === "bad").length;
@@ -110,6 +147,19 @@ export default function SecurityChecklist({ version }: { version: number }) {
               )}
               <span className="sr-only">: {LABEL[r.level]}.</span>
               <p className="text-xs text-ink-50">{r.detail}</p>
+              {r.file && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="mt-2"
+                  disabled={deleting !== null}
+                  aria-label={`${deleting === r.file ? "Deleting" : "Delete"} ${r.file}`}
+                  onClick={() => void deleteCopy(r.file!)}
+                >
+                  {deleting === r.file ? "Deleting…" : "Delete"}
+                </Button>
+              )}
             </div>
           </li>
           );

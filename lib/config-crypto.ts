@@ -221,6 +221,19 @@ function countable(config: Config): Config {
 
 const storable = (v: string) => v !== "" && !isEnvRef(v);
 
+// How many credentials a config holds in plaintext, as an old copy of the
+// file keeps them (#888): every one, a two-factor secret being set up or
+// switched off included, as any of them is readable in the copy. Counted by
+// value, so the founding account's secret, in the file twice, is one.
+export function plaintextCredentials(config: Config): number {
+  const found = new Set<string>();
+  mapConfig(config, (v) => {
+    if (storable(v) && !isSealed(v)) found.add(v);
+    return v;
+  });
+  return found.size;
+}
+
 // The config as config.yaml holds it: every credential encrypted under the
 // current key. A value unchanged since it was read keeps its ciphertext, so
 // a save doesn't rewrite every credential; one already encrypted that no key

@@ -66,6 +66,9 @@ export const SECURITY_EVENT_KINDS = [
   // account (`detail` names it and says invite or reset), and used.
   "invite.created",
   "invite.used",
+  // An old copy of the config deleted from the Security checklist (#888);
+  // `detail` names the file.
+  "copy.deleted",
 ] as const;
 export type SecurityEventKind = (typeof SECURITY_EVENT_KINDS)[number];
 

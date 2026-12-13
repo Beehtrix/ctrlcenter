@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "./Toast";
+import { ConfirmProvider } from "./Confirm";
 import SecurityChecklist from "./SecurityChecklist";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -34,3 +35,42 @@ describe("SecurityChecklist", () => {
     screen.getByText("Something new");
   });
 });
+
+// #888: an old copy holding credentials in plaintext is deleted only when
+// the admin presses its row's Delete and says yes.
+describe("SecurityChecklist's old copies", () => {
+  it("asks before deleting one, deletes that one, and reads the rows again", async () => {
+    const copy = { id: "copy:config.v2.bak.yaml", level: "warn", title: "config.v2.bak.yaml", detail: "Holds 12 stored credentials in plaintext.", file: "config.v2.bak.yaml" };
+    let deleted = false;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/security/old-copies") {
+        deleted = true;
+        return Response.json({ ok: true });
+      }
+      return Response.json({ rows: deleted ? [] : [copy] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const button = await screen.findByRole("button", { name: "Delete config.v2.bak.yaml" });
+    // No: nothing is deleted.
+    fireEvent.click(button);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/security/old-copies")).toBe(false);
+    // Yes.
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Delete config.v2.bak.yaml?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete config.v2.bak.yaml" })).toBeNull());
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/security/old-copies")!;
+    expect(call[1]?.method).toBe("POST");
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ file: "config.v2.bak.yaml" });
+  });
+});
+

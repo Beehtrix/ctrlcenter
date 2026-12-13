@@ -15,6 +15,7 @@ import { getIdleHours, listSessions, sessionsPersisted } from "./sessions";
 import { TRUSTED_PROXIES, TRUSTED_PROXY_HOPS, isCloudflareAddress, productionEntry } from "./rate-limit";
 import { NO_PASSWORD_MESSAGE } from "./auth";
 import { credentialStatus, type CredentialStatus } from "./config-crypto";
+import { oldConfigCopies, type OldCopy } from "./old-config-copies";
 import { readConfigOnDisk } from "./config";
 import { expandEnvRefs } from "./secrets";
 import { isPlainHttp } from "./urls";
@@ -31,6 +32,8 @@ export type ChecklistRow = {
   // What the row is about, and the state with the fix when there is one.
   title: string;
   detail: string;
+  // An old copy of the config the row offers to delete (#888), by name.
+  file?: string;
 };
 
 // `forwarded` is null when the app couldn't tell how the sign-in arrived (#383).
@@ -60,6 +63,9 @@ export type SecurityFacts = {
   // The credentials in config.yaml (#370): where the key comes from, and how
   // many are encrypted, still plaintext, or under a key that isn't here.
   credentials: CredentialStatus;
+  // The old copies beside it that still hold credentials in plaintext
+  // (#888). Left out where not read.
+  oldCopies?: OldCopy[];
   // Signing in from the reverse proxy's headers (#504), and the addresses
   // they're believed from.
   forwardAuth: { enabled: boolean; proxies: string[] };
@@ -350,6 +356,21 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             }
   );
 
+  // An old copy still holding credentials in plaintext (#888): said, and
+  // deleted only when the admin presses the row's button.
+  for (const copy of f.oldCopies ?? []) {
+    const held = `${n(copy.plaintext)} in plaintext`;
+    rows.push({
+      id: `copy:${copy.name}`,
+      level: "warn",
+      title: copy.name,
+      file: copy.name,
+      detail: copy.name.startsWith("config.v2.bak")
+        ? `The 2.x config, kept from the upgrade to 3.0 to go back to, holds ${held}, from before they were encrypted. A copy of the config folder carries them. Delete it if you won't go back to 2.x.`
+        : `The copy of config.yaml from before the last import or format change holds ${held}, from before they were encrypted. A copy of the config folder carries them. Delete it if you won't go back to that copy; the next import makes a new one.`,
+    });
+  }
+
   rows.push(
     f.sessionsPersisted
       ? { id: "sessions", level: "ok", title: "Session list", detail: "Kept in the config volume, so ending a session survives a restart." }
@@ -477,6 +498,7 @@ export async function collectSecurityFacts(
     actionsOn: config.integrations.filter((i) => i.allowActions).map((i) => labels[i.id]),
     idleHours: await getIdleHours(),
     credentials: await credentialStatus(await readConfigOnDisk()),
+    oldCopies: await oldConfigCopies(),
     forwardAuth: {
       enabled: config.settings.signIn.forwardAuth.enabled,
       proxies: config.settings.signIn.forwardAuth.proxies,

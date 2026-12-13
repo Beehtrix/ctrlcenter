@@ -134,6 +134,17 @@ export function Security() {
           putting the portal on a public port; they are also logged when the
           server starts.
         </P>
+        <P>
+          An old copy of the config beside it that still holds credentials
+          in plain text gets a row of its own: <Code>config.yaml.bak</Code>,
+          kept from before the last import, or{" "}
+          <Code>config.v2.bak.yaml</Code>, kept from the upgrade to 3.0.
+          Encrypting the stored credentials covers <Code>config.yaml</Code>{" "}
+          alone, and a copy of the config folder carries the others.{" "}
+          <strong>Delete</strong> on the row deletes that file, after asking
+          and confirming it&apos;s you; nothing deletes it otherwise. Keep it
+          if you may go back to the version it came from.
+        </P>
       </Part>
       <Part title="Recent activity">
         <P>

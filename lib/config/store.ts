@@ -168,6 +168,11 @@ function logUnread(unread: UnreadEntry[]): void {
 // form, so what lands in the file is the encrypted one.
 const readConfigText = (text: string): Config => readText(text).config;
 
+// Config text of any version, read as config.yaml is (migrated, leniently),
+// without the file or the decryption: what an old copy beside it holds
+// (#888). Throws when the text isn't YAML.
+export const configFromText = (text: string): Config => readConfigText(text);
+
 // The config as config.yaml holds it, credentials encrypted: for the
 // at-rest status in Settings → Security (#370).
 export async function readConfigOnDisk(): Promise<Config> {

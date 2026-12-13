@@ -108,6 +108,13 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   page for every integration, a reference for `config.yaml`, and all of the
   in-app Help to read before you install. The app's links to the README go
   there now. (#856)
+- **The Security checklist says when an old copy of your config holds
+  passwords or keys in plain text.** Encrypting them covers `config.yaml`,
+  but `config.yaml.bak`, kept from before the last import, and
+  `config.v2.bak.yaml`, kept from the upgrade to 3.0, still hold what they
+  were written with, and a copy of the config folder carries them. Each
+  gets a row with **Delete**, which deletes that file once you've said yes
+  and confirmed it's you. Nothing deletes one otherwise. (#888)
 
 ### Changed
 
@@ -435,8 +442,11 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   passwords, the next time someone signs in or saves a change. If someone else
   may have seen your `config.yaml` or a copy of it, turn two-factor off and on
   again for a new secret. Keep `config.key` with your backups: without it, only
-  a recovery code gets you past two-factor. Before going back to an older
-  version, turn two-factor off, or put back the config folder it had. (#886)
+  a recovery code gets you past two-factor. Older copies beside it,
+  `config.yaml.bak` and `config.v2.bak.yaml`, may still hold your old
+  secrets in plain text: the Security checklist says which, and can delete
+  them. Before going back to an older version, turn two-factor off, or put
+  back the config folder it had. (#886)
 
 ## [3.6.0] - 2026-12-06
 
