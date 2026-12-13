@@ -54,8 +54,9 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
   if (kind === "apps") {
     const a = item as ImportPreview["apps"][number];
     const c = a.check;
+    // "No status check", not "not checked", beside a ticked box (#934).
     const check = !c.monitor
-      ? "not checked"
+      ? "no status check"
       : c.checkType === "tcp" && c.port
         ? `port ${c.port} checked`
         : c.checkType === "dns" && c.dnsName
@@ -332,6 +333,10 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       return next;
     });
   const count = picked.size;
+  // What the file holds, and how much of it isn't here already: the button
+  // says which of them left nothing to add (#934).
+  const inFile = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].length, 0) : 0;
+  const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !i.exists).length, 0) : 0;
   // More integrations picked than the config has room for (#657).
   const integrationsPicked = preview ? preview.integrations.filter((i) => picked.has(i.ref)).length : 0;
   const integrationsOver = preview ? integrationsPicked - preview.integrationRoom : 0;
@@ -547,7 +552,19 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
-              {adding ? "Adding…" : added ? "Added" : count === 0 ? "Nothing picked" : `Add ${plural(count, "item")}`}
+              {/* Held, it says why rather than offering what it won't do
+                  (#934). */}
+              {adding
+                ? "Adding…"
+                : added
+                  ? "Added"
+                  : count === 0
+                    ? inFile === 0
+                      ? "Nothing to add"
+                      : fresh === 0
+                        ? "All of it is here already"
+                        : "Nothing picked"
+                    : `Add ${plural(count, "item")}`}
             </Button>
             <Button variant="ghost" type="button" onClick={startOver} disabled={adding || added}>
               Start over

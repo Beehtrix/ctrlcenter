@@ -145,6 +145,30 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);
   });
 
+  // #934: the held button said "Nothing picked" whatever left nothing to add.
+  it("says why there's nothing to add, and calls an app without a check what it is", async () => {
+    const user = userEvent.setup();
+    const read = async (preview: ImportPreview) => {
+      previewed = preview;
+      const view = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      await user.type(screen.getByLabelText("Or paste a file"), "x");
+      await user.click(screen.getByRole("button", { name: "Read" }));
+      await screen.findByText("Pasted text");
+      return view;
+    };
+    let view = await read({ ...PREVIEW, apps: PREVIEW.apps.map((a) => ({ ...a, exists: true })), integrations: [] });
+    expect(screen.getByRole("button", { name: "All of it is here already" })).toHaveProperty("disabled", true);
+    expect(within(screen.getByRole("group", { name: /Apps/ })).getByRole("checkbox", { name: /Wiki.*no status check/ })).toBeTruthy();
+    view.unmount();
+    view = await read({ ...PREVIEW, apps: [], integrations: [] });
+    expect(screen.getByRole("button", { name: "Nothing to add" })).toHaveProperty("disabled", true);
+    view.unmount();
+  });
+
   it("counts pasted text as one of the files it reads (#657)", async () => {
     const user = userEvent.setup();
     render(

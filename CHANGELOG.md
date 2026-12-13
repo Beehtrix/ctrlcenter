@@ -290,6 +290,11 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **The importer's preview says plainly why there's nothing to add.** Its
+  button read "Nothing picked" for a file with nothing in it and for one
+  whose every item is here already; it says which now. An app that comes
+  without a status check says "no status check" beside its ticked box, not
+  "not checked". (#934)
 - **A news feed card's editor keeps a box to type its address into.** A card
   added and left empty came back without one, and its buttons named each
   address "RSS feed feed 1" for a screen reader; they say "URL 1" now. (#951)
