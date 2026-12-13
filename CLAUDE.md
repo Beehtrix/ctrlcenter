@@ -76,6 +76,13 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   open `good first issue`s, and can be reopened if the first is set aside.
   If it has something the first lacks, such as a test, the first one's
   review suggests it there, saying whose it was.
+- **How much one person holds** (agreed 2026-12-13, #1015). Someone
+  outside the project holds at most five open issues at once, and ten once
+  two of their pull requests have shipped in a release. An issue is held
+  when it's assigned to them or one of their open pull requests closes it.
+  The Assign workflow refuses `/assign` past the limit. A pull request past
+  it waits its turn under the `claim limit` label: it claims nothing and
+  isn't reviewed until triage lifts the label, once they're under again.
 - **What to offer them.** `good first issue` marks small, self-contained
   work that needs little of the codebase (a script, a help page, a test).
   `help wanted` marks work we'd welcome a hand with that isn't planned
@@ -83,8 +90,11 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   once the engine exists (#755). Both go on Backlog issues only, which the
   runs don't take, so they're set aside for contributors. When the plan
   needs one, its label comes off as it moves into a milestone, unless
-  someone has claimed it. A small finding nothing this week needs can go
-  to Backlog as a `good first issue`.
+  someone has claimed it. A small finding nothing this week needs goes to
+  Backlog with `later: good first issue`, which triage turns into
+  `good first issue` a day after it's filed, never on a release day
+  (#1015), so it isn't taken before anyone has read it. An issue meant for
+  someone else says exactly what's expected, numbers included.
 - **Their pull request stays mergeable.** It's tested merged with the
   current `develop`, which is what lands; when they conflict, the developer
   brings it up to date on GitHub (they're asked to allow edits by

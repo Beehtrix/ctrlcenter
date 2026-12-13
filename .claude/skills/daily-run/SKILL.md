@@ -203,8 +203,10 @@ no tracker, the order the table names them), and for each:
      reads its whole context again, and that is a large share of a run's
      usage.
 4. Anything found along the way and not fixed gets an issue. A small,
-   self-contained one that nothing this week needs goes to Backlog as a
-   `good first issue` (CLAUDE.md, Outside contributors).
+   self-contained one that nothing this week needs goes to Backlog with
+   `later: good first issue`, never `good first issue` itself: triage
+   turns it into one a day later (CLAUDE.md, Outside contributors; #1015).
+   Say exactly what's expected, numbers included.
 
 **By the end of Thursday's run, try what's on `develop` untried**
 (`node scripts/release-checks.mjs` lists it), so there's time to fix what that

@@ -21,6 +21,12 @@ CtrlCenter locally, and what a pull request needs before it can be merged.
   are good places to start, and
   [these](https://github.com/boostctrl/ctrlcenter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)
   are the good first issues nobody has claimed yet.
+- **How many at once:** you can hold up to five issues at a time, assigned
+  to you or closed by your open pull requests, and up to ten once two of
+  your pull requests have shipped in a release. Past that, `/assign` says
+  so, and a new pull request waits its turn under the `claim limit` label
+  until one of yours is merged or closed. It isn't lost, and it's reviewed
+  once you're under the limit.
 - **Something new:** open an issue first (a bug report or a feature request)
   and say how you'd go about it, so we can agree on the approach before you
   spend time on it.

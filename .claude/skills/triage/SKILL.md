@@ -46,7 +46,8 @@ Someone outside the project is anyone whose `author_association` isn't
 `OWNER`, `MEMBER` or `COLLABORATOR`, and who isn't a bot. Look at three
 things, over the last three hours (the runs are two hours apart, so they
 overlap and nothing falls between them; what already has a reply is
-skipped, so nothing is answered twice):
+skipped, so nothing is answered twice), and at two of our own to tend,
+whatever their age (Ours to tend, below):
 
 ```sh
 R=repos/boostctrl/ctrlcenter
@@ -59,6 +60,9 @@ gh api "$R/pulls?state=open&per_page=100" --jq ".[] | $OUTSIDE | \"\(.number) \(
 # What outside people wrote on issues and pull requests, and in review threads.
 gh api "$R/issues/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.issue_url | split(\"/\") | last) \(.user.login) \(.created_at)\""
 gh api "$R/pulls/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.pull_request_url | split(\"/\") | last) \(.user.login) \(.created_at) \(.html_url)\""
+# Ours to tend: pull requests waiting their turn, and findings waiting a day for contributors.
+gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
+gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
 ```
 
 - A comment that's only `/assign` or `/unassign` is answered by the Assign
@@ -112,7 +116,8 @@ Someone saying in words that they're taking an issue nobody has ("I'd like
 to pick this up") is claiming it, so assign them as `/assign` would, and
 say so in a line. GitHub allows it, since they've commented. If someone
 else's open pull request closes it already, say it's taken instead
-(CLAUDE.md, Outside contributors).
+(CLAUDE.md, Outside contributors). If they already hold the most they
+may (Ours to tend, below), say that instead, as `/assign` would.
 
 When the answer needs the maintainer (a repository setting, a decision,
 anything under CLAUDE.md's "Asks first"), say in the comment that it's
@@ -129,7 +134,12 @@ pull request GitHub refuses, is always this: it's a setting.
   claim's goes in (CLAUDE.md, Outside contributors): thank them, say so,
   point them to the
   [open `good first issue`s nobody has claimed](https://github.com/boostctrl/ctrlcenter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr),
-  and close it, without starting its CI. Otherwise:
+  and close it, without starting its CI. If it's labelled `claim limit`,
+  its author holds the most issues they may (CLAUDE.md, How much one
+  person holds): thank them, say it waits its turn until one of theirs is
+  merged or closed, and that it isn't lost, and stop there. Its CI and the
+  rest of the first look come when the label is lifted (Ours to tend).
+  Otherwise:
   1. **Its CI.** GitHub holds a first-time contributor's CI until a
      maintainer starts it: its runs show the conclusion `action_required`.
      Read the whole diff at `head.sha`. Start the runs (Commands) only if
@@ -155,6 +165,31 @@ pull request GitHub refuses, is always this: it's a setting.
   If it touches security, the workflows, the Dockerfile or the
   dependencies, label it `needs-maintainer` too. Triage never approves a
   pull request, merges or pushes.
+
+## Ours to tend
+
+- **A pull request waiting its turn** (`claim limit`, #1015): count what
+  its author holds (below). While they hold fewer than their limit, take
+  the label off their oldest waiting pull request
+  (`gh api -X DELETE $R/issues/N/labels/claim%20limit`), assign them to
+  the open issue it closes where GitHub allows it, as the Assign workflow
+  would, and give it its first look (A pull request). One at a time,
+  until they're at the limit again.
+- **A finding waiting for contributors** (`later: good first issue`):
+  once it was filed more than 24 hours ago, take that label off and put
+  `good first issue` on, unless today in New York is a release day (a
+  Sunday, or a day DIRECTION.md's weeks table names for a release). Then
+  it waits for the next run.
+- **What someone holds**: their open issues here
+  (`gh api "$R/issues?assignee=<login>&state=open&per_page=100"`), and
+  the open issues their open pull requests close
+  (`gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open author:<login>'`,
+  then each one's closing keywords), leaving out pull requests labelled
+  `claim limit`. Their limit is ten if two of their pull requests were
+  merged before the latest release went out
+  (`gh api $R/releases/latest --jq .published_at`, then
+  `gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:merged author:<login> merged:<=<that date>' --jq .total_count`),
+  and five otherwise.
 
 ## Report
 
