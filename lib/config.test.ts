@@ -107,7 +107,7 @@ describe("comment-preserving writes (#279)", () => {
     expect(read.boards[0].layout.sections).toHaveLength(raw.boards[0].layout.sections.length);
     expect(read.settings.alerts.channels).toHaveLength(raw.settings.alerts.channels.length);
     expect(read.settings.alerts.channels.find((c) => c.id === "phone")?.quiet.enabled).toBe(true);
-    expect(read.settings.webhooks.sonarr.enabled).toBe(true);
+    expect(read.settings.webhooks.enabled).toBe(true);
     expect(read.settings.weather.enabled).toBe(true);
   });
 
