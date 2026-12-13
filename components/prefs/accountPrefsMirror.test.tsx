@@ -203,6 +203,10 @@ describe("bringing an account's preferences in (#637)", () => {
     localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ greetingName: "Kitchen" }));
     load("tess", {});
     expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    // One an account took before isn't brought back, so its next change
+    // leaves it out.
+    load("tess", { "ctrlcenter:prefs": JSON.stringify({ greetingName: "Kitchen", units: "imperial" }) });
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ units: "imperial" });
   });
 
   it("leaves the browser alone, and doesn't sync, when the account's copy couldn't be read (#654)", () => {

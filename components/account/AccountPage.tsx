@@ -458,7 +458,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
 const SYNC_SAID: Record<AccountSyncState, string> = {
   saved: "Saved to your account · follows you to every device",
   saving: "Saving to your account…",
-  unsent: "Not saved to your account: it couldn't be reached. Kept here, and sent when it can be",
+  unsent: "Not saved to your account yet: kept in this browser, and sent when it can be",
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
   off: "Not syncing with your account on this page: load it again to try once more",
 };

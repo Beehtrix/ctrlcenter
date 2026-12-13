@@ -252,6 +252,11 @@ describe("saying where its changes stand (#1022)", () => {
     act(() => result.current.changed());
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(result.current.state).toBe("unsent");
+    // Left open, it's tried again.
+    const tries = sent.length;
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(sent.length).toBe(tries + 1);
+    expect(result.current.state).toBe("unsent");
     // Back online, it goes.
     status = 200;
     await act(async () => {
@@ -270,6 +275,17 @@ describe("saying where its changes stand (#1022)", () => {
   it("is off when the page didn't bring the account's copy", async () => {
     const { result } = renderHook(() => useAccountSync("sam"));
     await vi.waitFor(() => expect(result.current.state).toBe("off"));
+  });
+
+  it("keeps a change made while the account takes this browser's choices", async () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ state: "upload" });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:font", '{"dark":"mono"}');
+    act(() => result.current.changed());
+    await vi.waitFor(() => expect(sent[0]?.method).toBe("PUT"));
+    await act(() => Promise.resolve());
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:font"]);
   });
 
   it("isn't saved when the account couldn't take this browser's choices", async () => {

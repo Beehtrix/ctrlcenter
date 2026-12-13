@@ -191,7 +191,7 @@ export function mirrorAccountPrefs(
     // older than what the account holds: the account's wins, and it isn't
     // sent (#1024). Known by what the account held when it was made here.
     const base = pending && pending.base && typeof pending.base === "object" ? (pending.base as Record<string, unknown>) : null;
-    if (base && unsent.length) {
+    if (base && unsent.length && data.values) {
       const held = (k: string) => {
         const v = data.values ? data.values[k as keyof AccountPrefs] : undefined;
         return typeof v === "string" ? v : null;
@@ -229,7 +229,9 @@ export function mirrorAccountPrefs(
           else store.removeItem(k);
         }
       }
-      if (!values) withoutGreetingName();
+      // Signed in, never a greeting name: one an account took from a
+      // browser before (#1029) leaves its copy with the next change.
+      withoutGreetingName();
       boot(values ? "ok" : "upload");
       return;
     }
@@ -255,7 +257,7 @@ export function mirrorAccountPrefs(
     const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
     write(kept || own);
     store.setItem(markKey, data.id);
-    if (!kept) withoutGreetingName();
+    withoutGreetingName();
     boot(kept ? "ok" : "upload");
   } catch {
     // Storage refused: the page shows the site's defaults, as for a visitor.

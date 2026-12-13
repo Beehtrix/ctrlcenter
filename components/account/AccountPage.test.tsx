@@ -306,7 +306,7 @@ describe("My account: one page for your own settings (#638)", () => {
     screen.getByText("Synced to your account");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
     await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
-    await waitFor(() => bar.getByText(/Not saved to your account: it couldn't be reached/), { timeout: 3000 });
+    await waitFor(() => bar.getByText(/Not saved to your account yet: kept in this browser/), { timeout: 3000 });
     screen.getByText("Not synced right now");
   });
 

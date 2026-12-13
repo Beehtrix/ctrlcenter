@@ -312,10 +312,10 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 - **My account says whether your account has a change.** The line under
   Look, Preferences and Your dashboard said "Saved to your account" whatever
-  happened; it now says when a change is on its way, when your account
-  couldn't be reached (the change is kept in the browser and sent once it
-  can be, as soon as you're back online), and when some of it is more than
-  an account keeps. So does the badge by your name. (#1022)
+  happened; it now says when a change is on its way, when it couldn't be
+  saved yet (it's kept in the browser and tried again, at once when you're
+  back online), and when some of it is more than an account keeps. So does
+  the badge by your name. (#1022)
 - **A change that waited doesn't undo a newer one.** A change a browser
   couldn't send went the next time that browser loaded a page, even hours
   later, over anything set since on another device. Now the newer one

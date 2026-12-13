@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AccountPrefs } from "@/lib/account-prefs-keys";
+import { ACCOUNT_PREF_KEYS, type AccountPrefs } from "@/lib/account-prefs-keys";
 import {
   addPending,
-  clearPending,
   dashboardOf,
   prefsDiff,
   readLocalPrefs,
@@ -23,6 +22,9 @@ const SEND_AFTER_MS = 800;
 // as the page goes is made without it, and if it's cut short, the change
 // is still pending and goes again from the next page (#654).
 const KEEPALIVE_MAX = 60_000;
+// How long after a send that failed it's tried again, the page left open
+// (#1022).
+const RETRY_AFTER_MS = 30_000;
 
 // `from` with the sent changes made.
 const applied = (from: AccountPrefs, diff: Record<string, string | null>): AccountPrefs => {
@@ -71,6 +73,10 @@ export function useAccountSync(accountId: string | null) {
   // stays in this browser, and the rest still go (#654).
   const setAside = useRef<Record<string, string | null>>({});
 
+  // Tries a failed send again later, unless something sends sooner.
+  const retryRef = useRef<() => void>(() => {});
+  const retry = useCallback(() => retryRef.current(), []);
+
   const sendNow = useCallback(
     async (keepalive: boolean): Promise<SendResult> => {
       const base = held.current;
@@ -110,10 +116,14 @@ export function useAccountSync(accountId: string | null) {
         // Still pending: changed again while this was out, and on its way.
         const waiting = readPending(accountId).some((k) => !(k in setAside.current));
         setState(keptHere() ? "too-large" : waiting ? "saving" : "saved");
-      } else setState(result === "too-large" ? "too-large" : "unsent");
+      } else if (result === "too-large") setState("too-large");
+      else {
+        setState("unsent");
+        retry();
+      }
       return result;
     },
-    [accountId, scoped]
+    [accountId, scoped, retry]
   );
 
   const send = useCallback(
@@ -127,6 +137,12 @@ export function useAccountSync(accountId: string | null) {
     },
     [sendNow]
   );
+  useEffect(() => {
+    retryRef.current = () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void send(), RETRY_AFTER_MS);
+    };
+  }, [send]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -151,12 +167,17 @@ export function useAccountSync(accountId: string | null) {
       const put = sendPrefs("PUT", mine).then(({ result, message }) => {
         if (result === "ok") {
           held.current = mine;
-          clearPending();
-          setState("saved");
+          // What changed while the PUT was out stays pending.
+          settlePending(accountId, Object.fromEntries(ACCOUNT_PREF_KEYS.map((k) => [k, mine[k] ?? null])));
+          setState(readPending(accountId).length > 0 ? "saving" : "saved");
         } else if (result === "too-large") {
           setTooLarge(message ?? null);
           setState("too-large");
-        } else setState("unsent");
+        } else {
+          // Sent again, all of it, from what the account holds: nothing.
+          setState("unsent");
+          retry();
+        }
       });
       line.current = put.catch(() => undefined);
     } else {
@@ -165,8 +186,8 @@ export function useAccountSync(accountId: string | null) {
       if (readPending(accountId).length > 0) void send();
     }
     setSyncing(true);
-    // `send` changes only with the account: this runs once per account.
-  }, [accountId, send]);
+    // `send` and `retry` change only with the account: this runs once per account.
+  }, [accountId, send, retry]);
 
   // While in step: sign-out waits for a change still to send, and one made
   // just before the page goes is sent as it goes.

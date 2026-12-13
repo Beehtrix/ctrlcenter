@@ -260,8 +260,7 @@ export function YourSettings() {
           your look, favorites and settings follow you to every device and
           are there from the first moment a page appears. The line under
           each section says whether your account has a change yet: saving,
-          saved, or, when it couldn&apos;t be reached, kept in this browser
-          and sent once it can be; <em>Save now</em> sends a change at once.
+          saved, or not saved yet, kept in this browser and tried again; <em>Save now</em> sends a change at once.
           A change that waited is only sent if your account still holds what
           it was changed from: one made since on another device is newer,
           and stays.
