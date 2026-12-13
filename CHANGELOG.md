@@ -286,6 +286,13 @@ here.
 
 ### Fixed
 
+- **A Test from Sonarr, Radarr or Seerr fails when no alert channel could
+  send it.** The webhook answered that it had delivered the message even when
+  every channel refused it, so the Test button read as a success. It now
+  fails and says to look in **Admin → Alerts**, which shows what each channel
+  did. A real event is still accepted, so the sender keeps sending, and no
+  longer reads as delivered. (#928)
+
 - **Skip to content takes the focus to the page's content**, so the next
   Tab goes on from there; it stayed at the top of the page. On a kiosk, a
   corner's ring for the keyboard is larger and darker, and "Nothing on this

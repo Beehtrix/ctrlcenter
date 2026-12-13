@@ -4,6 +4,7 @@ import * as YAML from "js-yaml";
 import { useScratchConfig, request, params } from "@/lib/testing/routes";
 import { pendingHeld, pendingWebhookDigests, resetWebhookDigest } from "@/lib/webhook-digest";
 import { log } from "@/lib/log";
+import { resetAlertState } from "@/lib/alert-state";
 
 // Inbound webhooks (#204, #289): a public route gated only by its token. One
 // webhook channel is seeded so a relayed event has somewhere to go, and the
@@ -180,6 +181,80 @@ describe("POST /api/hooks/[service]", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("https://hook.test");
     expect(pendingWebhookDigests()).toHaveLength(64);
+  });
+});
+
+// #928: "delivered" says whether a channel took it. A sender's Test that no
+// channel could send fails, so its Test button says so; a real event is
+// still accepted, since Sonarr and Radarr switch a notification off after
+// errors.
+describe("POST /api/hooks/[service] when the channels fail (#928)", () => {
+  const imported = {
+    eventType: "Download",
+    series: { id: 1, title: "The Bear" },
+    episodes: [{ id: 101, seasonNumber: 4, episodeNumber: 1, title: "Ep 1" }],
+    episodeFile: { quality: "WEBDL-1080p", size: 1024 ** 3 },
+  };
+  afterEach(async () => {
+    resetAlertState();
+    await seed(CHANNELS);
+  });
+
+  it("fails a Test that every channel refused, saying where to look", async () => {
+    await seed([{ id: "refuses", type: "webhook", url: "https://refuses.test" }]);
+    fetchMock.mockResolvedValue(new Response(null, { status: 400 }));
+    vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const res = await hook("sonarr", "s3cret-token");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      ok: false,
+      delivered: false,
+      queued: false,
+      error: "No alert channel could send it. Admin → Alerts shows why.",
+    });
+  });
+
+  it("fails a Test the channel is kept to try again, and says it's queued", async () => {
+    await seed([{ id: "down", type: "webhook", url: "https://down.test" }]);
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const res = await hook("sonarr", "s3cret-token");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ ok: false, delivered: false, queued: true });
+  });
+
+  it("accepts a real event no channel took, without calling it delivered", async () => {
+    await seed([{ id: "refuses", type: "webhook", url: "https://refuses.test" }], { digestSeconds: 0 });
+    fetchMock.mockResolvedValue(new Response(null, { status: 400 }));
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const res = await hook("sonarr", "s3cret-token", imported);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, delivered: false });
+    expect(warn).toHaveBeenCalledWith("webhook not delivered by any channel", { service: "sonarr", outcomes: "failed" });
+  });
+
+  it("calls it delivered when one channel of two took it", async () => {
+    await seed([
+      { id: "refuses", type: "webhook", url: "https://refuses.test" },
+      { id: "takes", type: "webhook", url: "https://takes.test" },
+    ]);
+    fetchMock.mockImplementation(async (url: string) => new Response(null, { status: url === "https://takes.test" ? 204 : 400 }));
+    vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const res = await hook("sonarr", "s3cret-token");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, delivered: true });
+  });
+
+  it("answers a Test held for quiet hours as queued, not failed", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-10T23:30:00Z"));
+    await seed([{ id: "phone", type: "webhook", url: "https://phone.test", quiet: { enabled: true, start: "23:00", end: "07:00" } }]);
+    vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    vi.spyOn(log, "info").mockImplementation(() => undefined);
+    const res = await hook("sonarr", "s3cret-token");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, delivered: false, queued: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

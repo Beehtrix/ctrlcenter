@@ -11,6 +11,7 @@ import {
 } from "./alert-channels";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { GAVE_UP, TOO_MANY, deliveryRecordsWritten, recordDelivery } from "./delivery-log";
+import type { DeliveryOutcome } from "./delivery-log-shape";
 import { log, hostOf, errorReason } from "./log";
 import { failureReason, reasonInSentence } from "./check-failure";
 import { expandEnvRefs, resolveSecret } from "./secrets";
@@ -1067,7 +1068,7 @@ export async function pendingDeliveries(): Promise<{ channel: string; title: str
 // while a first was still being sent would see no queue, and overtake it
 // should the first then be kept to try again.
 const sending = new Map<string, Promise<unknown>>();
-function deliverLogged(ch: AlertChannel, label: string, out: Outgoing, quiet?: QuietKind): Promise<void> {
+function deliverLogged(ch: AlertChannel, label: string, out: Outgoing, quiet?: QuietKind): Promise<DeliveryOutcome> {
   const before = sending.get(ch.id) ?? Promise.resolve();
   const turn = before.then(() => deliverInTurn(ch, label, out, quiet));
   const held = turn.catch(() => undefined);
@@ -1078,20 +1079,22 @@ function deliverLogged(ch: AlertChannel, label: string, out: Outgoing, quiet?: Q
   return turn;
 }
 
-async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, quiet?: QuietKind): Promise<void> {
+// What became of it, as the channel's log has it: the webhook route tells a
+// sender by this whether anything took its event (#928).
+async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, quiet?: QuietKind): Promise<DeliveryOutcome> {
   await loadAlertState();
   const what = titleOf(out);
   if (queueOf(ch.id).length > 0) {
     const ref = enqueue(ch, label, out, Date.now(), "waiting behind earlier ones", false, quiet);
     log.info("alert waiting behind ones its channel hasn't taken yet", { channel: label });
     await recordDelivery(ch.id, { at: Date.now(), what, outcome: "waiting", detail: "behind earlier ones the channel hasn't taken yet", ref });
-    return;
+    return "waiting";
   }
   const result = await deliver(ch, out, label);
   const at = Date.now();
   if (result.ok) {
     await recordDelivery(ch.id, { at, what, outcome: "sent", detail: result.detail });
-    return;
+    return "sent";
   }
   log.warn("alert channel failed", {
     channel: label,
@@ -1102,9 +1105,10 @@ async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, qui
   if (result.retry) {
     const ref = enqueue(ch, label, out, at, result.detail, true, quiet);
     await recordDelivery(ch.id, { at, what, outcome: "retrying", detail: `${result.detail}; trying again for up to an hour`, ref });
-  } else {
-    await recordDelivery(ch.id, { at, what, outcome: "failed", detail: result.detail });
+    return "retrying";
   }
+  await recordDelivery(ch.id, { at, what, outcome: "failed", detail: result.detail });
+  return "failed";
 }
 
 // The span of an outage in the site's zone, for the note that stands in for
@@ -1282,7 +1286,7 @@ const sendHeld = async (c: NotificationContent, channel: string) => (await impor
 // set to drop them, goes nowhere. An event the store has no room to hold is
 // sent after all. A test or a sample never comes this way: it is sent
 // whatever the hour.
-async function deliverOrHold(ch: AlertChannel, label: string, out: Outgoing, kind: QuietKind, siteZone: string): Promise<void> {
+async function deliverOrHold(ch: AlertChannel, label: string, out: Outgoing, kind: QuietKind, siteZone: string): Promise<DeliveryOutcome> {
   const timeZone = zoneOf(ch, siteZone);
   const due = quietUntil(ch, kind, Date.now(), timeZone);
   if (due === null) return deliverLogged(ch, label, out, kind);
@@ -1291,12 +1295,13 @@ async function deliverOrHold(ch: AlertChannel, label: string, out: Outgoing, kin
     // A skip the channel was set to make, not a delivery that went wrong
     // (#655): its row doesn't warn of it every night.
     await recordDelivery(ch.id, { at: Date.now(), what: titleOf(out), outcome: "skipped", detail: "quiet hours, set to send nothing" });
-    return;
+    return "skipped";
   }
   if (!holdUntil(reportOf(out).content, { channel: ch.id, due, send: sendHeld })) return deliverLogged(ch, label, out, kind);
   log.info("quiet hours: event held", { channel: label, kind, until: new Date(due).toISOString() });
   const until = normalizeIntlSpaces(formatInZone(new Date(due), timeZone, { hour: "numeric", minute: "2-digit" }));
   await recordDelivery(ch.id, { at: Date.now(), what: titleOf(out), outcome: "held", detail: `quiet hours, in the summary at ${until}` });
+  return "held";
 }
 
 // A member's own email (#635), as a channel no list shows: the email
@@ -1330,8 +1335,8 @@ export function memberChannel(
 
 // One of a member's notifications, by their email: now, or held for their
 // quiet hours, and tried again if their server can't take it.
-export function emailMember(ch: MemberChannel, c: NotificationContent, ctx: NotificationContext): Promise<void> {
-  return deliverOrHold(ch, ch.name, { kind: "notification", content: c, ctx }, "webhooks", ctx.timeZone);
+export async function emailMember(ch: MemberChannel, c: NotificationContent, ctx: NotificationContext): Promise<void> {
+  await deliverOrHold(ch, ch.name, { kind: "notification", content: c, ctx }, "webhooks", ctx.timeZone);
 }
 
 // Once, now, whatever the hour, and never again: the code that confirms a
@@ -1345,6 +1350,7 @@ export async function emailOnce(ch: AlertChannel, c: NotificationContent, ctx: N
 // takes inbound webhook events. A no-op when there's none; the caller checks
 // anyChannelReady first to answer clearly. `ctx` dates the email and names the
 // site in its footer; the webhook route passes the site's own settings.
+// Resolves to what became of it on each channel that took it, in order.
 export async function sendNotification(
   config: AlertConfig,
   c: NotificationContent,
@@ -1354,10 +1360,10 @@ export async function sendNotification(
   takes: (ch: AlertChannel) => boolean = (ch) => ch.onWebhooks,
   // What kind it is to a channel's quiet hours (#541).
   kind: QuietKind = "webhooks"
-): Promise<void> {
+): Promise<DeliveryOutcome[]> {
   const channels = activeChannels(config).filter(takes);
   const name = channelNamer(config.channels);
-  await Promise.all(
+  return Promise.all(
     channels.map((ch) => deliverOrHold(ch, name(ch), { kind: "notification", content: c, ctx }, kind, ctx.timeZone))
   );
 }

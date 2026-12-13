@@ -131,12 +131,33 @@ export async function POST(
     log.debug("webhook digest store full, relaying at once", { service, key });
   }
 
-  await sendNotification(settings.alerts, notification, {
+  const outcomes = await sendNotification(settings.alerts, notification, {
     at: Date.now(),
     timeZone: settings.timezone,
     siteTitle: settings.title,
     options: reportOptions(settings.webhooks),
   });
-  log.info("webhook relayed", { service, ...(source.id ? { integration: source.id } : {}) });
-  return NextResponse.json({ ok: true, delivered: true });
+  const integration = source.id ? { integration: source.id } : {};
+  // Delivered only when a channel took it (#928): "delivered": true when
+  // every channel failed told a sender's Test all was well.
+  if (outcomes.includes("sent")) {
+    log.info("webhook relayed", { service, ...integration });
+    return NextResponse.json({ ok: true, delivered: true });
+  }
+  log.warn("webhook not delivered by any channel", { service, ...integration, outcomes: outcomes.join(", ") });
+  // Still to go out: held for quiet hours, or kept to try again for an hour.
+  const queued = outcomes.some((o) => o === "held" || o === "retrying" || o === "waiting");
+  // A sender's Test fails when no channel could send it, so its Test button
+  // says so; quiet hours aren't a failure. A real event is still answered
+  // 200: Sonarr and Radarr switch a notification off for a while after
+  // errors, which would lose the events after it, and the channel's log
+  // (Admin → Alerts) shows what went wrong.
+  const couldnt = outcomes.every((o) => o === "failed" || o === "retrying" || o === "waiting");
+  if (notification.report?.event === "Test" && couldnt) {
+    return NextResponse.json(
+      { ok: false, delivered: false, queued, error: "No alert channel could send it. Admin → Alerts shows why." },
+      { status: 502 }
+    );
+  }
+  return NextResponse.json({ ok: true, delivered: false, ...(queued ? { queued } : {}) });
 }
