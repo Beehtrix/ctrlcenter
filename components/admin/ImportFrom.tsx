@@ -428,6 +428,12 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             const items = preview[kind];
             if (items.length === 0) return null;
             const on = items.filter((i) => picked.has(i.ref)).length;
+            // The kind's box takes what isn't here already, and leaves the
+            // rest to be ticked on purpose: it took those too, without a
+            // word, and adding made second copies (#934). Unticked, it
+            // clears them all.
+            const fresh = items.filter((i) => !i.exists);
+            const all = fresh.length > 0 ? fresh.every((i) => picked.has(i.ref)) : on === items.length;
             // Monitors come in as checks alone (#662).
             const offBoards = kind === "apps" ? (items as ImportPreview["apps"]).filter((a) => a.onBoards === false).length : 0;
             return (
@@ -439,11 +445,13 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                     <input
                       type="checkbox"
                       className="accent-focus h-4 w-4"
-                      checked={on === items.length}
+                      checked={all}
                       ref={(el) => {
-                        if (el) el.indeterminate = on > 0 && on < items.length;
+                        if (el) el.indeterminate = on > 0 && !all;
                       }}
-                      onChange={(e) => toggle(items.map((i) => i.ref), e.target.checked)}
+                      onChange={(e) =>
+                        toggle((e.target.checked && fresh.length > 0 ? fresh : items).map((i) => i.ref), e.target.checked)
+                      }
                     />
                     {title}
                   </label>

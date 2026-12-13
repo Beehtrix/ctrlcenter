@@ -317,7 +317,8 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   button read "Nothing picked" for a file with nothing in it and for one
   whose every item is here already; it says which now. An app that comes
   without a status check says "no status check" beside its ticked box, not
-  "not checked". (#934)
+  "not checked". Ticking a kind's box no longer ticks what's here already
+  too, which made second copies. (#934)
 - **The admin's list of pages on a phone holds the keyboard while it's
   open**, from its first entry, and Tab no longer walks out into the page
   behind it, which is dimmed now. A press outside it closes it, the bottom

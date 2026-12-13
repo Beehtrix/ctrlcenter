@@ -170,6 +170,29 @@ describe("Bring in from another dashboard (#544)", () => {
     view.unmount();
   });
 
+  // #934: ticking the kind's box took the rows already here, and adding
+  // made second copies of them.
+  it("leaves what's here already to be ticked on purpose", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    const kind = within(apps).getAllByRole("checkbox")[0] as HTMLInputElement;
+    const wiki = within(apps).getByRole("checkbox", { name: /Wiki/ }) as HTMLInputElement;
+    // Plex, new, is picked; Wiki, here already, isn't: the box counts as all.
+    expect(kind.checked).toBe(true);
+    await user.click(kind);
+    expect(within(apps).getAllByRole("checkbox").slice(1).every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    await user.click(kind);
+    expect((within(apps).getByRole("checkbox", { name: /Plex/ }) as HTMLInputElement).checked).toBe(true);
+    expect(wiki.checked).toBe(false);
+  });
+
   it("counts pasted text as one of the files it reads (#657)", async () => {
     const user = userEvent.setup();
     render(
