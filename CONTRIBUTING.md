@@ -83,7 +83,9 @@ the code fits together.
   only #12.
 
 The git hook that `npm install` turns on checks the last three rules as you
-commit, and CI checks them again on the pull request.
+commit, and CI checks them again on the pull request as a whole, as it
+would land: a commit that misses one along the way is fine if a later one,
+or the pull request's description, makes up for it.
 
 ## Checking it
 

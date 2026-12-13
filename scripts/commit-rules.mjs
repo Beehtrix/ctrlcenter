@@ -12,13 +12,16 @@
 // - Each closing keyword names one issue. "Closes #12, #34" closes only #12,
 //   so it's refused; "Closes #12, Closes #34" passes.
 //
-// Two ways in, one set of rules:
+// Three ways in, one set of rules:
 //
 //   node scripts/commit-rules.mjs --message-file <file>
 //       the commit-msg hook (.githooks/commit-msg): the message about to be
 //       used, and the files staged for it
 //   node scripts/commit-rules.mjs <base>..<head>
-//       CI: every commit in the range, merges aside
+//       CI on a push: every commit in the range, merges aside
+//   node scripts/commit-rules.mjs --pull-request
+//       CI on a pull request (#1017): what it would land, from the merge CI
+//       checks out, with its title and body (PR_TITLE, PR_BODY)
 //
 // Exits 1 with what to change when a rule is broken.
 import { execFileSync } from "node:child_process";
@@ -42,8 +45,10 @@ const SAYS_NO_DOCS = /^Docs:\s*none\b/im;
 const KEYWORD = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
 const LISTED = new RegExp(String.raw`${KEYWORD}:?\s+#(\d+)((?:\s*(?:,|and|&)\s*#\d+)+)`, "gi");
 
-// `added` is what the commit adds under Added and Changed in the changelog.
-export function problems(message, files, added = []) {
+// `added` is what the commit adds under Added and Changed in the changelog;
+// `closing` is the text GitHub reads closing keywords from, the message
+// itself unless told otherwise.
+export function problems(message, files, added = [], closing = message) {
   const out = [];
   // What git drops from a message: its comment lines.
   const text = message
@@ -64,7 +69,7 @@ export function problems(message, files, added = []) {
         `which the site shows too. If there's nothing to say there, say why in a trailer: "Docs: none (the page explains itself)".`
     );
   }
-  for (const m of text.matchAll(LISTED)) {
+  for (const m of (closing === message ? text : closing).matchAll(LISTED)) {
     const rest = [...m[2].matchAll(/#(\d+)/g)].map((r) => r[1]);
     out.push(
       `"${m[0].trim()}" closes only #${m[1]}: GitHub reads one issue per keyword. ` +
@@ -89,6 +94,18 @@ function newFeatures(before, after) {
   return at(after).filter((f) => !had.has(f.name));
 }
 
+// A pull request is squash-merged with a message we write (#1017), so what
+// it lands is what counts: its whole change against the branch it goes into,
+// a trailer such as "Changelog: none" in its title, its body or any of its
+// commits, and closing keywords in its title and body, which GitHub reads at
+// the merge. A commit of its own that broke a rule on the way never lands,
+// and isn't held against it.
+/** @param {{ title?: string, body?: string, commits?: string[], files?: string[], added?: { name: string, issues: number[] }[] }} pr */
+export function pullRequestProblems({ title = "", body = "", commits = [], files = [], added = [] }) {
+  const said = [title, body, ...commits].join("\n\n");
+  return problems(said, files, added, `${title}\n\n${body}`);
+}
+
 function report(where, found) {
   if (found.length === 0) return 0;
   console.error(`✋ ${where}:`);
@@ -109,9 +126,38 @@ function main(args) {
     return bad;
   }
 
+  if (args[0] === "--pull-request") {
+    if (process.env.PR_AUTHOR === "dependabot[bot]") {
+      console.log("ok    Dependabot's pull request: its bumps can't write a changelog line");
+      return 0;
+    }
+    // CI on a pull request checks out its merge into the branch it targets,
+    // as that branch is now (#1002): HEAD^1 is the branch, HEAD^2 the pull
+    // request.
+    let base, tip;
+    const parent = (n) => execFileSync("git", ["rev-parse", `HEAD^${n}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    try {
+      base = parent(1);
+      tip = parent(2);
+    } catch {
+      console.error("--pull-request needs the merge commit CI checks out, with two parents.");
+      return 2;
+    }
+    const title = process.env.PR_TITLE ?? "";
+    const files = git("diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
+    const commits = git("rev-list", "--no-merges", `${base}..${tip}`)
+      .split("\n")
+      .filter(Boolean)
+      .map((sha) => git("log", "-1", "--format=%B", sha));
+    const added = newFeatures(`${base}:CHANGELOG.md`, "HEAD:CHANGELOG.md");
+    const bad = report(`The pull request "${title}", as it would land`, pullRequestProblems({ title, body: process.env.PR_BODY ?? "", commits, files, added }));
+    if (!bad) console.log("ok    the pull request, as it would land, keeps CLAUDE.md's commit rules");
+    return bad;
+  }
+
   const range = args[0];
   if (!range || !range.includes("..")) {
-    console.error("Usage: commit-rules.mjs --message-file <file> | <base>..<head>");
+    console.error("Usage: commit-rules.mjs --message-file <file> | <base>..<head> | --pull-request");
     return 2;
   }
   let [base, head] = range.split("..");
