@@ -30,7 +30,7 @@ import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
-import { useAccountSync } from "./prefs/useAccountSync";
+import { useAccountSync, type AccountSyncState } from "./prefs/useAccountSync";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
 
@@ -77,10 +77,11 @@ export type LocaleValue = {
   detecting: boolean;
   locationError: string | null;
   weatherEnabled: boolean;
+  // The visitor's greeting name; "" signed in (#1029).
   greetingName: string;
   // The signed-in account's display name (#637), which the greeting uses
   // in place of the greeting name; "" for a visitor or an account without
-  // one.
+  // one, which is greeted without a name.
   accountName: string;
   setTimezone: (tz: string) => void;
   setUnits: (units: Units) => void;
@@ -146,6 +147,9 @@ const LocaleContext = createContext<LocaleValue | null>(null);
 const LookContext = createContext<LookPrefs | null>(null);
 const FavoritesContext = createContext<FavoritesValue | null>(null);
 const MyDashboardContext = createContext<MyDashboardValue | null>(null);
+// Where a signed-in account's changes stand (#1022), for My account to say.
+const AccountSyncContext = createContext<AccountSyncState>("saved");
+export const useAccountSyncState = (): AccountSyncState => useContext(AccountSyncContext);
 
 function useRequired<T>(ctx: Context<T | null>, name: string): T {
   const value = useContext(ctx);
@@ -415,7 +419,9 @@ export function PrefsProvider({
       detecting,
       locationError,
       weatherEnabled,
-      greetingName: prefs.greetingName ?? "",
+      // Signed in, the greeting is the display name, or no name (#1029):
+      // never a greeting name from this browser.
+      greetingName: account ? "" : (prefs.greetingName ?? ""),
       accountName: account?.name ?? "",
       setTimezone,
       setUnits,
@@ -487,7 +493,7 @@ export function PrefsProvider({
       <LookContext.Provider value={lookValue}>
         <FavoritesContext.Provider value={favoritesValue}>
         <MyDashboardContext.Provider value={myDashboardValue}>
-          {children}
+          <AccountSyncContext.Provider value={sync.state}>{children}</AccountSyncContext.Provider>
           {sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
         </MyDashboardContext.Provider>
         </FavoritesContext.Provider>

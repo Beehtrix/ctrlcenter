@@ -34,6 +34,13 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
   return out;
 };
 
+// Where this page's changes stand with the account, for the page to say
+// (#1022): in step ("saved"), on their way ("saving"), kept here because
+// the account couldn't be reached and sent when it can be ("unsent"), some
+// kept here because it's more than an account keeps ("too-large"), or not
+// syncing on this page, the account's copy unread ("off").
+export type AccountSyncState = "saved" | "saving" | "unsent" | "too-large" | "off";
+
 // Keeps a signed-in account's preferences in step with the server (#637).
 // The page arrived with the account's copy already in this browser
 // (mirrorAccountPrefs); from then on each change is sent shortly after it is
@@ -55,6 +62,7 @@ export function useAccountSync(accountId: string | null) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [syncing, setSyncing] = useState(false);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
+  const [state, setState] = useState<AccountSyncState>("saved");
 
   // Sends wait their turn, so they reach the server in the order they were
   // made (#654).
@@ -72,8 +80,13 @@ export function useAccountSync(accountId: string | null) {
         if (diff[k] === v) delete diff[k];
         else delete setAside.current[k];
       }
-      if (Object.keys(diff).length === 0) return "ok";
-      addPending(accountId, Object.keys(diff));
+      const keptHere = () => Object.keys(setAside.current).length > 0;
+      if (Object.keys(diff).length === 0) {
+        setState(keptHere() ? "too-large" : "saved");
+        return "ok";
+      }
+      setState("saving");
+      addPending(accountId, Object.keys(diff), base);
       const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
       let { result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big });
       if (result === "too-large") {
@@ -84,14 +97,20 @@ export function useAccountSync(accountId: string | null) {
         const { [largest]: _kept, ...rest } = diff;
         void _kept;
         diff = rest;
-        if (Object.keys(diff).length === 0) return "too-large";
+        if (Object.keys(diff).length === 0) {
+          setState("too-large");
+          return "too-large";
+        }
         ({ result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big }));
       }
       if (result === "ok") {
         held.current = applied(base, diff);
         settlePending(accountId, diff);
-        if (Object.keys(setAside.current).length === 0) setTooLarge(null);
-      }
+        if (!keptHere()) setTooLarge(null);
+        // Still pending: changed again while this was out, and on its way.
+        const waiting = readPending(accountId).some((k) => !(k in setAside.current));
+        setState(keptHere() ? "too-large" : waiting ? "saving" : "saved");
+      } else setState(result === "too-large" ? "too-large" : "unsent");
       return result;
     },
     [accountId, scoped]
@@ -112,7 +131,11 @@ export function useAccountSync(accountId: string | null) {
   useEffect(() => {
     if (!accountId) return;
     const b = window.__ccAccountPrefs;
-    if (!b || b.id !== accountId) return;
+    if (!b || b.id !== accountId) {
+      // The account's copy wasn't brought: this page doesn't sync.
+      setState("off");
+      return;
+    }
     if (b.state === "own") {
       // This browser keeps its own look and settings for this account
       // (#1020): only the dashboard is synced.
@@ -124,11 +147,16 @@ export function useAccountSync(accountId: string | null) {
       // ahead of any change sent after.
       const mine = readLocalPrefs();
       held.current = {};
+      setState("saving");
       const put = sendPrefs("PUT", mine).then(({ result, message }) => {
         if (result === "ok") {
           held.current = mine;
           clearPending();
-        } else if (result === "too-large") setTooLarge(message ?? null);
+          setState("saved");
+        } else if (result === "too-large") {
+          setTooLarge(message ?? null);
+          setState("too-large");
+        } else setState("unsent");
       });
       line.current = put.catch(() => undefined);
     } else {
@@ -146,9 +174,13 @@ export function useAccountSync(accountId: string | null) {
     if (!syncing) return;
     registerPrefsFlush(() => send());
     const onHide = () => void send(true);
+    // Back online: what couldn't be sent goes now.
+    const onOnline = () => void send();
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("online", onOnline);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("online", onOnline);
       registerPrefsFlush(null);
       clearTimeout(timer.current);
     };
@@ -157,10 +189,12 @@ export function useAccountSync(accountId: string | null) {
   const changed = useCallback(() => {
     if (held.current === null || !accountId) return;
     // Marked pending at once, so a reload before the send keeps it (#654).
-    addPending(accountId, Object.keys(prefsDiff(scoped(held.current), scoped(readLocalPrefs()))));
+    const keys = Object.keys(prefsDiff(scoped(held.current), scoped(readLocalPrefs())));
+    addPending(accountId, keys, held.current);
+    if (keys.some((k) => !(k in setAside.current))) setState("saving");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
   }, [send, accountId, scoped]);
 
-  return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null) };
+  return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null), state };
 }

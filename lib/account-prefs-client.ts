@@ -45,38 +45,69 @@ export function writeLocalPrefs(values: AccountPrefs): void {
 }
 
 // The keys this browser changed for `id` that the account hasn't confirmed
-// (#654), kept across a reload.
-export function readPending(id: string): string[] {
+// (#654), kept across a reload, with what the account held for each when it
+// was changed here (#1024): if the account holds something else by the next
+// load, that's newer, from elsewhere, and it wins.
+type PendingRecord = { keys: string[]; base: Record<string, string | null> };
+
+function readPendingRecord(id: string): PendingRecord {
   try {
-    const p = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "null") as { id?: unknown; keys?: unknown } | null;
-    return p && p.id === id && Array.isArray(p.keys) ? p.keys.filter((k): k is string => typeof k === "string") : [];
+    const p = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "null") as { id?: unknown; keys?: unknown; base?: unknown } | null;
+    if (!p || p.id !== id || !Array.isArray(p.keys)) return { keys: [], base: {} };
+    const keys = p.keys.filter((k): k is string => typeof k === "string");
+    const base: Record<string, string | null> = {};
+    if (p.base && typeof p.base === "object") {
+      for (const [k, v] of Object.entries(p.base as Record<string, unknown>)) {
+        if (keys.includes(k) && (typeof v === "string" || v === null)) base[k] = v;
+      }
+    }
+    return { keys, base };
   } catch {
-    return [];
+    return { keys: [], base: {} };
   }
 }
 
-function writePending(id: string, keys: string[]): void {
+export function readPending(id: string): string[] {
+  return readPendingRecord(id).keys;
+}
+
+function writePending(id: string, keys: string[], base: Record<string, string | null> = readPendingRecord(id).base): void {
   try {
     if (keys.length === 0) window.localStorage.removeItem(PENDING_KEY);
-    else window.localStorage.setItem(PENDING_KEY, JSON.stringify({ id, keys }));
+    else {
+      const kept = Object.fromEntries(Object.entries(base).filter(([k]) => keys.includes(k)));
+      window.localStorage.setItem(PENDING_KEY, JSON.stringify({ id, keys, base: kept }));
+    }
   } catch {
     // ignore
   }
 }
 
-export function addPending(id: string, keys: string[]): void {
+// `keys` changed here, from what the account held as far as this page knew
+// (`held`). A key already waiting keeps what it was first changed from.
+export function addPending(id: string, keys: string[], held: AccountPrefs): void {
   if (keys.length === 0) return;
-  writePending(id, [...new Set([...readPending(id), ...keys])]);
+  const p = readPendingRecord(id);
+  const base = { ...p.base };
+  for (const k of keys) {
+    if (!p.keys.includes(k)) base[k] = held[k as keyof AccountPrefs] ?? null;
+  }
+  writePending(id, [...new Set([...p.keys, ...keys])], base);
 }
 
 // The keys the account now holds as this browser has them: confirmed, unless
-// they changed again while the send was out.
+// they changed again while the send was out, when what was sent is what the
+// account holds now.
 export function settlePending(id: string, sent: Record<string, string | null>): void {
   const now = readLocalPrefs();
   const confirmed = (k: string) => k in sent && (sent[k] ?? undefined) === now[k as keyof AccountPrefs];
+  const p = readPendingRecord(id);
+  const base = { ...p.base };
+  for (const k of Object.keys(sent)) base[k] = sent[k];
   writePending(
     id,
-    readPending(id).filter((k) => !confirmed(k))
+    p.keys.filter((k) => !confirmed(k)),
+    base
   );
 }
 

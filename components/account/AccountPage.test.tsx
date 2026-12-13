@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import type { AccountView } from "./AccountPage";
+import { readLocalPrefs } from "@/lib/account-prefs-client";
 
 // Your own settings in one place (#638), with the account page's tests
 // (#423, #449, #578, #581) carried over.
@@ -50,7 +51,10 @@ beforeEach(() => {
   window.matchMedia = ((query: string) =>
     ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.__ccAccountPrefs;
+});
 
 const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Options = {}) => {
   sent = [];
@@ -86,6 +90,9 @@ const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Opt
     provider: null,
     ...over,
   };
+  // The page-load script's word that this browser holds the account's
+  // copy (#637), so the page syncs.
+  if (!visitor) window.__ccAccountPrefs = { id: account.id, values: readLocalPrefs(), state: "ok" };
   return render(
     <PrefsProvider
       defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
@@ -288,6 +295,19 @@ describe("My account: one page for your own settings (#638)", () => {
     prefs.getByText(/so nothing changed/);
     expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
     onLine.mockRestore();
+  });
+
+  // #1022: it said "Saved to your account" whatever happened.
+  it("says when a change couldn't be saved to the account", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const bar = within(document.getElementById("you-panel-preferences")!);
+    bar.getByText("Saved to your account · follows you to every device");
+    screen.getByText("Synced to your account");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    await waitFor(() => bar.getByText(/Not saved to your account: it couldn't be reached/), { timeout: 3000 });
+    screen.getByText("Not synced right now");
   });
 
   it("orders, unpins and adds favorites", async () => {

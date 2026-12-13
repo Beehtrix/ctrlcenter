@@ -230,7 +230,54 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:dashboard", "ctrlcenter:theme"] }));
     status = 413;
     expect(await keepOwnPrefsHere("sam")).toBe("ok");
-    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:dashboard"] });
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({ id: "sam", keys: ["ctrlcenter:dashboard"] });
+  });
+});
+
+describe("saying where its changes stand (#1022)", () => {
+  it("is saving while a change is on its way, saved once the account has it, and not when it couldn't be", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    expect(result.current.state).toBe("saved");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    expect(result.current.state).toBe("saving");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("saved");
+
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("unsent");
+    // Back online, it goes.
+    status = 200;
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(sent.at(-1)).toEqual({ method: "PATCH", values: { "ctrlcenter:theme": "dawn" } });
+    expect(result.current.state).toBe("saved");
+
+    status = 413;
+    localStorage.setItem("ctrlcenter:themes", "[]");
+    await act(() => flushAccountPrefs());
+    expect(result.current.state).toBe("too-large");
+  });
+
+  it("is off when the page didn't bring the account's copy", async () => {
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await vi.waitFor(() => expect(result.current.state).toBe("off"));
+  });
+
+  it("isn't saved when the account couldn't take this browser's choices", async () => {
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ state: "upload" });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await vi.waitFor(() => expect(result.current.state).toBe("unsent"));
   });
 });
 
@@ -245,7 +292,8 @@ describe("in step with the account, whatever the page does (#654)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     // Before its send: a reload now keeps it.
-    expect(pending()).toEqual({ id: "sam", keys: ["ctrlcenter:theme"] });
+    // With what the account held when it was changed here (#1024).
+    expect(pending()).toEqual({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:theme": "light" } }]);
     expect(pending()).toBeNull();

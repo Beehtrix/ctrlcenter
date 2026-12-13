@@ -103,7 +103,8 @@ export function mirrorAccountPrefs(
   visitorKey: string,
   pendingKey: string,
   ownKey: string,
-  dashboardKeys: readonly string[]
+  dashboardKeys: readonly string[],
+  prefsKey: string
 ): void {
   // The account's copy couldn't be read (#654): this page neither brings it
   // nor syncs, and the browser keeps what it has.
@@ -165,6 +166,16 @@ export function mirrorAccountPrefs(
       }
       return;
     }
+    // An account taking this browser's choices leaves out its greeting
+    // name (#1029): signed in, the greeting is the account's display name,
+    // and a name typed on a shared browser is someone else's.
+    const withoutGreetingName = () => {
+      const prefs = parse(store.getItem(prefsKey)) as Record<string, unknown> | null;
+      if (!prefs || !("greetingName" in prefs)) return;
+      delete prefs.greetingName;
+      if (Object.keys(prefs).length) store.setItem(prefsKey, JSON.stringify(prefs));
+      else store.removeItem(prefsKey);
+    };
     const boot = (state: AccountPrefsBoot["state"]) => {
       (window as unknown as { __ccAccountPrefs: AccountPrefsBoot }).__ccAccountPrefs = {
         id: data.id as string,
@@ -173,9 +184,27 @@ export function mirrorAccountPrefs(
       };
     };
     // What this account changed here that its copy may not have yet.
-    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown } | null;
-    const unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
+    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown } | null;
+    let unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
     if (pending && pending.id !== data.id) store.removeItem(pendingKey);
+    // A change whose key the account has changed since, from elsewhere, is
+    // older than what the account holds: the account's wins, and it isn't
+    // sent (#1024). Known by what the account held when it was made here.
+    const base = pending && pending.base && typeof pending.base === "object" ? (pending.base as Record<string, unknown>) : null;
+    if (base && unsent.length) {
+      const held = (k: string) => {
+        const v = data.values ? data.values[k as keyof AccountPrefs] : undefined;
+        return typeof v === "string" ? v : null;
+      };
+      const fresh = unsent.filter((k) => !(k in base) || base[k] === held(k));
+      if (fresh.length < unsent.length) {
+        const keptBase: Record<string, unknown> = {};
+        for (const k of fresh) if (k in base) keptBase[k] = base[k];
+        if (fresh.length) store.setItem(pendingKey, JSON.stringify({ id: data.id, keys: fresh, base: keptBase }));
+        else store.removeItem(pendingKey);
+        unsent = fresh;
+      }
+    }
     // This browser keeps its own look and settings for this account
     // (#1020): they stay as they are, and only the dashboard comes from the
     // account. Signing in, the browser's own dashboard is kept aside for
@@ -200,6 +229,7 @@ export function mirrorAccountPrefs(
           else store.removeItem(k);
         }
       }
+      if (!values) withoutGreetingName();
       boot(values ? "ok" : "upload");
       return;
     }
@@ -225,6 +255,7 @@ export function mirrorAccountPrefs(
     const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
     write(kept || own);
     store.setItem(markKey, data.id);
+    if (!kept) withoutGreetingName();
     boot(kept ? "ok" : "upload");
   } catch {
     // Storage refused: the page shows the site's defaults, as for a visitor.
@@ -234,5 +265,5 @@ export function mirrorAccountPrefs(
 export function accountPrefsScript(serializedData: string): string {
   return `(${mirrorAccountPrefs.toString()})(${serializedData},${JSON.stringify(ACCOUNT_PREF_KEYS)},${JSON.stringify(
     ACCOUNT_MARK_KEY
-  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEYS)})`;
+  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEYS)},${JSON.stringify(PREFS_KEY)})`;
 }

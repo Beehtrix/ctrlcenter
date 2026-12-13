@@ -258,14 +258,21 @@ export function YourSettings() {
           saves as you change it. As a visitor, it&apos;s saved in this
           browser only. Signed in, it&apos;s kept with your account too, so
           your look, favorites and settings follow you to every device and
-          are there from the first moment a page appears; <em>Save now</em>{" "}
-          sends a change at once.
+          are there from the first moment a page appears. The line under
+          each section says whether your account has a change yet: saving,
+          saved, or, when it couldn&apos;t be reached, kept in this browser
+          and sent once it can be; <em>Save now</em> sends a change at once.
+          A change that waited is only sent if your account still holds what
+          it was changed from: one made since on another device is newer,
+          and stays.
         </P>
         <P>
           Signed in, your account&apos;s choices come first: a browser you
           sign in on shows them at once, whatever it had of its own, and an
           account with none kept yet takes that browser&apos;s. Signing out
-          puts the browser back the way it was before. To keep a
+          puts the browser back the way it was before. A browser&apos;s
+          greeting name stays with the browser: signed in, the greeting uses
+          your display name, from Profile. To keep a
           browser&apos;s own look and settings there instead, the ones it
           shows signed out, set <strong>On this browser</strong> to{" "}
           <em>Use this browser&apos;s own</em> under My account, Preferences:

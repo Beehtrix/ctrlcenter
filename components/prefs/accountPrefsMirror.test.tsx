@@ -171,6 +171,40 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
+  it("lets the account's newer value win over a change here it never got (#1024)", () => {
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:font", '{"dark":"mono"}');
+    // Both changed here from the account's "dark" and "inter", unsent.
+    localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme", "ctrlcenter:font"], base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": '{"dark":"inter"}' } })
+    );
+    // Since then, another device set the theme to "dawn"; the font is as it was.
+    load("sam", { "ctrlcenter:theme": "dawn", "ctrlcenter:font": '{"dark":"inter"}' });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:font")).toBe('{"dark":"mono"}');
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:font"], base: { "ctrlcenter:font": '{"dark":"inter"}' } });
+    // Removed elsewhere counts as changed.
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:font"], base: { "ctrlcenter:font": '{"dark":"inter"}' } }));
+    load("sam", { "ctrlcenter:theme": "dawn" });
+    expect(localStorage.getItem("ctrlcenter:font")).toBeNull();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("leaves an account's greeting name out of what it takes from a browser (#1029)", () => {
+    localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ greetingName: "Kitchen", units: "metric" }));
+    expect(load("tess", null)).toMatchObject({ state: "upload" });
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ units: "metric" });
+    // The browser's own, kept for signing out, keeps it.
+    load(null);
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ greetingName: "Kitchen", units: "metric" });
+    // A greeting name alone leaves nothing.
+    localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ greetingName: "Kitchen" }));
+    load("tess", {});
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+  });
+
   it("leaves the browser alone, and doesn't sync, when the account's copy couldn't be read (#654)", () => {
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     localStorage.setItem("ctrlcenter:theme", "light");

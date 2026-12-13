@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncState, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import type { AccountSyncState } from "@/components/prefs/useAccountSync";
 import { ToastProvider } from "@/components/admin/Toast";
 import { ConfirmProvider } from "@/components/admin/Confirm";
 import ReauthDialog from "@/components/admin/ReauthDialog";
@@ -11,7 +12,7 @@ import ProfileCard from "@/components/account/ProfileCard";
 import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
-import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs, type FlushResult } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs } from "@/lib/account-prefs-client";
 import { summarizePrefs } from "@/lib/prefs-summary";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
@@ -107,6 +108,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   }, [account]);
   // Kept with the account, or in this browser only.
   const synced = Boolean(account) && !ownHere;
+  const syncState = useAccountSyncState();
 
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
@@ -318,7 +320,11 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <span>
                   <span className="font-mono">{account.id}</span> · {account.role}
                 </span>
-                {synced ? (
+                {synced && SYNC_TROUBLE.includes(syncState) ? (
+                  <span className="inline-flex items-center rounded-full border border-status-down/45 px-2.5 py-0.5 text-xs text-status-down">
+                    {syncState === "too-large" ? "Partly kept in this browser" : "Not synced right now"}
+                  </span>
+                ) : synced ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
@@ -446,37 +452,44 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
 }
 
 // Under the sections that save as they change: where they're kept, and for
-// an account a Save now that sends a change still waiting (#637).
-// What Save now did (#654): saved, or why not.
-const SAVE_NOW_SAID: Record<FlushResult, string> = {
-  ok: "Saved to your account",
+// an account a Save now that sends a change still waiting (#637). For an
+// account, it says where its changes stand (#1022): "saved" only once the
+// account has them.
+const SYNC_SAID: Record<AccountSyncState, string> = {
+  saved: "Saved to your account · follows you to every device",
+  saving: "Saving to your account…",
+  unsent: "Not saved to your account: it couldn't be reached. Kept here, and sent when it can be",
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
-  failed: "Couldn't reach your account; it's kept here and sent when it can be",
-  inactive: "Not syncing with your account on this page: load it again and try once more",
+  off: "Not syncing with your account on this page: load it again to try once more",
 };
+const SYNC_TROUBLE: readonly AccountSyncState[] = ["unsent", "too-large", "off"];
 
 function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
-  const [said, setSaid] = useState<FlushResult | null>(null);
+  const state = useAccountSyncState();
+  // A moment's word that Save now did what it says.
+  const [justSaved, setJustSaved] = useState(false);
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
+  const trouble = signedIn && !ownHere && SYNC_TROUBLE.includes(state);
   return (
     <div className="-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7">
-      <span className={said && said !== "ok" ? "text-status-down" : "text-ink-60"} role="status">
+      <span className={trouble ? "text-status-down" : "text-ink-60"} role="status">
         {signedIn && ownHere
           ? "Saved in this browser only · it keeps its own settings"
           : signedIn
-            ? said
-              ? SAVE_NOW_SAID[said]
-              : "Saved to your account · follows you to every device"
+            ? justSaved && state === "saved"
+              ? "Saved to your account just now"
+              : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>
       {signedIn && !ownHere && (
         <button
           type="button"
           onClick={async () => {
-            setSaid(await flushAccountPrefs());
+            const done = await flushAccountPrefs();
             clearTimeout(clear.current);
-            clear.current = setTimeout(() => setSaid(null), 4000);
+            setJustSaved(done === "ok");
+            clear.current = setTimeout(() => setJustSaved(false), 4000);
           }}
           className={buttonClasses("ghost", "sm")}
         >

@@ -6,8 +6,9 @@ import { greetingFor, hourIn } from "@/lib/datetime";
 
 // The "Good evening, Name!" heading. Seeded with the server-computed greeting
 // (admin default tz) and updated after mount to the visitor's effective tz. The
-// name is the signed-in account's display name (#637), or else the visitor's
-// own greeting name, which appears once prefs hydrate on mount.
+// name is the signed-in account's display name (#637), with none for one
+// without (#1029), or a visitor's own greeting name, which appears once
+// prefs hydrate on mount.
 export default function Greeting({
   initialGreeting,
 }: {
