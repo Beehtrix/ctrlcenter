@@ -100,6 +100,11 @@ the table doesn't say:
    revert anything.
 5. **Watch the Release workflow** to the end (After, below), then report:
    what it cut, or why it held, and the workflow's result.
+6. **Tell the maintainer** (#1012): a push notification (the
+   PushNotification tool), one line on what it cut or why it held and what,
+   if anything, needs them; and the same line as a comment on the week's
+   milestone tracker issue. Whatever happened, held included: nothing goes
+   out, or doesn't, without the maintainer hearing of it.
 
 ## A fix that can't wait
 

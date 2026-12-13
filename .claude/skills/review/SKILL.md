@@ -37,7 +37,8 @@ With `R=repos/boostctrl/ctrlcenter` (cloud sessions reach GitHub through
    machine (a systemd timer, `ctrlcenter-release`) writes its report to
    `~/.local/state/ctrlcenter/release-<date>.log`.
 5. **Health**: the daily run's health checks (daily-run skill, step 2):
-   CI on `develop`, the last nightly and whether it built its image, and
+   CI on `develop`, the last nightly and whether it built its image, the
+   last Release and Docs runs and how they ended (#1012), and
    whether pull requests are open to everyone.
 
 Show the decisions first, one per item: the question, what the developer

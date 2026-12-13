@@ -63,6 +63,8 @@ gh api "$R/pulls/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(
 # Ours to tend: pull requests waiting their turn, and findings waiting a day for contributors.
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
+# Release and Docs runs that failed or were cancelled (keep those since the last triage run).
+gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "Release" or .name == "Docs") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name) \(.head_branch) \(.conclusion) \(.updated_at)"'
 ```
 
 - A comment that's only `/assign` or `/unassign` is answered by the Assign
@@ -152,8 +154,14 @@ pull request GitHub refuses, is always this: it's a setting.
      the network. Otherwise don't start them: label the pull request
      `needs-maintainer` and say why. A starting is for that commit only:
      a later push needs its diff read again.
-  2. **Thank them** and check the template's checklist is filled in. Say
-     plainly anything missing that they'd want to know now.
+  2. **Thank them**, and say plainly anything missing that they'd want to
+     know now. Don't ask for the template's checklist: a pull request
+     opened through the API never shows it, and CI checks the changelog,
+     docs and closing-keyword rules anyway (#1016). Ask instead for what
+     CI can't see: that they ran the change, and screenshots of one people
+     see (light and dark, at a phone's width where phones open it). A
+     branch stacked on another of theirs carries commits that aren't its
+     own: say which, and ask them to start it from `develop`.
   3. **Edits by maintainers.** If `maintainer_can_modify` is false, ask
      them to tick **Allow edits by maintainers** on the pull request, so
      it can be kept up to date with `develop` while it waits.
@@ -181,6 +189,12 @@ pull request GitHub refuses, is always this: it's a setting.
   `good first issue` on, unless today in New York is a release day (a
   Sunday, or a day DIRECTION.md's weeks table names for a release). Then
   it waits for the next run.
+- **A release or the site that failed** (#1012): a Release or Docs
+  workflow run that failed or was cancelled since the last triage run
+  (`gh api "$R/actions/workflows/release.yml/runs?per_page=5"`, the same
+  for `docs.yml`): send the maintainer a push notification with the
+  PushNotification tool, one line naming it and its version, and put it
+  first in the report. Twice is better than never: the runs overlap.
 - **What someone holds**: their open issues here
   (`gh api "$R/issues?assignee=<login>&state=open&per_page=100"`), and
   the open issues their open pull requests close

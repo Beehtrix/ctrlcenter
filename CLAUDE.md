@@ -76,7 +76,9 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 - **Claims expire.** After 7 days with no pull request of theirs and no
   word from them, the Claims workflow asks whether they're still on it.
   Seven days after that, it frees the issue with thanks, and they can
-  claim it again.
+  claim it again. A pull request of theirs closed without merging frees
+  the issues it held at once, unless another of theirs closes them too
+  (#1018).
 - **One issue, the first claim's pull request** (agreed 2026-12-13,
   #1000). When two pull requests take on the same issue, the one whose
   author claimed it first goes in: with `/assign`, by saying on the issue
@@ -93,7 +95,8 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   it waits its turn under the `claim limit` label: it claims nothing and
   isn't reviewed until triage lifts the label, once they're under again.
 - **What to offer them.** `good first issue` marks small, self-contained
-  work that needs little of the codebase (a script, a help page, a test).
+  work that needs little of the codebase (a help page, a test, a small
+  fix), never a script, whose CI only the maintainer may start (#1016).
   `help wanted` marks work we'd welcome a hand with that isn't planned
   soon, such as each service still to add as an integration definition
   once the engine exists (#755). Both go on Backlog issues only, which the
@@ -111,8 +114,9 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   what CLAUDE.md asks for that they missed, such as a changelog entry or
   a closing keyword, as a suggested change rather than sending it back. It's squash-merged with a message that
   keeps the rules, and they stay its author.
-- **Their first CI waits to be read.** GitHub holds a first-time
-  contributor's CI until a maintainer starts it. Triage starts it once
+- **Their first CI waits to be read.** Until a pull request of theirs has
+  been merged here, GitHub holds the CI of each push until a maintainer
+  starts it (kept that way on 2026-12-13). Triage starts it once
   it has read the diff, unless the change touches what runs at install,
   build or test time (the workflows, scripts, dependencies, root config),
   which waits for the maintainer.
@@ -202,7 +206,8 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
 - **A nightly build**: each night that `develop` has moved and CI passed on
   it, the Nightly workflow publishes `ghcr.io/boostctrl/ctrlcenter:nightly`
   (and `:nightly-YYYYMMDD`) for trying changes before the week's release. It
-  never moves `latest` or a version's tags.
+  builds the day's first green `develop` (by UTC), so a later commit that day
+  waits for the next night's. It never moves `latest` or a version's tags.
 - One command cuts a release: `scripts/release.sh X.Y.Z`. It finalizes the
   changelog, bumps `package.json` **and** `package-lock.json`, commits
   `Release X.Y.Z`, fast-forwards `main`, tags `vX.Y.Z` on that commit, and

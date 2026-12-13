@@ -79,7 +79,21 @@ With `R=repos/boostctrl/ctrlcenter`:
    (`gh api -X POST $R/actions/workflows/ci.yml/dispatches -f ref=develop`),
    as dependabot-merge.yml does. A bump that needs code changes becomes an
    issue in the week's milestone.
-5. **Outside contributors' pull requests** are the contributions skill's,
+5. **Releases and the site**: the Release and Docs workflows' runs since
+   the last daily run
+   (`gh api "$R/actions/workflows/release.yml/runs?per_page=5"`, the same
+   for `docs.yml`). One that failed or was cancelled, and that no
+   notification has named yet (triage sends one within two hours): send
+   the maintainer a push notification with the PushNotification tool, one
+   line, and put it at the top of the report (#1012).
+6. **The scheduled workflows**: Claims should have run on its schedule in
+   the last 36 hours, and Cleanup in the last 8 days
+   (`gh api "$R/actions/workflows/claims.yml/runs?per_page=3"`, the same
+   for `cleanup.yml`). GitHub sometimes drops a schedule: start one that
+   didn't run by hand
+   (`gh api -X POST $R/actions/workflows/claims.yml/dispatches -f ref=develop -f 'inputs[act]=true'`;
+   Cleanup's input is `delete`), and say so in the report (#1018).
+7. **Outside contributors' pull requests** are the contributions skill's,
    which reviews and merges them every afternoon on its own (#1014). This
    run reviews and merges none.
 

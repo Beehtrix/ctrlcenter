@@ -14,12 +14,13 @@ name: Assign
 # held when it's assigned to them or one of their open pull requests closes
 # it. `/assign` past that is refused, and a pull request past it waits its
 # turn: it gets the `claim limit` label, claims nothing, and isn't reviewed
-# until triage lifts the label once they're under the limit again.
+# until triage lifts the label once they're under the limit again. One
+# closed without merging frees the issues it claimed (#1018).
 on:
   issue_comment: # zizmor: ignore[dangerous-triggers] the comment reaches the script only through env, and nothing is checked out
     types: [created]
   pull_request_target: # zizmor: ignore[dangerous-triggers] nothing is checked out, and only the pull request's number and author are read
-    types: [opened, reopened, edited]
+    types: [opened, reopened, edited, closed]
 
 permissions: {}
 
@@ -285,4 +286,63 @@ jobs:
             fi
             gh api -X POST "repos/$GH_REPO/issues/$issue/assignees" -f "assignees[]=$AUTHOR" > /dev/null
             echo "#$issue: assigned to $AUTHOR, whose #$PR closes it."
+          done
+
+  # A pull request closed without merging frees the issues it held (#1018):
+  # its author is unassigned from each one that no other open pull request of
+  # theirs closes, so the issue doesn't sit assigned until the Claims
+  # workflow's two weeks run out.
+  free:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' &&
+      !github.event.pull_request.merged &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    concurrency:
+      group: claim-${{ github.event.pull_request.number }}
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          # The open issues here it closes, assigned to its author, that no
+          # other open pull request of theirs closes.
+          # shellcheck disable=SC2016 # the $s are GraphQL's own
+          issues=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  closingIssuesReferences(first: 20) {
+                    nodes {
+                      number state repository { nameWithOwner } assignees(first: 20) { nodes { login } }
+                      closedByPullRequestsReferences(first: 20, includeClosedPrs: false) {
+                        nodes { number author { login } baseRepository { nameWithOwner } }
+                      }
+                    }
+                  }
+                }
+              }
+            }' --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
+              | select(.repository.nameWithOwner == env.GH_REPO and .state == "OPEN")
+              | select([.assignees.nodes[].login] | index(env.AUTHOR))
+              | select([.closedByPullRequestsReferences.nodes[]
+                  | select(.baseRepository.nameWithOwner == env.GH_REPO and .author.login == env.AUTHOR
+                      and (.number | tostring) != env.PR)] | length == 0)
+              | .number')
+          if [ -z "$issues" ]; then
+            echo "#$PR held nothing to free."
+            exit 0
+          fi
+          for issue in $issues; do
+            gh api -X DELETE "repos/$GH_REPO/issues/$issue/assignees" -f "assignees[]=$AUTHOR" > /dev/null
+            gh issue comment "$issue" --body "@$AUTHOR, your pull request #$PR was closed without merging, so this issue is free for anyone again. Comment \`/assign\` if you're still on it."
+            echo "#$issue: freed, since #$PR was closed."
           done
