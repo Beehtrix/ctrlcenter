@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVisitorPrefs } from "@/components/PrefsProvider";
 import { ChipGroup } from "@/components/ChipGroup";
 import CitySearch from "@/components/admin/CitySearch";
@@ -10,6 +10,10 @@ import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
 import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
 import { Row } from "./Row";
+
+// Set just before the page loads again to switch (#1020), so the choice
+// has focus after it.
+const SWITCHED_KEY = "ctrlcenter:switched-here";
 
 const FIELD =
   "accent-focus w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none transition-colors sm:w-72";
@@ -51,27 +55,55 @@ export default function PreferencesSection({
   } = useVisitorPrefs();
   const confirm = useConfirm();
   const [switchFailed, setSwitchFailed] = useState(false);
-  // Both ways load the page again, with the other copy on show.
+  // Both ways load the page again, with the other copy on show, and focus
+  // comes back to the choice.
+  const switchRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let to: string | null;
+    try {
+      to = window.sessionStorage.getItem(SWITCHED_KEY);
+      window.sessionStorage.removeItem(SWITCHED_KEY);
+    } catch {
+      return;
+    }
+    // The page reads which it is after mount, so the choice is found by
+    // place, not by which one is pressed yet.
+    const options = switchRef.current?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]");
+    if (to !== null) options?.[to === "own" ? 1 : 0]?.focus();
+  }, []);
   const switchHere = async (to: "account" | "own") => {
     if ((to === "own") === ownHere || !accountId) return;
     const ok = await confirm(
       to === "own"
         ? {
-            title: "Use this browser's own settings?",
+            title: "Use this browser's own look and settings?",
             message:
-              "This browser shows the look, settings and favorites it has when you're signed out, and what you change here stays here. Your account, and your other devices, keep theirs. Your dashboard still follows your account.",
-            confirmLabel: "Use this browser's",
+              "This browser shows the look and settings it has when you're signed out, and what you change here stays here. Your account and your other devices keep theirs, and your dashboard, favorites included, still follows your account.",
+            confirmLabel: "Use this browser's own",
           }
         : {
             title: "Follow your account here again?",
-            message: "Your account's look, settings and dashboard come back to this browser, as on your other devices.",
+            message:
+              "Your account's look and settings come back to this browser, as on your other devices. This browser's own come back when you sign out.",
             confirmLabel: "Follow my account",
           }
     );
     if (!ok) return;
     setSwitchFailed(false);
-    if (to === "account") followAccountPrefs();
-    else if ((await keepOwnPrefsHere(accountId)) === "failed") setSwitchFailed(true);
+    try {
+      window.sessionStorage.setItem(SWITCHED_KEY, to);
+    } catch {
+      // Focus starts at the top of the page instead.
+    }
+    const done = to === "account" ? await followAccountPrefs() : await keepOwnPrefsHere(accountId);
+    if (done === "failed") {
+      setSwitchFailed(true);
+      try {
+        window.sessionStorage.removeItem(SWITCHED_KEY);
+      } catch {
+        // ignore
+      }
+    }
   };
   // Filled after mount: the zone list differs between the server's runtime
   // and the browser's, so rendering it during SSR would mismatch (#49).
@@ -137,7 +169,7 @@ export default function PreferencesSection({
           />
           {!chosenTimezone && browserTimezone && (
             <button type="button" onClick={() => setTimezone(browserTimezone)} className={buttonClasses("ghost", "sm")}>
-              Keep this browser&apos;s
+              Use {browserTimezone}
             </button>
           )}
         </div>
@@ -191,11 +223,11 @@ export default function PreferencesSection({
           label="On this browser"
           hint={
             ownHere
-              ? "This browser keeps its own look, settings and favorites, the ones it shows signed out. What you change here stays here; your dashboard still follows your account."
+              ? "This browser keeps its own look and settings, the ones it shows signed out. What you change here stays here; your dashboard, favorites included, still follows your account."
               : "Your account's look, settings and dashboard, as on every device you sign in on."
           }
         >
-          <div className="flex flex-col gap-2">
+          <div ref={switchRef} className="flex flex-col gap-2">
             <ChipGroup
               label="On this browser"
               size="md"

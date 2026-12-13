@@ -332,7 +332,7 @@ export function PrefsProvider({
   );
   // Stored before the send, which reads the browser's copy: `/` and My
   // board are drawn on the server, from the account's.
-  // A page that isn't syncing (the account's question set aside) still
+  // A page that isn't syncing (the account's copy couldn't be read) still
   // sends this one key, which the account must have to draw them (#654).
   const accountId = account?.id ?? null;
   const storeNow = useCallback(

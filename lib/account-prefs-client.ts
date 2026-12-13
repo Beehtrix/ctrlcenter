@@ -2,10 +2,9 @@
 // this browser's copy, send what changed, and finish sending before the
 // page goes or the person signs out. The page-load half, which brings the
 // account's copy before the first paint, is mirrorAccountPrefs.
-import { DASHBOARD_KEY } from "./prefs";
 import {
-  ACCOUNT_MARK_KEY,
   ACCOUNT_PREF_KEYS,
+  DASHBOARD_KEYS,
   OWN_PREFS_KEY,
   PENDING_KEY,
   VISITOR_KEY,
@@ -145,33 +144,50 @@ export function keepsOwnPrefs(accountId: string): boolean {
   }
 }
 
-// This browser keeps its own choices for the account from now on (#1020):
-// what was changed here goes to the account first, then the browser's own
-// from before signing in come back (or, with none, it keeps a copy of what
-// it shows now), all but the dashboard, which stays the account's, and the
-// page loads again to show them. Answers "failed"
-// and changes nothing when the account couldn't be reached, so nothing made
-// here is lost.
+// What a page that syncs `accountId` may send now (#1020): everything, as
+// it follows the account; only the dashboard, as it keeps its own look and
+// settings; or nothing (null) once this browser has switched between the
+// two since the page loaded, here or in another tab, so a page on its way
+// out can't send one copy over the other.
+export function sendable(accountId: string, keepsOwn: boolean, values: AccountPrefs): AccountPrefs | null {
+  if (keepsOwnPrefs(accountId) !== keepsOwn) return null;
+  return keepsOwn ? dashboardOf(values) : values;
+}
+
+export function dashboardOf(values: AccountPrefs): AccountPrefs {
+  const out: AccountPrefs = {};
+  for (const k of DASHBOARD_KEYS) if (typeof values[k] === "string") out[k] = values[k];
+  return out;
+}
+
+function readStash(): AccountPrefs {
+  try {
+    const o: unknown = JSON.parse(window.localStorage.getItem(VISITOR_KEY) ?? "null");
+    return o && typeof o === "object" ? (o as AccountPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+// This browser keeps its own look and settings for the account from now on
+// (#1020): what was changed here goes to the account first; then the ones
+// this browser shows signed out come back (the site's, if it had none),
+// the dashboard staying the account's, and the page loads again to show
+// them. From the moment it switches, no page here sends this browser's
+// look to the account. Answers "failed" and changes nothing when the
+// account couldn't be reached, so nothing made here is lost.
 export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "failed"> {
   const sent = await flushAccountPrefs();
   if (sent === "failed") return "failed";
   try {
     const store = window.localStorage;
-    let own: AccountPrefs | null = null;
-    try {
-      const o: unknown = JSON.parse(store.getItem(VISITOR_KEY) ?? "null");
-      if (o && typeof o === "object" && Object.keys(o).length > 0) own = o as AccountPrefs;
-    } catch {
-      // A stash that can't be read: keep what's here.
-    }
-    if (own) {
-      const dashboard = store.getItem(DASHBOARD_KEY);
-      writeLocalPrefs({ ...own, [DASHBOARD_KEY]: dashboard ?? undefined });
-    }
-    store.removeItem(VISITOR_KEY);
-    store.removeItem(ACCOUNT_MARK_KEY);
-    store.removeItem(PENDING_KEY);
+    const stash = readStash();
+    store.setItem(VISITOR_KEY, JSON.stringify(stash));
     store.setItem(OWN_PREFS_KEY, accountId);
+    const own = { ...stash };
+    for (const k of DASHBOARD_KEYS) delete own[k];
+    writeLocalPrefs({ ...own, ...dashboardOf(readLocalPrefs()) });
+    store.removeItem(PENDING_KEY);
   } catch {
     return "failed";
   }
@@ -179,14 +195,22 @@ export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "faile
   return "ok";
 }
 
-// Follow the account again (#1020): on the next load its copy comes back
-// (or, with none, this browser's becomes it), and this browser's own are
-// kept aside for when it signs out.
-export function followAccountPrefs(): void {
+// Follow the account here again (#1020): a dashboard change still to send
+// goes first; this browser's look and settings, as they are now, are kept
+// aside for when it signs out, with its own dashboard; and on the next load
+// the account's come back (or, with none kept, this browser's become its).
+export async function followAccountPrefs(): Promise<"ok" | "failed"> {
+  const sent = await flushAccountPrefs();
+  if (sent === "failed") return "failed";
   try {
-    window.localStorage.removeItem(OWN_PREFS_KEY);
+    const store = window.localStorage;
+    const own = readLocalPrefs();
+    for (const k of DASHBOARD_KEYS) delete own[k];
+    store.setItem(VISITOR_KEY, JSON.stringify({ ...own, ...dashboardOf(readStash()) }));
+    store.removeItem(OWN_PREFS_KEY);
   } catch {
-    return;
+    return "failed";
   }
   window.location.reload();
+  return "ok";
 }

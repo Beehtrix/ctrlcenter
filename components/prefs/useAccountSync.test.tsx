@@ -78,53 +78,88 @@ describe("useAccountSync", () => {
   });
 });
 
-describe("a browser keeping its own choices (#1020)", () => {
+describe("a browser keeping its own look and settings (#1020)", () => {
   let reload: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
   });
+  const pagehide = async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    await act(() => Promise.resolve());
+  };
 
-  it("sends nothing while it keeps its own", async () => {
-    boot({ state: "own", values: { "ctrlcenter:theme": "light" } });
+  it("sends only the dashboard while it keeps its own", async () => {
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
     const { result } = renderHook(() => useAccountSync("sam"));
-    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:density", "compact");
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    localStorage.setItem("ctrlcenter:dashboard", '{"hiddenApps":["nas"],"hiddenGroups":[]}');
     act(() => result.current.changed());
-    expect(await flushAccountPrefs()).toBe("inactive");
-    expect(sent).toEqual([]);
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([
+      {
+        method: "PATCH",
+        values: { "ctrlcenter:favorites": '["plex","nas"]', "ctrlcenter:dashboard": '{"hiddenApps":["nas"],"hiddenGroups":[]}' },
+      },
+    ]);
   });
 
-  it("sends what was changed here first, then brings back the browser's own and loads again", async () => {
+  it("sends what was changed here first, then brings back the browser's own, and none of them reach the account", async () => {
     localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     localStorage.setItem("ctrlcenter:dashboard", '{"start":"media"}');
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
-    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:dashboard": '{"start":"media"}' } });
+    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]', "ctrlcenter:dashboard": '{"start":"media"}' } });
     const { result } = renderHook(() => useAccountSync("sam"));
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
     expect(await keepOwnPrefsHere("sam")).toBe("ok");
     expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
-    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
     expect(localStorage.getItem("ctrlcenter:density")).toBeNull();
-    // The dashboard stays the account's.
+    // The dashboard, favorites included, stays the account's.
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
     expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    expect(localStorage.getItem(VISITOR_KEY)).toBeNull();
+    // Kept for signing out: whose this is, and the browser's own dashboard.
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)!)["ctrlcenter:favorites"]).toBe('["nas"]');
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     expect(keepsOwnPrefs("sam")).toBe(true);
     expect(keepsOwnPrefs("ana")).toBe(false);
     expect(reload).toHaveBeenCalled();
+
+    // The page on its way out, and a late change, send none of it: the
+    // try-out found the browser's look written over the account's.
+    await pagehide();
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toHaveLength(1);
   });
 
-  it("keeps what it shows when the browser had nothing of its own", async () => {
+  it("shows the site's look, not the account's, when the browser had none of its own", async () => {
     localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:prefs", '{"greetingName":"Phone Pat"}');
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     localStorage.setItem(VISITOR_KEY, "{}");
     expect(await keepOwnPrefsHere("sam")).toBe("ok");
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
     expect(keepsOwnPrefs("sam")).toBe(true);
+
+    // Nor with no stash at all.
+    localStorage.clear();
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
   });
 
   it("changes nothing when the account can't be reached, so nothing made here is lost", async () => {
@@ -144,11 +179,36 @@ describe("a browser keeping its own choices (#1020)", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("follows the account again", () => {
+  it("follows the account again, keeping this browser's look as it is now for signing out", async () => {
     localStorage.setItem(OWN_PREFS_KEY, "sam");
-    followAccountPrefs();
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    act(() => result.current.changed());
+    expect(await followAccountPrefs()).toBe("ok");
+    // The dashboard change went first; the browser's look didn't.
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","nas"]' } }]);
     expect(keepsOwnPrefs("sam")).toBe(false);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)!)).toEqual({ "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["nas"]' });
     expect(reload).toHaveBeenCalled();
+    await pagehide();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("stops a page in another tab sending once this browser switches", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    boot({ values: { "ctrlcenter:theme": "light" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    act(() => result.current.changed());
+    await pagehide();
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([]);
   });
 });
 

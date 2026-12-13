@@ -63,26 +63,52 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
   });
 
-  it("leaves a browser that keeps its own for this account as it is, and syncs nothing (#1020)", () => {
+  it("leaves a browser that keeps its own look and settings for this account as they are, but for the dashboard (#1020)", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
     localStorage.setItem(OWN_PREFS_KEY, "sam");
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "own" });
+    const account = { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]', "ctrlcenter:dashboard": '{"start":"media"}' };
+    expect(load("sam", account)).toMatchObject({ state: "own" });
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    // Signed out, the same choices stay: they're this browser's own.
-    load(null);
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
-    // Its dashboard still follows the account: the server draws `/` and My
-    // board from the account's copy.
-    expect(load("sam", { "ctrlcenter:theme": "light", "ctrlcenter:dashboard": '{"start":"media"}' })).toMatchObject({ state: "own" });
+    // The dashboard, favorites included, follows the account: the server
+    // draws `/` and My board from the account's copy.
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
     expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+
+    // A change made here stays; one the account has from elsewhere comes.
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    expect(load("sam", { ...account, "ctrlcenter:favorites": '["plex","nas"]' })).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex","nas"]');
+    // A dashboard change not yet sent isn't undone.
+    localStorage.setItem("ctrlcenter:dashboard", '{"start":"kitchen"}');
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:dashboard"] }));
+    load("sam", account);
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"kitchen"}');
+
+    // Signed out: the look stays, changes and all, as this browser's own;
+    // its own favorites come back, and nothing of the account's is left.
     load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBeNull();
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
+    // It stays this browser's choice for the account.
+    expect(load("sam", account)).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    load(null);
+
     // Another account signed in here follows its own account, as usual.
     expect(load("kim", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok" });
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    // Then this one, without signing out between: its browser's own look
+    // comes back, not Kim's.
+    expect(load("sam", account)).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
     load(null);
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
   });
 
   it("follows the account's copy on every later load, changes from other devices included", () => {

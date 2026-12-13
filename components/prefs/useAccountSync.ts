@@ -5,11 +5,13 @@ import type { AccountPrefs } from "@/lib/account-prefs-keys";
 import {
   addPending,
   clearPending,
+  dashboardOf,
   prefsDiff,
   readLocalPrefs,
   readPending,
   registerPrefsFlush,
   sendPrefs,
+  sendable,
   settlePending,
   type SendResult,
 } from "@/lib/account-prefs-client";
@@ -40,8 +42,17 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
 // things settle and sends the keys that differ.
 export function useAccountSync(accountId: string | null) {
   // What the server holds, as far as this page knows; null while not
-  // syncing (a visitor, storage refused, or a browser keeping its own).
+  // syncing (a visitor, or storage refused).
   const held = useRef<AccountPrefs | null>(null);
+  // Whether this browser kept its own look and settings for the account
+  // when the page loaded, so only the dashboard is synced (#1020).
+  const keepsOwn = useRef(false);
+  // This browser's copy, as much of it as this page may send now; null
+  // when it may send nothing.
+  const local = useCallback(
+    () => (accountId ? sendable(accountId, keepsOwn.current, readLocalPrefs()) : null),
+    [accountId]
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [syncing, setSyncing] = useState(false);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
@@ -56,8 +67,8 @@ export function useAccountSync(accountId: string | null) {
   const sendNow = useCallback(
     async (keepalive: boolean): Promise<SendResult> => {
       const from = held.current;
-      if (from === null || !accountId) return "ok";
-      const now = readLocalPrefs();
+      const now = local();
+      if (from === null || now === null || !accountId) return "ok";
       let diff = prefsDiff(from, now);
       for (const [k, v] of Object.entries(setAside.current)) {
         if (diff[k] === v) delete diff[k];
@@ -85,7 +96,7 @@ export function useAccountSync(accountId: string | null) {
       }
       return result;
     },
-    [accountId]
+    [accountId, local]
   );
 
   const send = useCallback(
@@ -104,17 +115,20 @@ export function useAccountSync(accountId: string | null) {
     if (!accountId) return;
     const b = window.__ccAccountPrefs;
     if (!b || b.id !== accountId) return;
-    // This browser keeps its own choices for this account (#1020): nothing
-    // is sent.
-    if (b.state === "own") return;
-    if (b.state === "upload") {
+    if (b.state === "own") {
+      // This browser keeps its own look and settings for this account
+      // (#1020): only the dashboard is synced.
+      keepsOwn.current = true;
+      held.current = dashboardOf(b.values ?? {});
+      if (readPending(accountId).length > 0) void send();
+    } else if (b.state === "upload") {
       // The account had nothing kept: this browser's choices become its,
       // ahead of any change sent after.
-      const local = readLocalPrefs();
+      const mine = readLocalPrefs();
       held.current = {};
-      const put = sendPrefs("PUT", local).then(({ result, message }) => {
+      const put = sendPrefs("PUT", mine).then(({ result, message }) => {
         if (result === "ok") {
-          held.current = local;
+          held.current = mine;
           clearPending();
         } else if (result === "too-large") setTooLarge(message ?? null);
       });
@@ -143,12 +157,13 @@ export function useAccountSync(accountId: string | null) {
   }, [syncing, send]);
 
   const changed = useCallback(() => {
-    if (held.current === null || !accountId) return;
+    const now = local();
+    if (held.current === null || now === null || !accountId) return;
     // Marked pending at once, so a reload before the send keeps it (#654).
-    addPending(accountId, Object.keys(prefsDiff(held.current, readLocalPrefs())));
+    addPending(accountId, Object.keys(prefsDiff(held.current, now)));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
-  }, [send, accountId]);
+  }, [send, accountId, local]);
 
   return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null) };
 }

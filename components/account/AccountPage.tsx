@@ -434,7 +434,9 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <p className="text-sm leading-relaxed text-ink-60">{s.blurb}</p>
               </div>
               <div className="pb-6">{s.body}</div>
-              {s.saves && <SaveBar signedIn={Boolean(account)} ownHere={ownHere} />}
+              {/* A browser keeping its own (#1020) keeps the look and
+                  preferences; the dashboard still follows the account. */}
+              {s.saves && <SaveBar signedIn={Boolean(account)} ownHere={ownHere && (s.id === "look" || s.id === "preferences")} />}
             </section>
           ))}
         </div>

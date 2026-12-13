@@ -210,10 +210,14 @@ describe("My account: one page for your own settings (#638)", () => {
     const field = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
     expect(field.value).toBe("");
     await waitFor(() => expect(field.placeholder).not.toBe(""));
+    // The browser's own zone, offered by name (#1020: "Keep this browser's"
+    // read as the choice of what this browser keeps).
+    const own = `Use ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    within(panel("Preferences")).getByRole("button", { name: own });
     await user.type(field, "Asia/Tokyo");
     expect(field.value).toBe("Asia/Tokyo");
     expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Asia/Tokyo");
-    expect(within(panel("Preferences")).queryByRole("button", { name: "Keep this browser's" })).toBeNull();
+    expect(within(panel("Preferences")).queryByRole("button", { name: own })).toBeNull();
   });
 
   // #1020: signed in, an account's look and settings follow it to this
@@ -232,11 +236,11 @@ describe("My account: one page for your own settings (#638)", () => {
     screen.getByText("Synced to your account");
 
     await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's own" }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(localStorage.getItem("ctrlcenter:prefs-own")).toBe("sam");
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
-    expect(localStorage.getItem("ctrlcenter:account")).toBeNull();
+    expect(localStorage.getItem("ctrlcenter:account")).toBe("sam");
 
     // After the reload: this browser keeps its own, and says so.
     unmount();
@@ -244,15 +248,19 @@ describe("My account: one page for your own settings (#638)", () => {
     mount({ section: "preferences" });
     const own = within(panel("Preferences"));
     await waitFor(() => expect(own.getByRole("button", { name: "Use this browser's own" }).getAttribute("aria-pressed")).toBe("true"));
+    // Focus comes back to the choice, not the top of the page.
+    await waitFor(() => expect(document.activeElement).toBe(own.getByRole("button", { name: "Use this browser's own" })));
     own.getByText(/What you change here stays here/);
     within(document.getElementById("you-panel-preferences")!).getByText("Saved in this browser only · it keeps its own settings");
     screen.getByText("This browser's own settings");
     expect(screen.queryByText("Synced to your account")).toBeNull();
     expect(own.queryByRole("button", { name: "Save now" })).toBeNull();
+    // The dashboard still follows the account.
+    within(document.getElementById("you-panel-dashboard")!).getByText("Saved to your account · follows you to every device");
     await user.click(own.getByRole("button", { name: "Follow my account" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Follow my account" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
-    expect(reload).toHaveBeenCalled();
   });
 
   it("orders, unpins and adds favorites", async () => {

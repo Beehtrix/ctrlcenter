@@ -228,7 +228,7 @@ function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming }
       <div className="space-y-2">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-ink-90">Light or dark</h2>
-          <p className="text-[0.8125rem] leading-relaxed text-ink-60">What this browser shows. System follows your device.</p>
+          <p className="text-[0.8125rem] leading-relaxed text-ink-60">Kept with your account. System follows each device&apos;s own.</p>
         </div>
         <ChipGroup
           label="Light or dark"

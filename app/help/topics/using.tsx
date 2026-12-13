@@ -266,12 +266,13 @@ export function YourSettings() {
           sign in on shows them at once, whatever it had of its own, and an
           account with none kept yet takes that browser&apos;s. Signing out
           puts the browser back the way it was before. To keep a
-          browser&apos;s own choices there instead, the ones it shows signed
-          out, set <strong>On this browser</strong> to{" "}
-          <em>Use this browser&apos;s own</em> under Preferences: what you
-          change there then stays in that browser (your dashboard still
-          follows your account), and <em>Follow my account</em> brings your
-          account&apos;s back. An account keeps up to 256&nbsp;KB, room for a
+          browser&apos;s own look and settings there instead, the ones it
+          shows signed out, set <strong>On this browser</strong> to{" "}
+          <em>Use this browser&apos;s own</em> under My account, Preferences:
+          what you change there then stays in that browser, while your
+          dashboard, favorites included, still follows your account; and{" "}
+          <em>Follow my account</em> brings your account&apos;s back. An
+          account keeps up to 256&nbsp;KB, room for a
           hundred or so saved themes; past that, a change stays in the
           browser it was made in, and the page says so.
         </P>
