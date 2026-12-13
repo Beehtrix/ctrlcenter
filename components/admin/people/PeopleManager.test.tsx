@@ -313,6 +313,24 @@ describe("Accounts: adding one (#579, #590)", () => {
     expect(field.value).toContain("/invite/cci_cccccccc_");
   });
 
+  it("names the account, not its sign-in name, in the toast (#978)", async () => {
+    const user = userEvent.setup();
+    respond = (s) =>
+      s.url === "/api/accounts" && s.method === "POST"
+        ? Response.json({ ...account({ id: "riley", name: "Riley" }), invite: null }, { status: 201 })
+        : null;
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Add account" }));
+    const editor = editorOf("New account");
+    await user.type(within(editor).getByRole("textbox", { name: /^Sign-in name/ }), "riley");
+    await user.type(within(editor).getByRole("textbox", { name: "Display name" }), "Riley");
+    await user.click(within(editor).getByRole("button", { name: "Add account" }));
+
+    // The row and the header say "Riley"; the toast said "riley".
+    await waitFor(() => expect(screen.getByText("Added Riley")).toBeTruthy());
+    expect(screen.queryByText("Added riley")).toBeNull();
+  });
+
   it("adds with a first password to hand over, when that is chosen", async () => {
     const user = userEvent.setup();
     respond = (s) => (s.url === "/api/accounts" && s.method === "POST" ? Response.json({ ...account({ id: "ned" }), invite: null }, { status: 201 }) : null);

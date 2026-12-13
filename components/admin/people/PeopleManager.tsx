@@ -146,7 +146,7 @@ export default function PeopleManager({
       const body = (await res.json().catch(() => null)) as (Account & { invite: { token: string; purpose: "invite" | "reset"; expiresAt: number } | null }) | null;
       if (!res.ok || !body) throw new Error(apiErrorMessage(body, "Couldn't add the account"));
       if (body.invite) setLink({ account: body.id, label: accountLabel(body), ...body.invite });
-      toast(`Added ${body.id}`);
+      toast(`Added ${accountLabel(body)}`);
       await load();
       return { id: body.id };
     },
