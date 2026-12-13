@@ -45,8 +45,10 @@ if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
 // while the rest wait, then find it done (a copy each raced, and deleted
 // files from under each other).
 const buildId = fs.readFileSync(path.join(ROOT, ".next", "BUILD_ID"), "utf8").trim();
-const assembled = path.join(STANDALONE, ".persona-assembled");
-const lock = path.join(STANDALONE, ".persona-assembling");
+// The marker and lock sit beside the standalone output, not in it: smoke
+// refuses a build that holds anything but the server (#404).
+const assembled = path.join(ROOT, ".next", ".persona-assembled");
+const lock = path.join(ROOT, ".next", ".persona-assembling");
 const isAssembled = () => fs.existsSync(assembled) && fs.readFileSync(assembled, "utf8") === buildId;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const lockAge = () => {
