@@ -128,6 +128,14 @@ describe("security events (#368)", () => {
     fs.writeFileSync(path.join(dir, "security-events.jsonl"), seeded.join("\n") + "\n", "utf8");
   }
 
+  // What the file holds, read back as a restart would (#931).
+  const inFile = () =>
+    fs
+      .readFileSync(path.join(dir, "security-events.jsonl"), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { kind: string; detail?: string });
+
   it("caps the log when a record goes in", async () => {
     const t = Date.now();
     seedLog(MAX_EVENTS, t);
@@ -136,6 +144,10 @@ describe("security events (#368)", () => {
     expect(listed).toHaveLength(MAX_EVENTS);
     expect(listed[0].detail).toBe("newest");
     expect(listed.some((e) => e.detail === "0")).toBe(false);
+    const file = inFile();
+    expect(file).toHaveLength(MAX_EVENTS);
+    expect(file.at(-1)?.detail).toBe("newest");
+    expect(file.some((e) => e.detail === "0")).toBe(false);
   });
 
   it("caps what it loads, and drops entries older than the retention", async () => {
@@ -149,6 +161,25 @@ describe("security events (#368)", () => {
     await recordSecurityEvent("signout", here, undefined, t + KEEP_MS + DAY);
     const later = await listSecurityEvents(50, t + KEEP_MS + DAY);
     expect(later.map((e) => e.kind)).toEqual(["signout"]);
+    // Gone from the file at that write, not at the next restart (#931).
+    expect(inFile().map((e) => e.kind)).toEqual(["signout"]);
+    forgetStore();
+    expect((await listSecurityEvents(50, t + KEEP_MS + DAY)).map((e) => e.kind)).toEqual(["signout"]);
+  });
+
+  // #931: a long-running install that logs little kept every entry in the
+  // file until a restart, however old.
+  it("drops an entry past the retention from the file at the next write", async () => {
+    const t = Date.now();
+    await recordSecurityEvent("signin.ok", there, undefined, t);
+    await recordSecurityEvent("signout", there, undefined, t + DAY);
+    await recordSecurityEvent("signin.fail", here, undefined, t + KEEP_MS + 2 * DAY);
+    expect(inFile().map((e) => e.kind)).toEqual(["signin.fail"]);
+    // A fold rewrites the file too, and trims it the same way.
+    await recordSecurityEvent("signin.ok", here, undefined, t + KEEP_MS + 3 * DAY);
+    await recordSecurityEvent("signin.fail", here, undefined, t + 2 * KEEP_MS + 3 * DAY);
+    await recordSecurityEvent("signin.fail", here, undefined, t + 2 * KEEP_MS + 3 * DAY + 1);
+    expect(inFile().map((e) => e.kind)).toEqual(["signin.fail"]);
   });
 
   it("skips a torn line and keeps the rest", async () => {

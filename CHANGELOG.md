@@ -290,6 +290,10 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Fixed
 
+- **The security log lets go of entries older than 90 days as it's
+  written.** On a server that ran for months without a restart,
+  `security-events.jsonl` kept older addresses and browsers until the next
+  one. (#931)
 - **The Integrations deck's "and 10 more" opens the rest.** It was plain
   text that couldn't be pressed or reached with the keyboard; it now shows
   the **Problems** filter and takes you to it. The focus ring on the deck's
