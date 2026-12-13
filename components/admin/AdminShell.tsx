@@ -508,12 +508,13 @@ function Frame({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
   // The menu on a narrow screen holds the focus while it's open, from its
-  // first entry (its field, when there is one), and gives it back to its
-  // button when it closes (#940): Tab walked out into the page behind it.
+  // first page, and gives it back to its button when it closes (#940): Tab
+  // walked out into the page behind it. Not its field, whose keyboard would
+  // cover the list on a phone; "/" goes there.
   const navRef = useFocusTrap<HTMLElement>(navOpen);
   useEffect(() => {
     if (!navOpen || jumpOnOpen) return;
-    navRef.current?.querySelector<HTMLElement>("input, a[href], button")?.focus();
+    navRef.current?.querySelector<HTMLElement>("a[href]")?.focus();
   }, [navOpen, jumpOnOpen, navRef]);
   // A press anywhere outside it closes it, the bottom bar's tabs among
   // them, which sit above its dimmed backdrop: Menu opened its sheet over
