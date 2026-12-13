@@ -80,7 +80,8 @@ export function ViewAsSearchButton() {
     >
       <Glyph name="search" size={16} />
       Search
-      <kbd aria-hidden className="rounded border border-fg/15 px-1 font-mono text-[10px] text-ink-50">
+      {/* Not where there's no keyboard to press it on (#953's try-out). */}
+      <kbd aria-hidden className="rounded border border-fg/15 px-1 font-mono text-[10px] text-ink-50 pointer-coarse:hidden">
         Ctrl K
       </kbd>
     </button>
@@ -90,11 +91,12 @@ export function ViewAsSearchButton() {
 export default function BottomBar({
   props,
   unread = null,
-  viewAs = false,
+  viewAs,
 }: {
   props: SiteBarProps;
   unread?: number | null;
-  viewAs?: boolean;
+  // Under View as (#953): whose bar and search these are, by name.
+  viewAs?: string;
 }) {
   const { index, searchField, boards, pages, you, admin, onBoard, current, here } = props;
   const { setEditing, isAdmin: canEdit } = useEditMode();
@@ -279,12 +281,14 @@ export default function BottomBar({
                 ref={inputRef}
                 type="text"
                 role="combobox"
-                aria-label="Search apps, bookmarks, boards and pages"
+                // Under View as, whose search it is: it covers the bar that
+                // says so (#953's try-out).
+                aria-label={viewAs ? `Search ${viewAs}'s apps, bookmarks, boards and pages` : "Search apps, bookmarks, boards and pages"}
                 aria-expanded={search.query.trim() !== ""}
                 aria-controls={listId}
                 aria-autocomplete="list"
                 aria-activedescendant={search.activeResult ? optionId(listId, search.activeResult) : undefined}
-                placeholder="Search or jump to…"
+                placeholder={viewAs ? `Search as ${viewAs}…` : "Search or jump to…"}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="go"

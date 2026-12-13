@@ -6,10 +6,12 @@ import { ViewAsSearchButton } from "@/components/site-bar/BottomBar";
 // member's pages, saying whose they are, that nothing here is theirs to
 // change, and the way back. Their boards and pages are links that stay in
 // View as (#948). It sticks to the top, so it's there however far down the
-// page is read (ViewAsFrame's box around the page is what it sticks in), and
-// keeps its places to one row that scrolls sideways when there are many. On
-// a phone it's one row, naming them, and their bottom bar's Menu holds the
-// places, as it does on their own phone (#953).
+// page is read (ViewAsFrame's box around the page is what it sticks in). Its
+// places wrap onto as many rows as they need, under the name on a tablet or
+// a laptop and beside it on a wide screen: one row that scrolled sideways
+// hid boards and pages past the edge, out of a mouse's reach, and clipped
+// their focus rings (#953's try-out). On a phone it's one row, naming them,
+// and their bottom bar's Menu holds the places, as on their own phone.
 // `search`: their search, which a larger screen opens from here and a phone
 // from their bottom bar (#953).
 export default function ViewAsBar({
@@ -29,7 +31,7 @@ export default function ViewAsBar({
       data-view-as
       className="sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--background)_82%,var(--accent-from))] backdrop-blur"
     >
-      <div className="mx-auto grid h-14 w-full max-w-8xl grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-x-4 px-4 sm:px-10 md:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
+      <div className="mx-auto grid w-full max-w-8xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 sm:px-10 xl:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
         <p
           className="min-w-0 truncate text-sm text-ink-90"
           title={`Viewing as ${label}: read-only, without what they pinned or hid`}
@@ -48,7 +50,7 @@ export default function ViewAsBar({
         {places.length > 1 && (
           <nav
             aria-label={`${label}'s pages`}
-            className="-mx-1 hidden min-w-0 gap-1 overflow-x-auto px-1 [scrollbar-width:none] md:col-start-2 md:row-start-1 md:flex md:[&>:first-child]:ml-auto"
+            className="col-span-2 row-start-2 -mx-1 hidden min-w-0 flex-wrap gap-1 px-1 pb-1.5 md:flex xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:justify-end xl:py-1.5"
           >
             {places.map((p) => (
               <Link
@@ -66,7 +68,7 @@ export default function ViewAsBar({
             ))}
           </nav>
         )}
-        <div className="col-start-2 row-start-1 flex items-center gap-1 md:col-start-3">
+        <div className="col-start-2 row-start-1 flex min-h-14 items-center gap-1 py-1.5 xl:col-start-3">
           {search && <ViewAsSearchButton />}
           <Link
             href={`/admin/people?edit=${encodeURIComponent(account.id)}&section=sees`}

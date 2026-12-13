@@ -64,7 +64,7 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
           />
           {children}
           <BottomBar
-            viewAs
+            viewAs={account.name || account.id}
             props={{
               index: {
                 apps: boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, url: a.url, icon: a.icon, tags: a.tags })),

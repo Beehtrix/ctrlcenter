@@ -221,7 +221,7 @@ describe("the bottom bar under View as (#953)", () => {
   it("holds their Home, Menu, Search and Status, and no account of theirs", async () => {
     render(
       <>
-        <BottomBar props={theirs} viewAs />
+        <BottomBar props={theirs} viewAs="Kim" />
       </>
     );
     expect(tabs()).toEqual(["Home", "Menu", "Search", "Status"]);
@@ -237,11 +237,13 @@ describe("the bottom bar under View as (#953)", () => {
     render(
       <>
         <ViewAsSearchButton />
-        <BottomBar props={theirs} viewAs />
+        <BottomBar props={theirs} viewAs="Kim" />
       </>
     );
     await userEvent.keyboard("{Control>}k{/Control}");
     const search = screen.getByRole("dialog", { name: "Search" });
+    // Whose search it is, as it covers the bar that says so.
+    expect(within(search).getByRole("combobox", { name: "Search Kim's apps, bookmarks, boards and pages" }).getAttribute("placeholder")).toBe("Search as Kim…");
     await userEvent.type(within(search).getByRole("combobox"), "media");
     await userEvent.keyboard("{Enter}");
     expect(push).toHaveBeenCalledWith("/admin/view-as/kim/b/media");
