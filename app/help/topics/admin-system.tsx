@@ -389,7 +389,10 @@ export function Upgrading() {
         <P>
           CtrlCenter is under the MIT licence. The packages and fonts it
           ships, each with its own licence, are listed in its{" "}
-          <A href="/third-party-notices.txt">third-party notices</A>; in the
+          <A href="/third-party-notices.txt" external>
+            third-party notices
+          </A>{" "}
+          (a long text file, in a new tab); in the
           image they&apos;re followed by Node.js and the Alpine Linux packages
           it&apos;s built on, with where each one&apos;s source is.
         </P>

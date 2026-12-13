@@ -309,7 +309,8 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - **An icon or a wallpaper that's too big says how big it is**: "That image
   is 6.1 MB; an icon can be at most 512 KB." It read "Image must be 1 byte
   to 512 KB.", and an icon's is now said before anything is sent, and to a
-  screen reader as well. (#913)
+  screen reader as well. The Help's link to the third-party notices, a long
+  text file, opens it in a new tab. (#913)
 - **An import with more integrations than fit says what to unpick on its
   held button**, "Unpick 15 integrations", rather than offering "Add 32
   items" it won't do. (#914)
