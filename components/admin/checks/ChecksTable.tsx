@@ -53,7 +53,8 @@ export default function ChecksTable({
         </p>
       ) : (
         // Fixed layout: the columns keep their shares of the width, so a long
-        // rule is cut short instead of squeezing the app's name.
+        // rule wraps in its own instead of squeezing the app's name. It
+        // isn't cut short: a certificate watch at its end went unseen (#874).
         <table className="w-full table-fixed border-collapse text-left text-sm">
           <thead>
             <tr className="text-xs text-ink-50">
@@ -89,7 +90,7 @@ export default function ChecksTable({
                       {app.name}
                     </Link>
                     {/* Narrow: the other columns, as one line under the name. */}
-                    <span className="block truncate text-xs font-normal text-ink-50 @[46rem]:hidden">
+                    <span className="block text-xs font-normal text-ink-50 [overflow-wrap:anywhere] @[46rem]:hidden">
                       {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase()}` : "Not checked"}
                     </span>
                     {gateway && <span className="block text-xs font-normal text-status-warning @[46rem]:hidden">{gateway}</span>}
@@ -98,9 +99,7 @@ export default function ChecksTable({
                     <>
                       <td className="hidden px-2 py-2.5 whitespace-nowrap text-ink-80 @[46rem]:table-cell">{methodLabel(app)}</td>
                       <td className="hidden px-2 py-2.5 text-ink-80 @[46rem]:table-cell">
-                        <span className="block truncate" title={upRule(app)}>
-                          {upRule(app)}
-                        </span>
+                        <span className="block [overflow-wrap:anywhere]">{upRule(app)}</span>
                         {gateway && <span className="block text-xs text-status-warning">{gateway}</span>}
                       </td>
                       <td className="hidden px-2 py-2.5 whitespace-nowrap text-ink-80 @[46rem]:table-cell">

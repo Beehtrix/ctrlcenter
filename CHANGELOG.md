@@ -173,6 +173,9 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **Admin → Monitors shows the whole of what makes a check up.** A long
+  rule, such as one with "certificate watched" at its end, was cut off on a
+  desktop and, on a phone, didn't show its end at all; now it wraps. (#874)
 - **Importing an Uptime Kuma backup says what changes on the way in.** The
   preview says why accepted codes gain 300-399 on every kind of check, not
   only keyword and JSON ones; shows the codes a check starts with when
