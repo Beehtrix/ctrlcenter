@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **The header card's weather and clock reach its edges** on a wide card, such
+  as a wall tablet's, where their band sat inset with space either side of
+  the status line under it. (#1027)
 - **My account's save line is quieter and truer**: it says nothing until it
   knows, where it said "Saved" for a moment before a waiting change went;
   trying a change again every half minute no longer has a screen reader say

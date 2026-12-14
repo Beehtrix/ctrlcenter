@@ -130,7 +130,9 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   // weather and clock at the right edge (TimeWeather), this follows them
   // there: the same padding, so the right edges meet, and as a line of
   // text, so the dot stays with the words when they wrap.
-  row: "group flex items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right",
+  // It spans the card, its line with it, keeping its words to the middle
+  // 33rem past 36rem, under the weather and clock (#1027).
+  row: "group flex items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
   card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg sm:w-auto",
 };
 

@@ -38,8 +38,9 @@ export default function HeaderCardWidget({
   if (!showTimeWeather) return <StatusSummary apps={apps} variant="card" />;
   return (
     <div className="glass-card @container flex w-full flex-col overflow-hidden">
-      <div className="mx-auto flex w-full max-w-xl flex-col">
+      <div className="flex w-full flex-col">
         <TimeWeather
+          centered
           initialDate={initialDate}
           weatherEnabled={weatherEnabled}
           showClock={showClock}
