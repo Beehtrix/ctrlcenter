@@ -11,10 +11,12 @@ import { SERVICE_IDS, SERVICE_META } from "./services/ids";
 export const SETUP_STEPS = ["Location and time", "Your first apps", "Status and alerts", "Protect the portal", "A theme"] as const;
 
 // Where an unfinished setup would resume (#789), for the home page's line
-// to an admin: its step, counted from 1, or null when it isn't waiting.
-export function setupWaiting(config: Pick<Config, "settings" | "apps" | "bookmarks">): { step: number; of: number } | null {
+// to an admin: its step, counted from 1, and whether it got past the first
+// (#910), or null when it isn't waiting.
+export function setupWaiting(config: Pick<Config, "settings" | "apps" | "bookmarks">): { step: number; of: number; started: boolean } | null {
   if (!needsSetup(config)) return null;
-  return { step: Math.min(config.settings.setupStep ?? 0, SETUP_STEPS.length - 1) + 1, of: SETUP_STEPS.length };
+  const at = Math.min(config.settings.setupStep ?? 0, SETUP_STEPS.length - 1);
+  return { step: at + 1, of: SETUP_STEPS.length, started: at > 0 };
 }
 
 export function needsSetup(config: Pick<Config, "settings" | "apps" | "bookmarks">): boolean {

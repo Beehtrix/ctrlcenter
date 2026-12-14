@@ -111,8 +111,9 @@ describe("setupWaiting (#789)", () => {
   const cfg = (settings: object, apps: unknown[] = []) =>
     ({ settings, apps, bookmarks: [] }) as unknown as Parameters<typeof setupWaiting>[0];
   it("names the step it waits at, counted from 1", () => {
-    expect(setupWaiting(cfg({ setupStep: 3 }, [{}]))).toEqual({ step: 4, of: 5 });
-    expect(setupWaiting(cfg({}))).toEqual({ step: 1, of: 5 });
+    expect(setupWaiting(cfg({ setupStep: 3 }, [{}]))).toEqual({ step: 4, of: 5, started: true });
+    // Nothing saved yet isn't a setup left half-way (#910).
+    expect(setupWaiting(cfg({}))).toEqual({ step: 1, of: 5, started: false });
   });
   it("is null once it's finished, or for a config written by hand", () => {
     expect(setupWaiting(cfg({ setupComplete: true, setupStep: 2 }))).toBeNull();

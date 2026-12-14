@@ -175,20 +175,32 @@ export default async function BoardPage({
       className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-12 px-6 pt-[var(--top-gap)] pb-24 sm:px-10 lg:pt-[var(--top-gap-lg)]"
     >
       {!hasGreeting && <h1 className="sr-only">{boardName(board)}</h1>}
-      {/* On the admin's home page until its Got it (#761). */}
-      {isAdmin && !kiosk && here === "/" && <SetupDone fromSetup={setupDone} />}
+      {/* On the admin's home page until its Got it (#761); not while a
+          setup is waiting again, where it said the dashboard was ready
+          over a line saying setup wasn't finished (#910). */}
+      {isAdmin && !kiosk && here === "/" && !waiting && <SetupDone fromSetup={setupDone} />}
       {/* Setup left half-way (#789): nothing else on the board leads back
-          to it, least of all on a phone. */}
+          to it, least of all on a phone. Before a step is saved, it isn't
+          half-way (#910). */}
       {isAdmin && !kiosk && waiting && (
         <div role="region" aria-label="Setup" data-setup-waiting className="glass-card flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-          <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
-            <strong className="font-semibold">Setup isn&apos;t finished.</strong>{" "}
-            <span className="text-ink-60">
-              It&apos;s waiting at step {waiting.step} of {waiting.of}.
-            </span>
-          </p>
+          {waiting.started ? (
+            <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
+              <strong className="font-semibold">Setup isn&apos;t finished.</strong>{" "}
+              <span className="text-ink-60">
+                It&apos;s waiting at step {waiting.step} of {waiting.of}.
+              </span>
+            </p>
+          ) : (
+            <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
+              <strong className="font-semibold">Setup hasn&apos;t started.</strong>{" "}
+              <span className="text-ink-60">
+                {waiting.of} quick steps, each one skippable, get your dashboard going.
+              </span>
+            </p>
+          )}
           <Link href="/admin/setup" className={buttonClasses("primary")}>
-            Continue setup
+            {waiting.started ? "Continue setup" : "Start setup"}
           </Link>
         </div>
       )}
