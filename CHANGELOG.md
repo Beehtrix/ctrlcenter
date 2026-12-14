@@ -14,6 +14,12 @@ here.
 
 ### Fixed
 
+- **Every row `config.yaml` can't read is named**: a theme with a mistake in
+  it, and a row of a list inside the settings or inside another entry (an
+  alert channel, a status announcement, a search shortcut, a webhook button,
+  a board's layout row, a card's item, an account's passkey) was left out
+  without a word. Each is now named on the Overview's **Needs attention** and
+  in the log, with what's wrong, as apps and boards already were. (#890)
 - **A first start writes its new `config.yaml` whole**: when several pages or
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its

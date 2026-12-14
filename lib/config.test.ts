@@ -317,6 +317,34 @@ describe("what the read can't take (#885)", () => {
     ]);
   });
 
+  it("names the rows a list inside settings, a theme list or a row leaves out (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      YAML.dump({
+        schemaVersion: 3,
+        settings: {
+          alerts: { channels: [{ id: "home", type: "webhook", url: "https://hook.example.com" }, { id: "pager", type: "carrier pigeon" }] },
+          statusAnnouncements: [{ title: "No id" }],
+          search: { bangs: "!g" },
+        },
+        themes: [{ key: "mine", name: "Mine", hidden: "no" }],
+        widgets: [{ id: "trips", type: "countdown", items: [{ label: "Trip", date: "2027-01-02" }, 7] }],
+        auth: { users: [{ id: "sam", username: "sam", role: "member", passkeys: [{ id: "x" }] }] },
+      }),
+      "utf8"
+    );
+    await config.readConfigInternal();
+    const unread = await config.unreadConfigEntries();
+    expect(unread.map((e) => e.what)).toEqual([
+      "settings.search.bangs",
+      'settings.alerts.channels "pager"',
+      "settings.statusAnnouncements, item 1",
+      'themes "mine"',
+      'card "trips".items, item 2',
+      'account "sam".passkeys "x"',
+    ]);
+  });
+
   it("keeps a row that isn't a record, and a list that isn't a list", async () => {
     await fs.writeFile(configPath, `${file}bookmarks: {}\n`.replace('  - { id: three', "  - oops\n  - { id: three"), "utf8");
     await config.readConfigInternal();
