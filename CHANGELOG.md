@@ -464,6 +464,10 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **What a kiosk can't read is said at the size of the words beside it**:
+  on a 4:3 tablet "Can't read Town feed" stood at 20px under the clock,
+  beside a 16px "Overcast". It's now as large as the world clocks, and the
+  weather's and the status ring's words are never under 16px. (#947)
 - **Long event names on a kiosk's week read whole words**: on a tablet on
   its side, a long name was hyphenated wherever a line ended ("Quarterly
   res-idents' asso-ciation"), though each word would have fitted on a line

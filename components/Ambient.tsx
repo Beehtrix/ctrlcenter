@@ -281,12 +281,14 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
           // Said, not left as an empty box or as "nothing on": in a line of
           // their own under the clock's row, so they move nothing in it
           // (#883: under the date, they pushed the world clocks out of line).
+          // As large as the world clocks, in the row's own unit (#947: on a
+          // 4:3 tablet it was 20px under a 16px "Overcast").
           <ul className={`flex w-full flex-wrap gap-x-[4vmin] gap-y-[0.8vmin] ${stage ? "" : "justify-center"}`}>
             {data.troubles.map((trouble) => (
               <li
                 key={trouble}
                 data-ambient-trouble
-                className="flex items-baseline gap-[1vmin] text-[length:clamp(1rem,max(2.6vmin,calc(1.9*var(--amb-cu))),calc(1.5rem*var(--amb-most)))] leading-tight text-ink-80"
+                className="flex items-baseline gap-[1vmin] text-[length:clamp(1rem,max(calc(2.6*var(--amb-u)),calc(1.9*var(--amb-cu))),calc(1.5rem*var(--amb-most)))] leading-tight text-ink-80"
               >
                 <span aria-hidden className="font-bold text-status-warning">
                   !
@@ -394,7 +396,7 @@ function Weather({ current, place, units }: { current: AmbientForecast["current"
           {current ? Math.round(current.temperature) : "00"}
           {unitSymbol(units)}
         </p>
-        <p className="mt-[calc(1*var(--amb-u))] line-clamp-2 max-w-[16em] text-[length:clamp(0.95rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight text-ink-60">
+        <p className="mt-[calc(1*var(--amb-u))] line-clamp-2 max-w-[16em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight text-ink-60">
           {[sky, place].filter(Boolean).join(" · ") || " "}
         </p>
       </div>
@@ -463,7 +465,7 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
           </p>
         )}
       </div>
-      <p className="max-w-[12.5em] text-[length:clamp(0.95rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
+      <p className="max-w-[12.5em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
         {/* The words name what's down (#917), in two lines at most. */}
         <span className="line-clamp-2">{message}</span>
       </p>
