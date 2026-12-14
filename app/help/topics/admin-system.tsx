@@ -14,6 +14,13 @@ export function Accounts() {
           <strong>/login</strong>): the username <strong>admin</strong> and
           the password, or an account&apos;s own name.
         </P>
+        <P>
+          The <Code>ADMIN_PASSWORD</Code> from your <Code>.env</Code> file is
+          only a starting point. Set your own password under{" "}
+          <A href="/account?section=sign-in">My account → Sign-in</A>: it is
+          stored with the app and can be changed there without a restart,
+          and from then on <Code>ADMIN_PASSWORD</Code> no longer signs you in.
+        </P>
       </Part>
       <Part title="Accounts and groups">
         <P>

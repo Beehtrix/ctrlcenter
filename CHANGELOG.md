@@ -43,6 +43,10 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **The Help covers the guided setup and your first password**: it said
+  nothing of the setup a new install opens on, of **Continue setup** on the
+  home page, or that the password in your `.env` file is only a starting
+  point, which stops signing you in once you set your own. (#910)
 - **Continue setup puts you on the step it opens**: focus was left on
   nothing in particular, so a screen reader started from the top of the
   page. It now starts at the step's heading. (#910)
