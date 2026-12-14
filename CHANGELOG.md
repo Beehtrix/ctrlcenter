@@ -43,6 +43,11 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **A new account's greeting has a name to say**: signed in, the greeting uses
+  your display name alone, and the welcome never asked for one, so a new
+  account was greeted by no name until it found Profile. The welcome's last
+  screen now offers a place for it, if the account has none, and it can be
+  left empty. (#1062)
 - **Your display name is kept when it can't be saved, and sent later**: on My
   account, Profile, a name saved offline said "Couldn't save — Failed to
   fetch", the browser's own words, beside a badge saying "Saved to your

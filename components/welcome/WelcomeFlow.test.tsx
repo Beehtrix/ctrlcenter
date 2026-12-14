@@ -59,10 +59,17 @@ afterEach(() => {
   Object.defineProperty(window, "isSecureContext", { value: undefined, configurable: true });
 });
 
-const mount = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "none" } = {}) =>
+const mount = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "none"; displayName?: string } = {}) =>
   render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={THEME} account={{ id: "sam", name: "Sam" }}>
-      <WelcomeFlow name="Sam" choosePassword={over.choosePassword ?? false} apps={APPS} theme={{ packs: [], policy: over.policy ?? "all" }} />
+      <WelcomeFlow
+        name={over.displayName === "" ? "sam" : "Sam"}
+        displayName={over.displayName ?? "Sam"}
+        id="sam"
+        choosePassword={over.choosePassword ?? false}
+        apps={APPS}
+        theme={{ packs: [], policy: over.policy ?? "all" }}
+      />
     </PrefsProvider>
   );
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
@@ -123,6 +130,26 @@ describe("the welcome (#644)", () => {
     await user.click(screen.getByRole("button", { name: "Skip the rest" }));
     expect(heading()).toBe("You're set, Sam");
     expect(sent.some((s) => s.url === "/api/account/welcome")).toBe(true);
+  });
+
+  // #1062: signed in, the greeting uses the display name alone, and the
+  // welcome never asked for one.
+  it("asks an account with no display name for one at the end, if it likes", async () => {
+    const user = userEvent.setup();
+    mount({ displayName: "" });
+    await user.click(screen.getByRole("button", { name: "Skip the rest" }));
+    expect(heading()).toBe("You're set, sam");
+    await user.type(screen.getByRole("textbox", { name: /^Your name, if you like/ }), "Sam");
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", body: { name: "Sam" } }]), { timeout: 2000 });
+    await screen.findByText("Saved to your account · follows you to every device");
+  });
+
+  it("doesn't ask an account that has a display name", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Skip the rest" }));
+    expect(heading()).toBe("You're set, Sam");
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("leaves the look out where the site's theme is fixed", () => {

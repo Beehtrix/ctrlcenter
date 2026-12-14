@@ -33,7 +33,8 @@ export function Accounts() {
           hand over instead.) A new account&apos;s first sign-in leads it
           through a few quick steps: its own password, when you set the
           first one; a look; the apps it uses; and a passkey, where one can
-          work. A second factor you require comes before them. Press an
+          work. One you gave no display name is asked for one at the end,
+          for its greeting. A second factor you require comes before them. Press an
           account and it opens in place:{" "}
           <strong>Profile</strong> for its name, role and groups;{" "}
           <strong>What they see</strong> for the boards it can open and the

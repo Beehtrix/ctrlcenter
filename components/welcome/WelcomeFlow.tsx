@@ -17,6 +17,7 @@ import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { passkeyObstacle } from "@/lib/passkey-obstacles";
+import { useDisplayName } from "@/components/account/ProfileCard";
 
 export type WelcomeApp = { id: string; name: string; icon: string };
 type StepId = "password" | "look" | "pins" | "passkey" | "done";
@@ -27,6 +28,10 @@ type StepId = "password" | "look" | "pins" | "passkey" | "done";
 // can be skipped, and all of it is on My account afterwards.
 export default function WelcomeFlow(props: {
   name: string;
+  // The account's own display name, "" when it has none (#1062), and its
+  // sign-in name.
+  displayName?: string;
+  id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
   theme: { packs: ThemePack[]; policy: VisitorTheming };
@@ -43,11 +48,15 @@ export default function WelcomeFlow(props: {
 
 function Flow({
   name,
+  displayName,
+  id,
   choosePassword,
   apps,
   theme,
 }: {
   name: string;
+  displayName?: string;
+  id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
   theme: { packs: ThemePack[]; policy: VisitorTheming };
@@ -129,7 +138,7 @@ function Flow({
     heading.current?.focus();
   }, [at]);
 
-  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} />;
+  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} askName={displayName === "" && id ? id : null} />;
 
   const frame = (title: string, blurb: ReactNode, body: ReactNode, footer: ReactNode) => (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
@@ -330,7 +339,20 @@ function Pins({ apps }: { apps: WelcomeApp[] }) {
 
 // The end: the welcome is over (it isn't offered again), and the
 // dashboard is next.
-function Done({ name, heading, passkeys }: { name: string; heading: React.RefObject<HTMLHeadingElement | null>; passkeys: number }) {
+// An account with no display name is asked for one here, if it likes
+// (#1062): signed in, the greeting says only that, so it greeted no one.
+function Done({
+  name,
+  heading,
+  passkeys,
+  askName,
+}: {
+  name: string;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+  passkeys: number;
+  // The account's id, when it has no display name to greet it by.
+  askName: string | null;
+}) {
   const { favorites } = useFavorites();
   const sent = useRef(false);
   useEffect(() => {
@@ -356,6 +378,7 @@ function Done({ name, heading, passkeys }: { name: string; heading: React.RefObj
           Everything you chose here, and more, is on the My account page.
         </p>
       </div>
+      {askName && <NameField id={askName} />}
       <div className="flex flex-wrap justify-center gap-3">
         {/* Moves within the page, not loads: what was just chosen is in this
             browser, on its way to the account (#637). */}
@@ -367,5 +390,27 @@ function Done({ name, heading, passkeys }: { name: string; heading: React.RefObj
         </Link>
       </div>
     </section>
+  );
+}
+
+// The name the greeting uses, saved to the account as it's typed, as on My
+// account's Profile.
+function NameField({ id }: { id: string }) {
+  const { name, setName, line, trouble } = useDisplayName(id, "");
+  return (
+    <div className="flex flex-col gap-1.5 text-left">
+      <TextField
+        label="Your name, if you like"
+        placeholder="How the greeting says hello"
+        maxLength={80}
+        autoComplete="name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        hint="The greeting on your dashboard uses it: “Good morning, Sam!”. Change it any time on the My account page."
+      />
+      <span role="status" className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`}>
+        {line}
+      </span>
+    </div>
   );
 }
