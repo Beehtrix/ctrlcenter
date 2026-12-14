@@ -28,8 +28,9 @@ here.
   Favorites card. (#1041)
 - **Small words on My account**: the role under your name reads Admin or
   Member, as its chip does, where it said "admin · admin"; and the weather's
-  place reads "The site's location", where "The site's" looked cut off.
-  (#1054)
+  place reads "The site's location", where "The site's" looked cut off; and
+  the menu heads your column with your name as written, where the account
+  named admin read "ADMIN", like a role. (#1054)
 - **Bigger targets on a phone**: the choices in a row (°F or °C, light or
   dark, a status page's 1h to 90d), the status page's Refresh and My
   account's way back are a finger's 44px tall, where some were 24px; and a
