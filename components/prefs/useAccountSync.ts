@@ -48,7 +48,9 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
 // Also: this page's session is over, so nothing goes until the account
 // signs in again ("signed-out"), and, after loading, a change made here was
 // left for a newer one from another device ("replaced", #1024).
-export type AccountSyncState = "saved" | "saving" | "unsent" | "too-large" | "off" | "signed-out" | "replaced";
+// Before the page knows ("checking"), it says nothing, so it doesn't say
+// saved with a change still waiting (#1044).
+export type AccountSyncState = "checking" | "saved" | "saving" | "unsent" | "too-large" | "off" | "signed-out" | "replaced";
 
 // Keeps a signed-in account's preferences in step with the server (#637).
 // The page arrived with the account's copy already in this browser
@@ -74,7 +76,7 @@ export function useAccountSync(accountId: string | null) {
   // Whether the size message has been read and put away; the save line
   // still says it (#1023).
   const [tooLargeSeen, setTooLargeSeen] = useState(false);
-  const [state, setState] = useState<AccountSyncState>("saved");
+  const [state, setState] = useState<AccountSyncState>("checking");
 
   // Sends wait their turn, so they reach the server in the order they were
   // made (#654).
@@ -115,7 +117,9 @@ export function useAccountSync(accountId: string | null) {
         setState((was) => (keptHere() ? "too-large" : was === "replaced" ? "replaced" : "saved"));
         return "ok";
       }
-      setState("saving");
+      // A retry of what couldn't be sent says nothing new until it goes
+      // (#1059): a screen reader heard it twice a minute.
+      setState((was) => (was === "unsent" || was === "signed-out" ? was : "saving"));
       addPending(accountId, Object.keys(diff), base);
       const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
       // With what each was changed from, so one changed since on another
@@ -213,6 +217,8 @@ export function useAccountSync(accountId: string | null) {
       setState("off");
       return;
     }
+    // In step, unless what follows says otherwise.
+    setState("saved");
     // A change made here was left for a newer one on loading (#1024).
     if (b.replaced) setState("replaced");
     // A value refused as too big on an earlier page, still as it was: not

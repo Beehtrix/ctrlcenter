@@ -108,7 +108,8 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   }, [account]);
   // Kept with the account, or in this browser only.
   const synced = Boolean(account) && !ownHere;
-  const syncState = useAccountSyncStatus().state;
+  // The badge was drawn with the page: until the page knows, it's as drawn.
+  const syncState = ((s) => (s === "checking" ? "saved" : s))(useAccountSyncStatus().state);
 
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
@@ -461,6 +462,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
 // account, it says where its changes stand (#1022): "saved" only once the
 // account has them.
 const SYNC_SAID: Record<AccountSyncState, string> = {
+  checking: "",
   saved: "Saved to your account · follows you to every device",
   saving: "Saving to your account…",
   unsent: "Not saved to your account yet: kept in this browser, and sent when it can be",
@@ -470,7 +472,7 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   replaced: "Saved to your account · a newer change from another device was kept over one made here",
 };
 // The badge by the name says the same, shorter.
-const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved"> | "offline", string> = {
+const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "checking"> | "offline", string> = {
   saving: "Saving…",
   unsent: "Not saved to your account yet",
   offline: "Offline · kept here for now",

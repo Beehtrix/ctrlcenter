@@ -153,7 +153,13 @@ export async function sendPrefs(
       return { result: "ok", conflicts: body.conflicts && typeof body.conflicts === "object" ? body.conflicts : undefined };
     }
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    return { result: res.status === 413 ? "too-large" : res.status === 401 ? "signed-out" : "failed", message: body?.error };
+    // A 413 the account didn't send is a proxy's own limit on a request
+    // (#1060), not the account being full.
+    const message =
+      res.status === 413 && !body?.error
+        ? "It was refused as too big on its way to your account: a proxy in front of CtrlCenter limits what a request can carry."
+        : body?.error;
+    return { result: res.status === 413 ? "too-large" : res.status === 401 ? "signed-out" : "failed", message };
   } catch {
     return { result: "failed" };
   }

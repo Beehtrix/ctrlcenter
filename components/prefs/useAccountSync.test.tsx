@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useAccountSync } from "./useAccountSync";
 import { ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
-import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs, sendPrefs } from "@/lib/account-prefs-client";
 
 // Sending a signed-in account's preferences back as they change (#637).
 let sent: { method: string; values: Record<string, string | null> }[];
@@ -411,6 +411,38 @@ describe("saying where its changes stand (#1022)", () => {
     act(() => next.result.current.changed());
     await act(() => flushAccountPrefs());
     expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
+  });
+
+  // #1059: a screen reader heard "Saving…" and "Not saved…" twice a minute.
+  it("says nothing new while it tries again, until it goes", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const seen: string[] = [];
+    const { result } = renderHook(() => {
+      const sync = useAccountSync("sam");
+      if (seen.at(-1) !== sync.state) seen.push(sync.state);
+      return sync;
+    });
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("unsent");
+    const before = seen.length;
+    await act(() => vi.advanceTimersByTimeAsync(65_000));
+    expect(seen.slice(before)).toEqual([]);
+    status = 200;
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(seen.slice(before)).toEqual(["saved"]);
+  });
+
+  // #1060: a proxy's own 413 read as the account being full.
+  it("tells a proxy's refusal as too big from the account's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>413 Request Entity Too Large</html>", { status: 413 })));
+    expect((await sendPrefs("PATCH", { "ctrlcenter:theme": "light" })).message).toMatch(/a proxy in front of CtrlCenter/);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Your choices come to 300 KB." }, { status: 413 })));
+    expect((await sendPrefs("PATCH", { "ctrlcenter:theme": "light" })).message).toBe("Your choices come to 300 KB.");
   });
 
   it("is off when the page didn't bring the account's copy", async () => {

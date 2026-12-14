@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **My account's save line is quieter and truer**: it says nothing until it
+  knows, where it said "Saved" for a moment before a waiting change went;
+  trying a change again every half minute no longer has a screen reader say
+  "Saving…" and "Not saved…" each time; and a proxy's own limit on a request
+  isn't told as your account being full. (#1044, #1059, #1060)
 - **Favorites are said to show where they do**: My account and the welcome
   said your favorites come first on every board, though a board laid out by
   hand shows them wherever its Favorites card is. They now say each board's
