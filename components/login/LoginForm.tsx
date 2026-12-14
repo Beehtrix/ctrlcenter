@@ -27,6 +27,7 @@ export default function LoginForm({
   fallback = "/admin",
   provider = null,
   forwardUser = null,
+  signedIn = false,
 }: {
   passwordConfigured: boolean;
   singleAccount: boolean;
@@ -35,6 +36,10 @@ export default function LoginForm({
   provider?: string | null;
   // Who the reverse proxy says this is (#504), to continue as; or null.
   forwardUser?: string | null;
+  // Someone is signed in already (#1048): the page says so above the form,
+  // which is then for signing in as someone else, and doesn't take focus
+  // from what it says.
+  signedIn?: boolean;
 }) {
   const searchParams = useSearchParams();
   // Back from the provider with the account's own second factor to enter
@@ -47,6 +52,7 @@ export default function LoginForm({
       fallback={fallback}
       provider={provider}
       forwardUser={forwardUser}
+      focus={!signedIn}
     />
   );
 }
@@ -57,12 +63,14 @@ function PasswordForm({
   fallback,
   provider,
   forwardUser,
+  focus,
 }: {
   passwordConfigured: boolean;
   singleAccount: boolean;
   fallback: string;
   provider: string | null;
   forwardUser: string | null;
+  focus: boolean;
 }) {
   const searchParams = useSearchParams();
   // Back from the provider without a session: why (#504).
@@ -90,7 +98,7 @@ function PasswordForm({
       const remembered = window.localStorage.getItem(NAME_KEY);
       if (remembered) {
         setUsername(remembered);
-        passwordRef.current?.focus();
+        if (focus) passwordRef.current?.focus();
       }
     } catch {
       // Private mode / blocked storage — the default stands.
@@ -248,7 +256,7 @@ function PasswordForm({
             // Said only while it's the one account (#715): with members,
             // every one of them would read it.
             hint={singleAccount ? <>The founding account is <strong>admin</strong>.</> : undefined}
-            autoFocus={!singleAccount}
+            autoFocus={focus && !singleAccount}
             autoComplete="username webauthn"
             autoCapitalize="off"
             spellCheck={false}
@@ -261,7 +269,7 @@ function PasswordForm({
             label="Password"
             type="password"
             autoComplete="current-password"
-            autoFocus={singleAccount}
+            autoFocus={focus && singleAccount}
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

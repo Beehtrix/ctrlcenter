@@ -43,6 +43,10 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **The sign-in page says when you're signed in already**: opened while signed
+  in, it showed the form alone, as if nobody were. It now says who you're
+  signed in as, with **Go to your dashboard** and **Sign out**, and keeps the
+  form below for signing in as someone else. (#1048)
 - **Switching On this browser brings you back to the choice, wherever the
   page would open**: an account asked to set up a second factor or change
   its password first opened on Sign-in after the switch, where the choice
