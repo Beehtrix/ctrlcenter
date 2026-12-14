@@ -60,6 +60,17 @@ describe("the sample Seerr", () => {
     expect(after.waiting.map((r) => r.id)).not.toContain(second.id);
     expect(after.pending).toBe(pending - 2);
   });
+
+  // #868: its Processing count stayed at 2 while the list said 3, and 5
+  // once two were approved.
+  it("counts as many processing as its list says", async () => {
+    const processing = (d: { requests: { status: string }[] }) => d.requests.filter((r) => r.status === "processing").length;
+    const before = await getSeerrDetail(cfg());
+    expect(before.processing).toBe(processing(before));
+    if (before.waiting[0]) await approveRequest(cfg(), before.waiting[0].id);
+    const after = await getSeerrDetail(cfg());
+    expect(after.processing).toBe(processing(after));
+  });
 });
 
 describe("the sample Sonarr and Radarr", () => {

@@ -246,7 +246,11 @@ function seerr(path, now, actions = actionState()) {
   const requests = seerrRequests(actions);
   if (path === "/api/v1/request/count") {
     const n = (status) => requests.filter((r) => r.status === status).length;
-    return { pending: n(1), approved: n(2), processing: 2, available: 41, total: 52 };
+    // Processing as the list says it, approved with the media on its way
+    // or partly there, so the page's card and its rows agree (#868): it
+    // stayed at 2 while the rows said 3, and 5 after two approvals.
+    const processing = requests.filter((r) => r.status === 2 && (r.mediaStatus === 3 || r.mediaStatus === 4)).length;
+    return { pending: n(1), approved: n(2), processing, available: 41, total: 52 };
   }
   if (path.startsWith("/api/v1/request?")) {
     const filter = new URL(path, "http://x").searchParams.get("filter");
