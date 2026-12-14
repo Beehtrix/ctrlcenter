@@ -39,6 +39,14 @@ describe("a change in another tab of this browser (#1045)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a tab where something has been typed as it is", () => {
+    const { reload } = settled();
+    document.body.dispatchEvent(new Event("input", { bubbles: true }));
+    hidden(true);
+    write("ctrlcenter:density");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("takes no notice of the browser's own keys, or of writes while it loads", () => {
     vi.useFakeTimers();
     const reload = vi.fn();
