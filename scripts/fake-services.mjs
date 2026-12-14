@@ -197,10 +197,22 @@ function radarr(path, now) {
   }
   if (path.startsWith("/api/v3/queue")) {
     return {
-      totalRecords: 2,
+      totalRecords: 3,
       records: [
         { status: "downloading", trackedDownloadStatus: "ok", size: 58 * GB, sizeleft: 53 * GB, timeleft: "00:52:00", movie: { title: "Dune: Part Two", year: 2024, tmdbId: 693134 } },
         { status: "paused", trackedDownloadStatus: "ok", size: 12 * GB, sizeleft: 9 * GB, timeleft: null, movie: { title: "Aftersun", year: 2022, tmdbId: 965150 } },
+        // A download that failed, as Radarr says it, so "Download failed"
+        // can be seen beside Sonarr's "Import pending" (#918).
+        {
+          status: "completed",
+          trackedDownloadStatus: "error",
+          trackedDownloadState: "failedPending",
+          statusMessages: [{ title: "Past.Lives.2023.1080p.WEB-DL", messages: ["qBittorrent is reporting an error"] }],
+          size: 7 * GB,
+          sizeleft: 2.1 * GB,
+          timeleft: null,
+          movie: { title: "Past Lives", year: 2023, tmdbId: 666277 },
+        },
       ],
     };
   }

@@ -80,6 +80,15 @@ describe("the sample Sonarr and Radarr", () => {
     for (const r of radarr.recent) expect(r.href, r.title).toMatch(/\/radarr\/movie\/\d+$/);
   });
 
+  // #918: only Sonarr's "Import pending" could be seen; Radarr had nothing
+  // stuck.
+  it("have a stuck download each, Radarr's one that failed", async () => {
+    const radarr = await getArrDetail("radarr", { url: `${server.base}/radarr`, apiKey: FAKE_KEY });
+    expect(radarr.queue.find((q) => q.status === "failed")).toMatchObject({ title: "Past Lives", state: "Download failed", message: "qBittorrent is reporting an error" });
+    const sonarr = await getArrDetail("sonarr", { url: `${server.base}/sonarr`, apiKey: FAKE_KEY });
+    expect(sonarr.queue.find((q) => q.status === "warning")?.state).toBe("Import pending");
+  });
+
   it("count as many missing in the list as in the library", async () => {
     for (const kind of ["sonarr", "radarr"] as const) {
       const d = await getArrDetail(kind, { url: `${server.base}/${kind}`, apiKey: FAKE_KEY });
