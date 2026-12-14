@@ -393,12 +393,13 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
 // How a day of the week is set to fit: how many of its events it lists at a
 // time (the rest take their turn, a page of them after another), and how
 // many lines an event may run to: three to start with, and up to
-// WEEK_LINES_MOST in a column with room under it. `full` once it has had to
+// WEEK_LINES_MOST in a column with room under it (#922: five cut a long
+// name short over a column a third empty). `full` once it has had to
 // give something up: it takes no line more after that, however much room
 // it's then said to have, so a line that was tried and didn't fit isn't
 // tried again for ever.
 export type DayFit = { listed: number; lines: number; full?: boolean };
-export const WEEK_LINES_MOST = 5;
+export const WEEK_LINES_MOST = 8;
 
 // How the week is set to fit its box (#892). `dense` is the ordinary print
 // where the larger was on offer (a week with the stage to itself), `snug`

@@ -464,6 +464,14 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **Long event names on a kiosk's week read whole words**: on a tablet on
+  its side, a long name was hyphenated wherever a line ended ("Quarterly
+  res-idents' asso-ciation"), though each word would have fitted on a line
+  of its own, and was cut short after five lines over a column with room
+  to spare. Names now break between words, a word is hyphenated only where
+  it's wider than its column, and a name takes the lines its column has
+  room for. "Appointment 25" also breaks the same way in every column: two
+  of them were a pixel wider than the rest. (#947, #922)
 - **A kiosk's panels start their columns level**: a feed with many
   headlines, set in three columns, had one of them start a few pixels lower
   than the others. Columns that would start a hair apart now start

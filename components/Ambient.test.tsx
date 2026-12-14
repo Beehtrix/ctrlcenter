@@ -449,6 +449,50 @@ describe("Ambient: the week as seven days (#847)", () => {
     }
   });
 
+  // #947: in a column, "Quarterly res-idents' asso-ciation", where each
+  // word would have fitted on a line of its own.
+  it("breaks a name in a column between its words, and hyphenates only one with a word wider than the column", () => {
+    const real = window.getComputedStyle;
+    // On a tablet on its side, the days are columns; one name has a word
+    // that runs past its column's side.
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const css = real.call(window, el, pseudo);
+      if (!el.classList.contains("ambient-week-days")) return css;
+      return new Proxy(css, {
+        get: (target, key) => {
+          if (key === "display") return "grid";
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-event") && this.textContent?.includes("Thanksgiving") ? 140 : 100;
+    });
+    const narrow = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-event") ? 100 : 0;
+    });
+    try {
+      const at = (iso: string, summary: string) => ({ summary, start: Date.parse(iso), allDay: false });
+      render(<Ambient data={data({ events: [at("2026-12-05T18:00:00Z", "Choir practice"), at("2026-12-06T18:00:00Z", "Thanksgiving dinner")], countdowns: [] })} apps={APPS} />);
+      expect(screen.getByText("Choir practice").className.split(" ")).toEqual(expect.arrayContaining(["wall-wide:[overflow-wrap:normal]"]));
+      expect(screen.getByText("Choir practice").className).not.toContain("hyphens");
+      expect(screen.getByText("Thanksgiving dinner").className.split(" ")).toEqual(expect.arrayContaining(["wall-wide:hyphens-auto"]));
+      expect(screen.getByText("Thanksgiving dinner").className).not.toContain("[overflow-wrap:normal]");
+    } finally {
+      style.mockRestore();
+      wide.mockRestore();
+      narrow.mockRestore();
+    }
+  });
+
+  // #947: "Appointment 25" broke in the five ruled columns, a pixel
+  // narrower, and not in the first two.
+  it("gives every day's column a rule's width, seen or not", () => {
+    render(<Ambient data={data()} apps={APPS} />);
+    for (const day of days()) expect(day.className.split(" ")).toContain("wall-wide:border-l");
+  });
+
   it("sets a week with the stage to itself larger, unless it only fits at its ordinary size", () => {
     const larger = (el: Element) => el.className.includes("2.8vmin");
     // It overflows at the larger size alone.
