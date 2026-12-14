@@ -417,6 +417,10 @@ describe("apps CRUD", () => {
     const apps = await config.listApps();
     expect(apps).toHaveLength(1);
     expect(apps[0]).toMatchObject({ name: "Plex", id: created.id });
+    // Without the settings of checks it doesn't use (#897).
+    const text = await fs.readFile(configPath, "utf8");
+    expect(text).toContain("name: Plex");
+    expect(text).not.toMatch(/keyword|jsonQuery|pushToken/);
   });
 
   it("partially updates an app, leaving other fields untouched", async () => {

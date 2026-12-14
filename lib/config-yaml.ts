@@ -43,7 +43,13 @@ const idOf = (v: unknown): string | undefined =>
 // Write `value` into `node`, reusing it (and its comments) where the shapes
 // agree; returns the node to keep at this position. `prev` is what this
 // position read as before the edit (undefined when unknown).
-function apply(doc: Document, node: Node, value: unknown, prev: unknown, keep: boolean): Node {
+//
+// With `prune`, a record new to a list of records with ids is written
+// without its empty strings (#897): an app added in the admin carried
+// `keyword: ""`, `jsonQuery: ""` and `pushToken: ""` for a check that uses
+// none of them. Each reads as "" when left out; updateYamlText checks that
+// and writes them after all when one doesn't.
+function apply(doc: Document, node: Node, value: unknown, prev: unknown, keep: boolean, prune: boolean): Node {
   // A value the edit didn't change stays as the file has it (#885). The two
   // differ only when the read couldn't take what's written (a setting out of
   // range reads as its default), and rewriting it as the default would erase
@@ -59,9 +65,9 @@ function apply(doc: Document, node: Node, value: unknown, prev: unknown, keep: b
       // differs from it, so untouched defaults stay implicit.
       if (node == null && isPlainObject(prev)) {
         const map = doc.createNode({}) as YAMLMap;
-        return apply(doc, map, value, prev, keep);
+        return apply(doc, map, value, prev, keep, prune);
       }
-      return doc.createNode(value);
+      return doc.createNode(prune ? pruned(value) : value);
     }
     // An empty `{}` that gains keys becomes a block map, as a dump writes it.
     if (node.flow && node.items.length === 0 && Object.keys(value).length > 0) node.flow = false;
@@ -76,16 +82,16 @@ function apply(doc: Document, node: Node, value: unknown, prev: unknown, keep: b
       if (v === undefined) continue;
       const pair = node.items.find((p) => keyOf(p.key) === k);
       if (pair) {
-        pair.value = apply(doc, pair.value, v, before?.[k], keep);
+        pair.value = apply(doc, pair.value, v, before?.[k], keep, prune);
       } else if (!before || !isDeepStrictEqual(v, before[k])) {
         // Absent from the file and changed (or nothing to compare with).
-        node.add(doc.createPair(k, apply(doc, null, v, before?.[k], keep)));
+        node.add(doc.createPair(k, apply(doc, null, v, before?.[k], keep, prune)));
       }
     }
     return node;
   }
   if (Array.isArray(value)) {
-    if (!isSeq(node)) return doc.createNode(value);
+    if (!isSeq(node)) return doc.createNode(prune ? pruned(value) : value);
     // Likewise an empty `[]` that gains items.
     if (node.flow && node.items.length === 0 && value.length > 0) node.flow = false;
     const old = node.items;
@@ -112,7 +118,8 @@ function apply(doc: Document, node: Node, value: unknown, prev: unknown, keep: b
       // Matched by position, `was` needn't be what `at` read as (a read
       // that drops or merges items shifts the rest), so nothing is kept
       // there on the strength of it.
-      return at === undefined ? doc.createNode(v) : apply(doc, at, v, was, keep && id !== undefined);
+      if (at === undefined) return doc.createNode(prune ? (pruned([v]) as unknown[])[0] : v);
+      return apply(doc, at, v, was, keep && id !== undefined, prune);
     });
     if (keep && Array.isArray(prev)) {
       // A row the read left out (#885) — one with a mistake in it, so the
@@ -191,14 +198,33 @@ export function updateYamlText(
   { keepUnread = false }: { keepUnread?: boolean } = {}
 ): string | null {
   try {
-    const doc = parseDocument(raw);
-    if (doc.errors.length > 0 || hasAliasesOrMerges(doc)) return null;
-    doc.contents = apply(doc, doc.contents, value, prev, keepUnread && prev !== undefined) as typeof doc.contents;
-    // No folding: a long URL or description stays on its line, as typed.
-    const text = doc.toString({ lineWidth: 0 });
-    const roundTrip = JSON.parse(JSON.stringify(read(text)));
-    return isDeepStrictEqual(roundTrip, JSON.parse(JSON.stringify(value))) ? text : null;
+    const first = parseDocument(raw);
+    if (first.errors.length > 0 || hasAliasesOrMerges(first)) return null;
+    // A new record's empty strings left out first, then, should the file
+    // then read differently, written as before.
+    for (const prune of [true, false]) {
+      const doc = parseDocument(raw);
+      doc.contents = apply(doc, doc.contents, value, prev, keepUnread && prev !== undefined, prune) as typeof doc.contents;
+      // No folding: a long URL or description stays on its line, as typed.
+      const text = doc.toString({ lineWidth: 0 });
+      const roundTrip = JSON.parse(JSON.stringify(read(text)));
+      if (isDeepStrictEqual(roundTrip, JSON.parse(JSON.stringify(value)))) return text;
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+// `value` with each record in a list of records with ids (at any depth)
+// left without its empty strings: what `prune` writes for something new.
+function pruned(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.map((v) =>
+      idOf(v) !== undefined
+        ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== "").map(([k, x]) => [k, pruned(x)]))
+        : pruned(v)
+    );
+  if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([k, x]) => [k, pruned(x)]));
+  return value;
 }

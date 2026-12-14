@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A new app keeps `config.yaml` tidy**: one added in the admin was written
+  with `keyword: ""`, `jsonQuery: ""` and `pushToken: ""`, settings its check
+  doesn't use. Anything new in a list is now written without its empty
+  settings. (#897)
 - **The Weather page leaves the sun off its arc at night**, where it sat at
   sunrise until morning; and a check's response times keep "ms" beside their
   number on a phone, where "max 159 ms" put the unit on a line of its own.
