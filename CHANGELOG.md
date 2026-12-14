@@ -14,6 +14,12 @@ here.
 
 ### Fixed
 
+- **A check's detail says what it contacts, for every kind**: under Check
+  configuration, a ping no longer shows a port it doesn't use, a JSON check
+  shows the whole address it requests and the status it expects, a TLS check
+  shows the port it connects to, a push check says it waits to be pinged
+  rather than naming a host, and a DNS check says what name it looks up.
+  (#902)
 - **A new app keeps `config.yaml` tidy**: one added in the admin was written
   with `keyword: ""`, `jsonQuery: ""` and `pushToken: ""`, settings its check
   doesn't use. Anything new in a list is now written without its empty

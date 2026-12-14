@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import StatusDetail from "./StatusDetail";
 
 vi.mock("./PrefsProvider", () => ({
@@ -17,6 +17,38 @@ describe("status detail check configuration (#898)", () => {
     render(<StatusDetail app={{ id: "resolver", name: "Resolver", icon: "", subtitle: "", url: "http://127.0.0.1:81" }} check={{ type, port, expectStatus: "" }} defaultRange="d1" isAdmin />);
     expect(screen.getByText(target).getAttribute("title")).toBe(target);
     expect(screen.getByText("Port").nextElementSibling?.textContent).toBe(String(port));
+  });
+});
+
+describe("status detail check configuration for every kind (#902)", () => {
+  const show = (check: { type: "icmp" | "json" | "tls" | "push" | "dns"; port?: number | null; expectStatus?: string; dnsName?: string }, url = "http://127.0.0.1:81") =>
+    render(<StatusDetail app={{ id: "x", name: "X", icon: "", subtitle: "", url }} check={{ port: null, expectStatus: "", ...check }} defaultRange="d1" isAdmin />);
+  const row = (term: string) => screen.getByText(term).nextElementSibling?.textContent;
+
+  it("gives ping no port", () => {
+    show({ type: "icmp" });
+    expect(row("Target")).toBe("127.0.0.1");
+  });
+  it("gives a JSON check its whole address and its expected status", () => {
+    show({ type: "json", expectStatus: "200" }, "http://nas:81/api/health");
+    expect(row("Target")).toBe("http://nas:81/api/health");
+    expect(row("Expected status")).toBe("200");
+  });
+  it("gives TLS its port", () => {
+    show({ type: "tls", port: 5001 }, "https://nas.lan");
+    expect(row("Target")).toBe("nas.lan:5001");
+    expect(row("Port")).toBe("5001");
+  });
+  it("says a push check contacts nothing", () => {
+    show({ type: "push" }, "http://nas.lan");
+    expect(row("Target")).toBe("None: it waits to be pinged");
+  });
+  it("says what a DNS check looks up", () => {
+    show({ type: "dns", dnsName: "home.lan" });
+    expect(row("Looks up")).toBe("home.lan");
+    cleanup();
+    show({ type: "dns" });
+    expect(row("Looks up")).toBe("example.com, to see that the server answers");
   });
 });
 

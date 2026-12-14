@@ -8,8 +8,10 @@ import {
   type StatusRangeKey,
   type AppStatus,
   type BarPoint,
+  type CheckType,
 } from "@/lib/status";
 import { formatInZone, withZone } from "@/lib/datetime";
+import { addressPort, checkPort } from "@/lib/check-port";
 import { useNow } from "./useNow";
 
 // Shared display primitives for the status pages: the uptime heartbeat strip,
@@ -17,35 +19,32 @@ import { useNow } from "./useNow";
 // the per-service detail page (#150) both render. Extracted from StatusPage
 // when the detail page became the second consumer.
 
-// Display host (no scheme/path) for an app URL; falls back to the raw string.
-// What a check actually contacts, for the status detail's "Target" row: the
-// full URL (credentials stripped) for HTTP/keyword checks, which request it.
-// DNS ignores the web port; TCP uses its configured, URL or scheme port (#898).
+// What a check actually contacts, for the status detail's "Target" row
+// (#898, #902): the full address (credentials stripped) for HTTP, keyword
+// and JSON checks, which request it; the host and the port the check picks
+// (lib/check-port.ts) for TCP, DNS and TLS, leaving out DNS's 53 and TLS's
+// 443; the host alone for ping, which has no port; and nothing for a push
+// check, which contacts nothing.
 export function checkTarget(url: string, type: string, port?: number | null): string {
-  if (type === "dns" || type === "tcp") {
-    try {
-      const u = new URL(url);
-      const checkPort = type === "dns"
-        ? port ?? 53
-        : port ?? (u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80);
-      return type === "dns" && checkPort === 53
-        ? u.hostname
-        : `${u.hostname}:${checkPort}`;
-    } catch {
-      return url;
-    }
-  }
-  if (type !== "http" && type !== "keyword") return host(url);
+  if (type === "push") return "";
+  let u: URL;
   try {
-    const u = new URL(url);
-    u.username = "";
-    u.password = "";
-    return u.toString();
+    u = new URL(url);
   } catch {
     return url;
   }
+  if (type === "http" || type === "keyword" || type === "json") {
+    u.username = "";
+    u.password = "";
+    return u.toString();
+  }
+  if (type === "icmp") return u.hostname;
+  const at = checkPort(type as CheckType, port, addressPort(url));
+  if (at === null) return u.host;
+  return (type === "dns" && at === 53) || (type === "tls" && at === 443) ? u.hostname : `${u.hostname}:${at}`;
 }
 
+// Display host (no scheme/path) for an app URL; falls back to the raw string.
 export function host(url: string): string {
   try {
     return new URL(url).host;

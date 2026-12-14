@@ -36,8 +36,12 @@ describe("upRule", () => {
     expect(upRule(app({ checkType: "dns", port: 53 }))).toBe("nas.lan answers DNS");
     expect(upRule(app({ checkType: "icmp" }))).toBe("nas.lan answers a ping");
     expect(upRule(app({ checkType: "push" }))).toBe("Its heartbeat keeps arriving");
-    expect(upRule(app({ checkType: "tls" }))).toBe("Its certificate is valid, with 14 days' warning");
-    expect(upRule(app({ checkType: "tls", certWarnDays: 30 }))).toBe("Its certificate is valid, with 30 days' warning");
+    expect(upRule(app({ checkType: "tls", url: "https://nas.lan/ui" }))).toBe("Its certificate is valid, with 14 days' warning");
+    expect(upRule(app({ checkType: "tls", url: "https://nas.lan/ui", certWarnDays: 30 }))).toBe("Its certificate is valid, with 30 days' warning");
+    // A port other than 443 is named, so two on one host read apart (#902):
+    // the address's, or its own.
+    expect(upRule(app({ checkType: "tls" }))).toBe("Its certificate on port 8443 is valid, with 14 days' warning");
+    expect(upRule(app({ checkType: "tls", port: 5001 }))).toBe("Its certificate on port 5001 is valid, with 14 days' warning");
   });
 
   it("says when a check is missing what it looks for", () => {

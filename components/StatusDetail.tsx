@@ -34,6 +34,7 @@ import {
   type OutageEntry,
   inPlainWords,
   reasonInPlainWords,
+  DNS_PROBE_NAME,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
 
@@ -234,7 +235,8 @@ export default function StatusDetail({
 }: {
   app: StatusAppMeta;
   // Read-only check context: how this app's reachability is measured.
-  check: { type: CheckType; expectStatus: string; port: number | null };
+  // `dnsName`: what a DNS check asks for (#780), "" for DNS_PROBE_NAME.
+  check: { type: CheckType; expectStatus: string; port: number | null; dnsName?: string };
   defaultRange: StatusRangeKey;
   // Unlocks the incident-note editor on the outage log (#176). Presentation-
   // only trust decided server-side; the note API re-checks every write.
@@ -497,17 +499,30 @@ export default function StatusDetail({
             <dt className="text-ink-45">Method</dt>
             <dd className="text-ink-80">{checkTypeLabel}</dd>
             <dt className="text-ink-45">Target</dt>
-            {/* Show the endpoint actually checked, including the DNS/TCP port. */}
-            <dd className="truncate text-ink-80" title={checkTarget(app.url, check.type, check.port)}>
-              {checkTarget(app.url, check.type, check.port)}
-            </dd>
-            {(check.type === "tcp" || check.type === "dns") && check.port != null && (
+            {/* The endpoint actually checked, with the port the check picks
+                (#898, #902); a push check contacts nothing. */}
+            {check.type === "push" ? (
+              <dd className="text-ink-80">None: it waits to be pinged</dd>
+            ) : (
+              <dd className="truncate text-ink-80" title={checkTarget(app.url, check.type, check.port)}>
+                {checkTarget(app.url, check.type, check.port)}
+              </dd>
+            )}
+            {(check.type === "tcp" || check.type === "dns" || check.type === "tls") && check.port != null && (
               <>
                 <dt className="text-ink-45">Port</dt>
                 <dd className="tabular-nums text-ink-80">{check.port}</dd>
               </>
             )}
-            {(check.type === "http" || check.type === "keyword") && (
+            {check.type === "dns" && (
+              <>
+                <dt className="text-ink-45">Looks up</dt>
+                <dd className="truncate text-ink-80">
+                  {check.dnsName?.trim() || `${DNS_PROBE_NAME}, to see that the server answers`}
+                </dd>
+              </>
+            )}
+            {(check.type === "http" || check.type === "keyword" || check.type === "json") && (
               <>
                 <dt className="text-ink-45">Expected status</dt>
                 <dd className="tabular-nums text-ink-80">

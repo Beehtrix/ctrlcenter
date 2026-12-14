@@ -9,6 +9,7 @@ import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
 import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
 import { hasHistory } from "./status-history";
 import type { AppItem } from "./schema";
+import { checkPort } from "./check-port";
 
 // A check's time budget when the app doesn't set its own `timeout` (#292).
 export const DEFAULT_TIMEOUT_MS = 5000;
@@ -144,8 +145,8 @@ function expiryWarning(expiresAt: number, warnDays: number): string | null {
 // else the URL's, else 443.
 function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null; ms: number; reason?: string }> {
   const start = Date.now();
-  const { host, urlPort } = hostFromUrl(app.url);
-  const port = app.port ?? urlPort ?? 443;
+  const { host, urlPort, https } = hostFromUrl(app.url);
+  const port = checkPort("tls", app.port, { urlPort, https })!;
   return new Promise((resolve) => {
     if (!host) return resolve({ expiresAt: null, ms: 0 });
     const socket = tls.connect({
@@ -343,7 +344,7 @@ function hostFromUrl(raw: string): { host: string; urlPort: number | null; https
 function checkTcp(app: CheckInput): Promise<AppStatus> {
   const start = Date.now();
   const { host, urlPort, https } = hostFromUrl(app.url);
-  const port = app.port ?? urlPort ?? (https ? 443 : 80);
+  const port = checkPort("tcp", app.port, { urlPort, https })!;
   return new Promise((resolve) => {
     if (!host) return resolve({ up: false, status: null, ms: 0 });
     const socket = new net.Socket();
@@ -395,7 +396,7 @@ async function checkDns(app: CheckInput): Promise<AppStatus> {
   // DNS listens on 53; the URL's own port is the web UI (e.g. :8080 on Pi-hole),
   // never the resolver, so it must not leak in — take an explicit `port` or 53.
   // Off-53 servers need host:port form, bracketed for IPv6.
-  const port = app.port ?? 53;
+  const port = checkPort("dns", app.port, { urlPort: null, https: false })!;
   const family = net.isIP(address);
   const server =
     port === 53

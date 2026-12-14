@@ -39,6 +39,8 @@ export default function StatusDetailPage({ pub, app, bar }: { pub: PublicConfig;
               type: app.checkType,
               expectStatus: app.expectStatus,
               port: app.port ?? null,
+              // For the admin's Check configuration alone (#902).
+              dnsName: isAdmin ? (app.dnsName ?? "") : "",
             }}
             defaultRange={settings.statusDefaultRange}
             isAdmin={isAdmin}
