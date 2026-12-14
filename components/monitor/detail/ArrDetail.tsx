@@ -142,8 +142,9 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         ) : (
           <Stat label="Health" value="Healthy" tone="up" hint={notices ? plural(notices, "notice") : "No issues reported"} />
         )}
+        {/* The whole queue, Queued and Import pending among it (#987). */}
         <Stat
-          label="Downloading"
+          label="Queue"
           value={data.queueTotal}
           tone={stuck > 0 ? "warn" : undefined}
           hint={data.queueTotal === 0 ? "The queue is empty" : stuck > 0 ? stuckHint : "in the queue"}
@@ -210,7 +211,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
 
       {data.queue.length > 0 && (
         <Section
-          title="Downloading"
+          title="Queue"
           count={data.queueTotal}
           actions={<OpenLink href={data.links.queue}>Open the queue</OpenLink>}
           flush

@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **Sonarr's and Radarr's queue is called Queue**: its stat and section said
+  Downloading, while counting what's queued and waiting to import too. (#987)
 - **A new item's form says what it still needs once you press Add**, not
   from the first thing you type: a new announcement said "It needs a title
   or a message." while you were writing one, and a new account's first
