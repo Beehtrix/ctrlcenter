@@ -392,6 +392,10 @@ secret:
     const [one, two] = twins.integrations.map((i) => i.name);
     expect(one).not.toBe(two);
     expect(two.length).toBeLessThanOrEqual(60);
+    // An emoji where it's cut stays whole, or goes.
+    const emoji = `${"d".repeat(38)}\u{1F433}${"e".repeat(30)}\u{1F433}${"f".repeat(19)}`;
+    const [whale] = read([{ name: "docker.yaml", text: `"${emoji}":\n  host: w\n  port: 1\n` }]).integrations.map((i) => i.name);
+    expect(whale.replace(/\u{1F433}/gu, "")).not.toMatch(/[\uD800-\uDFFF]/);
   });
 
   it("isn't taken for any other file", () => {

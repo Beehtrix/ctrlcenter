@@ -6,7 +6,22 @@
 // bookmarks.
 import { SERVICE_META, type ServiceId } from "../services/ids";
 import { LITE_CATALOG } from "../services/catalog";
-import { HTTP_CHECK, UNCHECKED, cutText, groupName, hasPlaceholder, hostOf, iconFor, isObject, secretValue, text, webAddress, type ReadContext } from "./common";
+import {
+  HTTP_CHECK,
+  UNCHECKED,
+  cutText,
+  groupName,
+  hasPlaceholder,
+  hostOf,
+  iconFor,
+  isObject,
+  secretValue,
+  text,
+  webAddress,
+  wholeEnd,
+  wholeStart,
+  type ReadContext,
+} from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 // Homepage's service widgets CtrlCenter has an integration for.
@@ -303,9 +318,10 @@ export function readHomepageDocker(doc: unknown): { as: string; items: ImportIte
 function dockerName(key: string, taken: Set<string>): string {
   const max = 60;
   const full = text(key, Infinity);
-  const base = full.length <= max ? full : `${full.slice(0, 39).trimEnd()}…${full.slice(-(max - 40)).trimStart()}`;
+  // Each cut keeps a character written as two (an emoji) whole.
+  const base = full.length <= max ? full : `${wholeEnd(full.slice(0, 39)).trimEnd()}…${wholeStart(full.slice(-(max - 40))).trimStart()}`;
   let name = base;
-  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base.slice(0, max - String(n).length - 1)} ${n}`;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${wholeEnd(base.slice(0, max - String(n).length - 1))} ${n}`;
   taken.add(name.toLowerCase());
   return name;
 }
