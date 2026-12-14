@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { appItemSchema, type AppItem } from "@/lib/schema";
-import { checkHref, intervalOf, methodLabel, upRule } from "./checksView";
+import { checkHref, everyText, intervalOf, intervalWords, methodLabel, upRule } from "./checksView";
 
 // Every app's check as the Checks page words it (#589).
 const app = (over: Partial<AppItem> & Record<string, unknown> = {}): AppItem => appItemSchema.parse({ id: "nas", name: "NAS", url: "https://nas.lan:8443/ui", ...over });
@@ -59,6 +59,20 @@ describe("the rest of a row", () => {
   it("uses the app's own interval, else the site's", () => {
     expect(intervalOf(app(), 5)).toEqual({ minutes: 5, own: false });
     expect(intervalOf(app({ interval: 1 }), 5)).toEqual({ minutes: 1, own: true });
+  });
+
+  // #873: "Every day", not "Every 1440 min", and what a push check's means.
+  it("says an interval in its largest whole unit", () => {
+    expect(intervalWords(1)).toBe("1 min");
+    expect(intervalWords(90)).toBe("90 min");
+    expect(intervalWords(60)).toBe("hour");
+    expect(intervalWords(120)).toBe("2 hours");
+    expect(intervalWords(1440)).toBe("day");
+    expect(intervalWords(2880)).toBe("2 days");
+    expect(intervalWords(10080)).toBe("week");
+    expect(everyText(app(), 5)).toBe("Every 5 min");
+    expect(everyText(app({ checkType: "push" }), 1440)).toBe("Pinged every day");
+    expect(everyText(app({ checkType: "push" }), 10080)).toBe("Pinged every week");
   });
 
   it("leads to the app's editor, on Monitoring", () => {

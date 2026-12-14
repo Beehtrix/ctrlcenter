@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **Admin → Monitors says a long interval in days**: its Checked column read
+  "Every 1440 min" and "Every 10080 min", and a push check's interval read as
+  a schedule CtrlCenter checks on. It now says "Every hour", "Every day" or
+  "Every week", and "Pinged every day" for a push check, whose job is what
+  calls. (#873)
 - **A push check's settings are about its job**: how to set its interval (how
   often the job runs, 1440 for once a day) shows while the app is being added,
   not only once it's saved; and under Advanced check settings it asks for the

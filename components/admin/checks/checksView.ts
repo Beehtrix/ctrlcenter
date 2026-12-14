@@ -80,5 +80,28 @@ export function intervalOf(app: AppItem, siteInterval: number): { minutes: numbe
   return app.interval != null ? { minutes: app.interval, own: true } : { minutes: siteInterval, own: false };
 }
 
+// An interval in the largest whole unit it is (#873): "5 min", "hour",
+// "day", "2 days", "week", for "Every …".
+export function intervalWords(minutes: number): string {
+  const units: [number, string][] = [
+    [7 * 24 * 60, "week"],
+    [24 * 60, "day"],
+    [60, "hour"],
+  ];
+  for (const [size, unit] of units) {
+    if (minutes >= size && minutes % size === 0) {
+      const n = minutes / size;
+      return n === 1 ? unit : `${n} ${unit}s`;
+    }
+  }
+  return `${minutes} min`;
+}
+
+// The Checked column's words (#873): how often a check runs, or, for a push
+// check, which CtrlCenter never runs, how often its job is to call.
+export function everyText(app: AppItem, minutes: number): string {
+  return `${app.checkType === "push" ? "Pinged every" : "Every"} ${intervalWords(minutes)}`;
+}
+
 // The app's editor, open on its Monitoring section.
 export const checkHref = (id: string): string => `/admin/apps?edit=${encodeURIComponent(id)}&section=monitoring`;

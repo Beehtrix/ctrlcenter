@@ -5,7 +5,7 @@ import type { AppItem } from "@/lib/schema";
 import { isOutage, passingOnGateway, type AppStatus } from "@/lib/status";
 import { StateDot } from "@/components/StatusTimeline";
 import { stateDetail, stateWord } from "../apps/appDraft";
-import { checkHref, intervalOf, methodLabel, upRule } from "./checksView";
+import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } from "./checksView";
 
 // Every app's check in one table (#589): how it is checked, what counts as
 // up, how often, and how it is doing. A check is edited in one place, the
@@ -79,7 +79,7 @@ export default function ChecksTable({
             {apps.map((app) => {
               const status = statuses.get(app.id);
               const every = intervalOf(app, siteInterval);
-              const everyText = `Every ${every.minutes} min`;
+              const everyText = everyWords(app, every.minutes);
               // Passing on a proxy's 502 or 504 under "Any response" (#667),
               // said beside the rule that lets it.
               const gateway = checksOn && app.monitor && passingOnGateway(app, status) ? `Passing on its proxy's ${status!.status}` : null;
@@ -104,7 +104,7 @@ export default function ChecksTable({
                         <span className="block [overflow-wrap:anywhere]">{upRule(app)}</span>
                         {gateway && <span className="block text-xs text-status-warning">{gateway}</span>}
                       </td>
-                      <td className="hidden px-2 py-2.5 whitespace-nowrap text-ink-80 @[46rem]:table-cell">
+                      <td className="hidden px-2 py-2.5 text-ink-80 @[46rem]:table-cell">
                         {everyText}
                         {!every.own && <span className="text-ink-50"> (site)</span>}
                       </td>
