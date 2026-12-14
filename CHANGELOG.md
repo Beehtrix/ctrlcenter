@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **Headings between the cards stay readable over a scene**: on a phone,
+  Daybreak's striped sun ran through the Favorites heading, Customize and
+  "Nothing pinned yet", and other scenes' lines through a section's title and
+  its link, so they read as struck through. Text set on the page itself now
+  has a soft halo of the page's colour. (#1028)
 - **A save keeps more of what `config.yaml` couldn't read**: a theme with a
   mistake in it, and a group, board or integration row with a mistake that
   shares its id with a valid one, were removed from the file at the next save

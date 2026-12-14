@@ -147,6 +147,15 @@
 [data-motion="calm"] {
   --motion-scale: 2.5;
 }
+/* Text set straight on the page, outside any card (#1028): a halo of the
+   page's own colour, so a scene's stripes, lines or glyphs behind it don't
+   run through the letters. On a plain page it can't be seen. */
+.on-page {
+  text-shadow:
+    0 0 2px var(--background),
+    0 0 6px var(--background),
+    0 0 12px var(--background);
+}
 /* Every scene's root layer (components/scenes); scenes that already gate on
    --glow-opacity fold --scene-opacity into that inline value instead. */
 .scene-root {
