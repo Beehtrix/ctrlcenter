@@ -59,7 +59,10 @@ export function ChipGroup<T extends string | number>({
   capitalize?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
-  const chip = `inline-flex items-center justify-center gap-1.5 transition-colors ${
+  // 44px tall on a phone, a finger's target (#1042, #979); the focus ring
+  // drawn inside each chip, where the row's rounded clip can't cut it to a
+  // line (#1025).
+  const chip = `inline-flex min-h-11 items-center justify-center gap-1.5 -outline-offset-2 transition-colors md:min-h-0 ${
     CHIP_SIZE[size]
   }${equal ? " flex-1" : ""}${capitalize ? " capitalize" : ""}`;
   const isOff = !options.some((o) => o.value === value);

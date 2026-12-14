@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **Bigger targets on a phone**: the choices in a row (°F or °C, light or
+  dark, a status page's 1h to 90d), the status page's Refresh and My
+  account's way back are a finger's 44px tall, where some were 24px; and a
+  choice's keyboard focus ring shows whole, where it was clipped to a thin
+  line. (#1042, #979, #1025)
 - **A calendar that can't be read says so**: the Upcoming card said "No
   upcoming events" when its feed failed, the same as a quiet week. It says
   "This calendar couldn't be read just now." instead, without its address,
