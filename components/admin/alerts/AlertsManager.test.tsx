@@ -206,7 +206,7 @@ describe("Alerts: a channel's editor (#589)", () => {
   it("adds a new channel at the end, once it has its address", async () => {
     const user = userEvent.setup();
     mount(CHANNELS);
-    await user.click(screen.getByRole("button", { name: "Add channel" }));
+    await user.click(screen.getByRole("button", { name: "New channel" }));
     const editor = editorOf("New channel");
     // Nothing to test before it exists.
     expect(within(editor).queryByRole("button", { name: /^Send test/ })).toBeNull();

@@ -346,6 +346,14 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **The button that opens a new item's editor is told apart from the one
+  that adds it**: on Apps, Bookmarks, Alerts, Announcements and Accounts &
+  groups, a screen reader found two buttons called "Add app", "Add account"
+  and so on. The first is now **New app**, **New account**, **New
+  announcement** and the like, as **New theme** is on Themes. A count beside
+  a name is read apart from it too: "Found on your servers 21", not
+  "Found on your servers21", and a status page's "Uptime over 90d 99.9%
+  since Dec 13". (#977)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could

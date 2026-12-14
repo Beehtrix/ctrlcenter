@@ -354,7 +354,7 @@ describe("Apps: adding (#585)", () => {
   it("opens a new app's editor at the end of the list, and the app stays there once added", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     // After every row: where the app will be.
     expect(list().lastElementChild).toBe(editor);
@@ -378,7 +378,7 @@ describe("Apps: adding (#585)", () => {
     mount();
     await user.type(screen.getByRole("searchbox", { name: "Filter apps" }), "wiki");
     expect(rowNames()).toEqual(["Wiki"]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.type(within(editor).getByLabelText(/^URL/), "jf.lan");
@@ -393,7 +393,7 @@ describe("Apps: adding (#585)", () => {
   it("says what a new app is missing instead of adding it", async () => {
     const user = userEvent.setup();
     mount([]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.click(within(editor).getByRole("button", { name: "Add app" }));
@@ -413,7 +413,7 @@ describe("Apps: adding (#585)", () => {
     const user = userEvent.setup();
     respond = (_url, _method, body) => Response.json({ ...body, id: "a1", group: "g_abc123", tags: [], pushToken: "tok123" });
     mount([]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Nightly backup");
     await user.type(within(editor).getByLabelText(/^URL/), "https://backup.example.com");
@@ -580,6 +580,8 @@ describe("Apps: found on your servers (#542)", () => {
   it("lists what isn't an app yet, saying where it was found and how it'll be checked", async () => {
     mount();
     const card = await screen.findByRole("region", { name: /Found on your servers/ });
+    // Its count is read apart from its name (#977).
+    expect(within(card).getByRole("heading", { level: 2 }).textContent).toBe("Found on your servers 2");
     const rows = within(card).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Immichnas.lan:30041 · TrueNAS, by its web portal · HTTP check"),

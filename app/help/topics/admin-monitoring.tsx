@@ -779,7 +779,7 @@ export function Announcements() {
           Tell your household about maintenance and upcoming changes right on
           the <A href="/status">status page</A>, separate from the site-wide
           banner. On <strong>Admin → Announcements</strong>,{" "}
-          <strong>Add announcement</strong> starts
+          <strong>New announcement</strong> starts
           an entry with a kind (maintenance, incident, or notice — it
           tints the card), a title, and a message in the same inline markdown
           subset. An optional start and end schedule it: an entry with a

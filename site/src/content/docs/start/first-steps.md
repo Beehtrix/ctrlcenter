@@ -38,7 +38,7 @@ If you run TrueNAS, Portainer, Docker or Nginx Proxy Manager, connect it first. 
 ### 4. Get told when something breaks
 
 1. In **Admin → Monitors**, turn on **Status checks**, if the setup didn't.
-2. In **Admin → Alerts**, turn on **Alerts**, press **Add channel**, and fill it in.
+2. In **Admin → Alerts**, turn on **Alerts**, press **New channel**, and fill it in.
 3. Open the channel and press **Send test**.
 
 [Alerts on your phone](/start/phone-alerts/) goes through ntfy and Telegram step by step.
@@ -49,7 +49,7 @@ Open the home page, then choose **Edit this dashboard** from the menu. Drag card
 
 ### 6. Invite your household
 
-People don't need an account to open the dashboard, only to see what's shared with them. To add someone, open **Admin → Accounts & groups**, press **Add account**, and send them the link. To check what they get, open their account and press **View as**. [More about accounts](/guide/accounts/).
+People don't need an account to open the dashboard, only to see what's shared with them. To add someone, open **Admin → Accounts & groups**, press **New account**, fill it in, press **Add account**, and send them the link. To check what they get, open their account and press **View as**. [More about accounts](/guide/accounts/).
 
 ## Find things quickly
 

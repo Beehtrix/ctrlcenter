@@ -222,7 +222,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
           </p>
         </div>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-          Add channel
+          New channel
         </button>
       </div>
       {channels.length === 0 && !isNew && (

@@ -107,7 +107,7 @@ describe("Bookmarks: editing in place (#585)", () => {
   it("opens the page's own Add at the end of the list, and won't add without a group", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add bookmark" }));
+    await user.click(screen.getByRole("button", { name: "New bookmark" }));
     const editor = screen.getByRole("region", { name: "New bookmark" });
     expect(screen.getByRole("region", { name: "Bookmarks" }).lastElementChild).toBe(editor);
     await user.type(within(editor).getByLabelText("Name"), "Hacker News");

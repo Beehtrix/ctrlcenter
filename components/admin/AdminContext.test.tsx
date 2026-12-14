@@ -112,7 +112,7 @@ describe("what the admin pages share (#317, #584)", () => {
   it("still lists an app added on Apps after a look at another page", async () => {
     const user = userEvent.setup();
     const view = admin().open(<AppsPage />);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = screen.getByRole("region", { name: "New app" });
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.type(within(editor).getByLabelText(/^URL/), "http://jf.lan");

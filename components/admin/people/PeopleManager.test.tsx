@@ -292,7 +292,7 @@ describe("Accounts: adding one (#579, #590)", () => {
         ? Response.json({ ...account({ id: "ned", name: "Ned" }), invite: { token: "cci_cccccccc_" + "d".repeat(40), purpose: "invite", expiresAt: Date.now() + 72 * 3_600_000 } }, { status: 201 })
         : null;
     mount();
-    await user.click(await screen.findByRole("button", { name: "Add account" }));
+    await user.click(await screen.findByRole("button", { name: "New account" }));
     const editor = editorOf("New account");
     expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["ProfileMember · no groups", "What they see1/1 board", "AccessInvite link"]);
     // Nothing is sent until it has a sign-in name that can be one.
@@ -317,7 +317,7 @@ describe("Accounts: adding one (#579, #590)", () => {
     const user = userEvent.setup();
     respond = (s) => (s.url === "/api/accounts" && s.method === "POST" ? Response.json({ ...account({ id: "ned" }), invite: null }, { status: 201 }) : null);
     mount();
-    await user.click(await screen.findByRole("button", { name: "Add account" }));
+    await user.click(await screen.findByRole("button", { name: "New account" }));
     const editor = editorOf("New account");
     await user.type(within(editor).getByRole("textbox", { name: /^Sign-in name/ }), "ned");
     await user.click(within(editor).getByRole("tab", { name: /^Access/ }));
@@ -361,7 +361,7 @@ describe("Groups (#505)", () => {
   it("adds a group", async () => {
     const user = userEvent.setup();
     const view = await groups(user);
-    await user.click(screen.getByRole("button", { name: "Add group" }));
+    await user.click(screen.getByRole("button", { name: "New group" }));
     await user.type(view.getByRole("textbox", { name: /^New group/ }), " Guests ");
     await user.click(view.getByRole("button", { name: "Add group" }));
     await waitFor(() => expect(to("/api/account-groups", "POST")[0]?.body).toEqual({ id: "guests" }));

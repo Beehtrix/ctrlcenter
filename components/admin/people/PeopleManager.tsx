@@ -665,11 +665,11 @@ export default function PeopleManager({
         <span className="flex-1" />
         {view === "accounts" ? (
           <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-            Add account
+            New account
           </button>
         ) : (
           <button type="button" onClick={() => setAddingGroup(true)} className={buttonClasses("primary", "sm")}>
-            Add group
+            New group
           </button>
         )}
       </div>

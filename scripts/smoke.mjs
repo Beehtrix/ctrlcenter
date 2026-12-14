@@ -394,7 +394,7 @@ async function adminPhase(scheme, run) {
       await page.getByRole("tab", { name: /^Monitoring/ }).click();
     });
     await run(ctx, "/admin/apps", `admin-apps-new-${scheme}`, async (page) => {
-      await page.getByRole("button", { name: "Add app", exact: true }).click();
+      await page.getByRole("button", { name: "New app", exact: true }).click();
       await page.getByRole("region", { name: "New app" }).getByRole("tab", { name: /^Visibility/ }).click();
     });
     await run(ctx, "/admin/bookmarks", `admin-bookmarks-editor-${scheme}`, async (page) => {
@@ -865,7 +865,7 @@ async function inPlaceEditor(ctx) {
     if ((await focusLabel()) !== row) say(`closing left the focus on ${await focusLabel()}, not the row`);
     if (new URL(page.url()).searchParams.has("edit")) say("the address still names the app after closing");
 
-    await page.getByRole("button", { name: "Add app", exact: true }).click();
+    await page.getByRole("button", { name: "New app", exact: true }).click();
     const blank = page.getByRole("region", { name: "New app" });
     await blank.getByRole("textbox", { name: "Name", exact: true }).fill("Smoke added");
     await blank.getByRole("textbox", { name: "URL", exact: true }).fill("smoke-added.example.com");
@@ -1349,7 +1349,7 @@ async function statusPhase(run) {
       await editor.getByLabel("From").waitFor({ timeout: 5_000 });
     });
     await run(ctx, "/admin/alerts", `admin-alerts-new-${scheme}`, async (page) => {
-      await page.getByRole("button", { name: "Add channel", exact: true }).click();
+      await page.getByRole("button", { name: "New channel", exact: true }).click();
       await page.getByRole("region", { name: "New channel" }).waitFor({ timeout: 5_000 });
     });
     await run(ctx, "/admin/announcements?edit=smoke-window", `admin-announcements-editor-${scheme}`, async (page) => {
@@ -3351,7 +3351,7 @@ async function accountsPhase(run) {
         await page.locator("[data-inplace-editor]").getByRole("tab", { name: /^Sessions/ }).click();
       });
       await run(a, "/admin/people", `admin-people-new-${scheme}`, async (page) => {
-        await page.getByRole("button", { name: "Add account", exact: true }).click();
+        await page.getByRole("button", { name: "New account", exact: true }).click();
         await page.getByRole("region", { name: "New account" }).getByRole("tab", { name: /^Access/ }).click();
       });
       await run(a, "/admin/people", `admin-people-groups-${scheme}`, async (page) => {

@@ -210,7 +210,8 @@ export default function FoundCard({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 pt-1">
         <h2 id="found-heading" className="text-sm font-semibold">
           Found on your servers
-          {waiting.length > 0 && <span className="ml-2 font-normal text-ink-60">{waiting.length}</span>}
+          {/* A space between, so it isn't read "Found on your servers21" (#977). */}
+          {waiting.length > 0 && <span className="ml-1 font-normal text-ink-60">{" "}{waiting.length}</span>}
         </h2>
         <span className="flex-1" />
         <button

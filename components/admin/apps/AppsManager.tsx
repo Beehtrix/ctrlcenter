@@ -426,7 +426,7 @@ export default function AppsManager({
           Select
         </button>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-          Add app
+          New app
         </button>
       </div>
 
