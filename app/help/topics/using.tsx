@@ -263,7 +263,8 @@ export function YourSettings() {
           saved, or not saved yet, kept in this browser and tried again; <em>Save now</em> sends a change at once.
           A change that waited is only sent if your account still holds what
           it was changed from: one made since on another device is newer,
-          and stays.
+          and stays, and the page says so. One waiting when you&apos;re
+          signed out from elsewhere is sent when you sign in there again.
         </P>
         <P>
           Signed in, your account&apos;s choices come first: a browser you

@@ -128,26 +128,39 @@ export function prefsDiff(from: AccountPrefs, to: AccountPrefs): Record<string, 
   return out;
 }
 
-export type SendResult = "ok" | "too-large" | "failed";
+// "signed-out": the session this page had is over (#1022), so nothing goes
+// until the account signs in again.
+export type SendResult = "ok" | "too-large" | "failed" | "signed-out";
 
 export async function sendPrefs(
   method: "PUT" | "PATCH",
   values: Record<string, string | null>,
-  opts: { keepalive?: boolean } = {}
-): Promise<{ result: SendResult; message?: string }> {
+  opts: { keepalive?: boolean; base?: Record<string, string | null> } = {}
+): Promise<{ result: SendResult; message?: string; conflicts?: Record<string, string | null> }> {
   try {
+    const base = opts.base && Object.keys(opts.base).length > 0 ? opts.base : undefined;
     const res = await fetch("/api/account/prefs", {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values }),
+      body: JSON.stringify(base ? { values, base } : { values }),
       keepalive: opts.keepalive,
     });
-    if (res.ok) return { result: "ok" };
+    if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { conflicts?: Record<string, string | null> } | null;
+      return { result: "ok", conflicts: body?.conflicts && typeof body.conflicts === "object" ? body.conflicts : undefined };
+    }
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    return { result: res.status === 413 ? "too-large" : "failed", message: body?.error };
+    return { result: res.status === 413 ? "too-large" : res.status === 401 ? "signed-out" : "failed", message: body?.error };
   } catch {
     return { result: "failed" };
   }
+}
+
+// What the account held for each of `keys` when it was changed here, where
+// that's known (#1024).
+export function pendingBase(id: string, keys: string[]): Record<string, string | null> {
+  const { base } = readPendingRecord(id);
+  return Object.fromEntries(Object.entries(base).filter(([k]) => keys.includes(k)));
 }
 
 // What a flush did: sent (or nothing to send), refused as too large, failed,
@@ -209,7 +222,7 @@ function readStash(): AccountPrefs {
 // account couldn't be reached, so nothing made here is lost.
 export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "failed"> {
   const sent = await flushAccountPrefs();
-  if (sent === "failed") return "failed";
+  if (sent === "failed" || sent === "signed-out") return "failed";
   try {
     const store = window.localStorage;
     // Only a copy marked as the account's is put away: unmarked (the
@@ -242,7 +255,7 @@ export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "faile
 // the account's come back (or, with none kept, this browser's become its).
 export async function followAccountPrefs(): Promise<"ok" | "failed"> {
   const sent = await flushAccountPrefs();
-  if (sent === "failed") return "failed";
+  if (sent === "failed" || sent === "signed-out") return "failed";
   try {
     const store = window.localStorage;
     const own = readLocalPrefs();

@@ -5,6 +5,7 @@ import { ACCOUNT_PREF_KEYS, type AccountPrefs } from "@/lib/account-prefs-keys";
 import {
   addPending,
   dashboardOf,
+  pendingBase,
   prefsDiff,
   readLocalPrefs,
   readPending,
@@ -41,7 +42,10 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
 // the account couldn't be reached and sent when it can be ("unsent"), some
 // kept here because it's more than an account keeps ("too-large"), or not
 // syncing on this page, the account's copy unread ("off").
-export type AccountSyncState = "saved" | "saving" | "unsent" | "too-large" | "off";
+// Also: this page's session is over, so nothing goes until the account
+// signs in again ("signed-out"), and, after loading, a change made here was
+// left for a newer one from another device ("replaced", #1024).
+export type AccountSyncState = "saved" | "saving" | "unsent" | "too-large" | "off" | "signed-out" | "replaced";
 
 // Keeps a signed-in account's preferences in step with the server (#637).
 // The page arrived with the account's copy already in this browser
@@ -64,6 +68,9 @@ export function useAccountSync(accountId: string | null) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [syncing, setSyncing] = useState(false);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
+  // Whether the size message has been read and put away; the save line
+  // still says it (#1023).
+  const [tooLargeSeen, setTooLargeSeen] = useState(false);
   const [state, setState] = useState<AccountSyncState>("saved");
 
   // Sends wait their turn, so they reach the server in the order they were
@@ -94,12 +101,16 @@ export function useAccountSync(accountId: string | null) {
       setState("saving");
       addPending(accountId, Object.keys(diff), base);
       const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
-      let { result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big });
+      // With what each was changed from, so one changed since on another
+      // device isn't undone (#1024).
+      const from = (d: Record<string, string | null>) => pendingBase(accountId, Object.keys(d));
+      let { result, message, conflicts } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, base: from(diff) });
       if (result === "too-large") {
         // The largest change stays here; the others are sent without it.
         const largest = Object.keys(diff).sort((a, b) => (diff[b]?.length ?? 0) - (diff[a]?.length ?? 0))[0];
         setAside.current[largest] = diff[largest];
         setTooLarge(message ?? "Your choices are more than an account keeps, so they stay in this browser.");
+        setTooLargeSeen(false);
         const { [largest]: _kept, ...rest } = diff;
         void _kept;
         diff = rest;
@@ -107,16 +118,28 @@ export function useAccountSync(accountId: string | null) {
           setState("too-large");
           return "too-large";
         }
-        ({ result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big }));
+        ({ result, message, conflicts } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, base: from(diff) }));
       }
       if (result === "ok") {
-        held.current = applied(base, diff);
-        settlePending(accountId, diff);
+        // A key the account had a newer change to (#1024) wasn't made: it
+        // stays pending, and the page loads again, which brings the
+        // account's and says so. One the account already holds as it is
+        // here was made, as good as.
+        const local = readLocalPrefs();
+        const newer = Object.keys(conflicts ?? {}).filter((k) => (conflicts?.[k] ?? undefined) !== local[k as keyof AccountPrefs]);
+        const made = Object.fromEntries(Object.entries(diff).filter(([k]) => !newer.includes(k)));
+        held.current = applied(base, made);
+        settlePending(accountId, made);
+        if (newer.length > 0 && !keepalive) {
+          window.location.reload();
+          return "ok";
+        }
         if (!keptHere()) setTooLarge(null);
         // Still pending: changed again while this was out, and on its way.
         const waiting = readPending(accountId).some((k) => !(k in setAside.current));
         setState(keptHere() ? "too-large" : waiting ? "saving" : "saved");
       } else if (result === "too-large") setState("too-large");
+      else if (result === "signed-out") setState("signed-out");
       else {
         setState("unsent");
         retry();
@@ -152,6 +175,8 @@ export function useAccountSync(accountId: string | null) {
       setState("off");
       return;
     }
+    // A change made here was left for a newer one on loading (#1024).
+    if (b.replaced) setState("replaced");
     if (b.state === "own") {
       // This browser keeps its own look and settings for this account
       // (#1020): only the dashboard is synced.
@@ -172,8 +197,10 @@ export function useAccountSync(accountId: string | null) {
           setState(readPending(accountId).length > 0 ? "saving" : "saved");
         } else if (result === "too-large") {
           setTooLarge(message ?? null);
+          setTooLargeSeen(false);
           setState("too-large");
-        } else {
+        } else if (result === "signed-out") setState("signed-out");
+        else {
           // Sent again, all of it, from what the account holds: nothing.
           setState("unsent");
           retry();
@@ -217,5 +244,11 @@ export function useAccountSync(accountId: string | null) {
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
   }, [send, accountId, scoped]);
 
-  return { changed, tooLarge, dismissTooLarge: () => setTooLarge(null), state };
+  return {
+    changed,
+    tooLarge,
+    showTooLarge: tooLarge !== null && !tooLargeSeen,
+    dismissTooLarge: () => setTooLargeSeen(true),
+    state,
+  };
 }

@@ -272,6 +272,53 @@ describe("saying where its changes stand (#1022)", () => {
     expect(result.current.state).toBe("too-large");
   });
 
+  it("says it's signed out, and stops trying, when the session's over", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    status = 401;
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("signed-out");
+    const tries = sent.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(sent.length).toBe(tries);
+  });
+
+  // #1024: a page left open sent its waiting change over a newer one.
+  it("sends what each change was changed from, and loads again when the account had a newer one", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        sent.push({ method: init.method!, values: body.values, base: body.base } as (typeof sent)[number]);
+        return Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } });
+      })
+    );
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:font", "inter");
+    boot({ values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:font", "mono");
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(sent[0]).toMatchObject({ base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
+    expect(reload).toHaveBeenCalled();
+    // The newer one's key stays waiting, for the load to settle; the other was made.
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
+  });
+
+  it("says a change made here was left for a newer one, after loading", async () => {
+    boot({ values: {}, replaced: true });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await vi.waitFor(() => expect(result.current.state).toBe("replaced"));
+  });
+
   it("is off when the page didn't bring the account's copy", async () => {
     const { result } = renderHook(() => useAccountSync("sam"));
     await vi.waitFor(() => expect(result.current.state).toBe("off"));

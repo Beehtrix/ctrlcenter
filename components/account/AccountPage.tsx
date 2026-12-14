@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useAccountSyncState, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncStatus, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
 import type { AccountSyncState } from "@/components/prefs/useAccountSync";
 import { ToastProvider } from "@/components/admin/Toast";
 import { ConfirmProvider } from "@/components/admin/Confirm";
@@ -108,7 +108,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   }, [account]);
   // Kept with the account, or in this browser only.
   const synced = Boolean(account) && !ownHere;
-  const syncState = useAccountSyncState();
+  const syncState = useAccountSyncStatus().state;
 
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
@@ -320,7 +320,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <span>
                   <span className="font-mono">{account.id}</span> · {account.role}
                 </span>
-                {synced && syncState !== "saved" ? (
+                {synced && syncState !== "saved" && syncState !== "replaced" ? (
                   <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${
                       troubled(syncState) ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
@@ -465,22 +465,25 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   unsent: "Not saved to your account yet: kept in this browser, and sent when it can be",
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
   off: "Not syncing with your account on this page: load it again to try once more",
+  "signed-out": "Not saved: you've been signed out here. Sign in again, and it's sent",
+  replaced: "Saved to your account · a newer change from another device was kept over one made here",
 };
 // The badge by the name says the same, shorter.
-const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved"> | "offline", string> = {
+const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "replaced"> | "offline", string> = {
   saving: "Saving…",
   unsent: "Not saved to your account yet",
   offline: "Offline · kept here for now",
   "too-large": "Partly kept in this browser",
   off: "Not syncing on this page",
+  "signed-out": "Signed out",
 };
 // Offline, a change waiting is no trouble: it goes once the browser's back.
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 const troubled = (state: AccountSyncState) =>
-  (state === "unsent" && !offline()) || state === "too-large" || state === "off";
+  (state === "unsent" && !offline()) || state === "too-large" || state === "off" || state === "signed-out";
 
 function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
-  const state = useAccountSyncState();
+  const { state, tooLarge } = useAccountSyncStatus();
   // A moment's word that Save now did what it says.
   const [justSaved, setJustSaved] = useState(false);
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -496,7 +499,9 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
               ? "Saved to your account just now"
               : state === "unsent" && offline()
                 ? "You're offline: kept in this browser, and sent when you're back"
-                : SYNC_SAID[state]
+                : state === "too-large" && tooLarge
+                  ? `Saved to your account, all but what's too big, which stays in this browser. ${tooLarge}`
+                  : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>
       {signedIn && !ownHere && (

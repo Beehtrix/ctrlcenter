@@ -160,14 +160,42 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": '{"dark":"inter"}' })).toMatchObject({ state: "ok" });
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
     expect(localStorage.getItem("ctrlcenter:font")).toBe('{"dark":"inter"}');
-    // Another account's pending changes aren't this one's, and sign-out
-    // takes them with it.
+    // Another account's pending changes aren't this one's.
     localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "lee", keys: ["ctrlcenter:font"] }));
     load("sam", { "ctrlcenter:theme": "dark" });
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"] }));
+  });
+
+  // #1022: a session ended from elsewhere took the change it hadn't sent.
+  it("keeps a change the account never got through a sign-out, for when it signs in again", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" });
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } }));
     load(null);
+    // Signed out, the browser's own come back.
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({ id: "sam", values: { "ctrlcenter:theme": "light" } });
+    // Signing in again, it's put back, to be sent.
+    expect(load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" })).toMatchObject({ state: "ok", replaced: false });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:font")).toBe("inter");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } });
+
+    // Unless the account had a newer one meanwhile, which it keeps, and says.
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } }));
+    load(null);
+    expect(load("sam", { "ctrlcenter:theme": "dawn" })).toMatchObject({ state: "ok", replaced: true });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+
+    // Another account signing in here doesn't get it.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dawn" } }));
+    load(null);
+    load("kim", { "ctrlcenter:theme": "kims" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("kims");
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 

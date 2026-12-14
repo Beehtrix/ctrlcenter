@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { viewerOf } from "@/lib/api-auth";
-import { PrefsTooLargeError, PrefsUnreadableError, patchAccountPrefs, readAccountPrefs, replaceAccountPrefs } from "@/lib/account-prefs";
+import { PrefsTooLargeError, PrefsUnreadableError, patchAccountPrefsFrom, readAccountPrefs, replaceAccountPrefs } from "@/lib/account-prefs";
 import { ACCOUNT_PREF_KEYS } from "@/lib/account-prefs-keys";
 
 // The signed-in account's own preferences (#637): the look, favorites and
@@ -18,9 +18,11 @@ const value = z.string();
 // want every one).
 const keyed = <T extends z.ZodType>(v: T) => z.partialRecord(z.enum(ACCOUNT_PREF_KEYS), v);
 // PUT: everything, replacing what was kept. PATCH: some keys, null to
-// remove one.
+// remove one, and for each, if the browser says, what it was changed from
+// (#1024): one the account has changed since isn't made, and comes back in
+// `conflicts`.
 const replaceSchema = z.object({ values: keyed(value) });
-const patchSchema = z.object({ values: keyed(value.nullable()) });
+const patchSchema = z.object({ values: keyed(value.nullable()), base: keyed(value.nullable()).optional() });
 
 // The account a request is from: a signed-in session's, never a token's.
 const accountOf = (viewer: Awaited<ReturnType<typeof viewerOf>>) => (viewer && !viewer.token ? viewer.account.id : null);
@@ -46,10 +48,13 @@ async function write(request: NextRequest, id: string, replace: boolean) {
   const parsed = (replace ? replaceSchema : patchSchema).safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Not a set of preferences" }, { status: 400 });
   try {
-    const values = replace
-      ? await replaceAccountPrefs(id, parsed.data.values as Record<string, string>)
-      : await patchAccountPrefs(id, parsed.data.values);
-    return NextResponse.json({ ok: true, size: JSON.stringify(values).length });
+    if (replace) {
+      const values = await replaceAccountPrefs(id, parsed.data.values as Record<string, string>);
+      return NextResponse.json({ ok: true, size: JSON.stringify(values).length });
+    }
+    const base = "base" in parsed.data ? (parsed.data.base ?? {}) : {};
+    const { values, conflicts } = await patchAccountPrefsFrom(id, parsed.data.values, base as Record<string, string | null>);
+    return NextResponse.json({ ok: true, size: JSON.stringify(values).length, conflicts });
   } catch (e) {
     if (e instanceof PrefsTooLargeError) return NextResponse.json({ error: e.message }, { status: 413 });
     if (e instanceof PrefsUnreadableError) return unreadable();

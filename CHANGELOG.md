@@ -314,8 +314,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   Look, Preferences and Your dashboard said "Saved to your account" whatever
   happened; it now says when a change is on its way, when it couldn't be
   saved yet (it's kept in the browser and tried again, at once when you're
-  back online), and when some of it is more than an account keeps. So does
-  the badge by your name. (#1022)
+  back online), when you've been signed out (it's sent when you sign in
+  there again), and when some of it is more than an account keeps, and how
+  much. So does the badge by your name. (#1022)
 - **An account that's too full says so, and keeps the rest.** Past a
   certain size, one kind of choice (most often hundreds of saved themes)
   was refused as "Not a set of preferences", and from then on nothing more
@@ -323,9 +324,9 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   comes to, keeps that in the browser, and still sends everything else.
   (#1023)
 - **A change that waited doesn't undo a newer one.** A change a browser
-  couldn't send went the next time that browser loaded a page, even hours
-  later, over anything set since on another device. Now the newer one
-  stays. (#1024)
+  couldn't send went once it could, even hours later, over anything set
+  since on another device. Now the newer one stays, on a page left open
+  too, and the page says so. (#1024)
 - **An account isn't greeted by a browser's name.** An account with no
   display name took the greeting name of the browser it first signed in on,
   and was greeted by it on every device. Signed in, the greeting uses only

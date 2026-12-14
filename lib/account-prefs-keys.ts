@@ -89,7 +89,9 @@ export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 // "ok" (in step), "upload" (the account had nothing stored, so this
 // browser's choices become its), or "own" (this browser keeps its own look
 // and settings for this account, so only the dashboard is synced, #1020).
-export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "own" };
+// `replaced`: a change made here was left for a newer one the account had
+// from another device (#1024), so the page can say so.
+export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "own"; replaced?: boolean };
 
 // The script that runs before the theme script on every page load, with
 // the account's stored values (or { id: null } for a visitor), so the first
@@ -157,12 +159,19 @@ export function mirrorAccountPrefs(
       // its own look and settings for the account keeps them, changes and
       // all; only its own dashboard comes back (#1020).
       if (mark !== null) {
+        // A change the account never got, its session ended from
+        // elsewhere (#1022), is kept for when it signs in here again.
+        const was = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown } | null;
+        if (was && was.id === mark && Array.isArray(was.keys) && was.keys.length) {
+          const values: Record<string, string | null> = {};
+          for (const k of was.keys as string[]) values[k] = store.getItem(k);
+          store.setItem(pendingKey, JSON.stringify({ id: mark, keys: was.keys, base: was.base || {}, values }));
+        } else store.removeItem(pendingKey);
         const visitor = parse(store.getItem(visitorKey));
         if (store.getItem(ownKey) === mark) writeDashboard(visitor, []);
         else write(visitor);
         store.removeItem(visitorKey);
         store.removeItem(markKey);
-        store.removeItem(pendingKey);
       }
       return;
     }
@@ -176,15 +185,17 @@ export function mirrorAccountPrefs(
       if (Object.keys(prefs).length) store.setItem(prefsKey, JSON.stringify(prefs));
       else store.removeItem(prefsKey);
     };
+    let replaced = false;
     const boot = (state: AccountPrefsBoot["state"]) => {
       (window as unknown as { __ccAccountPrefs: AccountPrefsBoot }).__ccAccountPrefs = {
         id: data.id as string,
         values: data.values,
         state,
+        replaced,
       };
     };
     // What this account changed here that its copy may not have yet.
-    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown } | null;
+    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown; values?: unknown } | null;
     let unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
     if (pending && pending.id !== data.id) store.removeItem(pendingKey);
     // A change whose key the account has changed since, from elsewhere, is
@@ -200,11 +211,28 @@ export function mirrorAccountPrefs(
       if (fresh.length < unsent.length) {
         const keptBase: Record<string, unknown> = {};
         for (const k of fresh) if (k in base) keptBase[k] = base[k];
-        if (fresh.length) store.setItem(pendingKey, JSON.stringify({ id: data.id, keys: fresh, base: keptBase }));
+        if (fresh.length) store.setItem(pendingKey, JSON.stringify({ id: data.id, keys: fresh, base: keptBase, values: pending && pending.values }));
         else store.removeItem(pendingKey);
         unsent = fresh;
+        replaced = true;
       }
     }
+    // Changes kept from before this account was signed out here (#1022):
+    // put back once its copy is in, and sent.
+    const held = pending && pending.id === data.id && pending.values && typeof pending.values === "object" ? (pending.values as Record<string, unknown>) : null;
+    const putBack = () => {
+      if (!held) return;
+      for (const k of unsent) {
+        const v = held[k];
+        if (typeof v === "string") store.setItem(k, v);
+        else if (v === null) store.removeItem(k);
+      }
+      const now = parse(store.getItem(pendingKey)) as Record<string, unknown> | null;
+      if (now) {
+        delete now.values;
+        store.setItem(pendingKey, JSON.stringify(now));
+      }
+    };
     // This browser keeps its own look and settings for this account
     // (#1020): they stay as they are, and only the dashboard comes from the
     // account. Signing in, the browser's own dashboard is kept aside for
@@ -217,6 +245,7 @@ export function mirrorAccountPrefs(
         store.setItem(markKey, data.id);
       }
       if (data.values) writeDashboard(data.values as Record<string, string>, unsent);
+      putBack();
       boot("own");
       return;
     }
@@ -256,6 +285,7 @@ export function mirrorAccountPrefs(
     // browser's own are kept aside above, for when this account signs out.
     const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
     write(kept || own);
+    putBack();
     store.setItem(markKey, data.id);
     withoutGreetingName();
     boot(kept ? "ok" : "upload");

@@ -147,9 +147,11 @@ const LocaleContext = createContext<LocaleValue | null>(null);
 const LookContext = createContext<LookPrefs | null>(null);
 const FavoritesContext = createContext<FavoritesValue | null>(null);
 const MyDashboardContext = createContext<MyDashboardValue | null>(null);
-// Where a signed-in account's changes stand (#1022), for My account to say.
-const AccountSyncContext = createContext<AccountSyncState>("saved");
-export const useAccountSyncState = (): AccountSyncState => useContext(AccountSyncContext);
+// Where a signed-in account's changes stand (#1022), for My account to say,
+// with what the account said of one too big to keep (#1023).
+type AccountSyncStatus = { state: AccountSyncState; tooLarge: string | null };
+const AccountSyncContext = createContext<AccountSyncStatus>({ state: "saved", tooLarge: null });
+export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
 function useRequired<T>(ctx: Context<T | null>, name: string): T {
   const value = useContext(ctx);
@@ -485,6 +487,7 @@ export function PrefsProvider({
   // Any change to what's stored may need sending to the account (#637);
   // the sync reads the browser's copy once things settle.
   const { changed } = sync;
+  const syncStatus = useMemo(() => ({ state: sync.state, tooLarge: sync.tooLarge }), [sync.state, sync.tooLarge]);
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
   return (
@@ -493,8 +496,8 @@ export function PrefsProvider({
       <LookContext.Provider value={lookValue}>
         <FavoritesContext.Provider value={favoritesValue}>
         <MyDashboardContext.Provider value={myDashboardValue}>
-          <AccountSyncContext.Provider value={sync.state}>{children}</AccountSyncContext.Provider>
-          {sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
+          <AccountSyncContext.Provider value={syncStatus}>{children}</AccountSyncContext.Provider>
+          {sync.showTooLarge && sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
         </MyDashboardContext.Provider>
         </FavoritesContext.Provider>
       </LookContext.Provider>
