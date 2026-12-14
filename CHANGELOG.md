@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **A long name in the greeting wraps on a phone**, where it ran off the
+  right edge. (#1036)
 - **A board says only what it hides itself**: one with no apps, such as a
   kitchen's, said "1 app hidden from your dashboard" for an app hidden
   elsewhere. (#1026)
