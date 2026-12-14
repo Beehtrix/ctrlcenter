@@ -247,6 +247,12 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A push check's settings are about its job**: how to set its interval (how
+  often the job runs, 1440 for once a day) shows while the app is being added,
+  not only once it's saved; and under Advanced check settings it asks for the
+  interval alone, saying what it means for a job, where it offered a Timeout
+  and Retries a push check doesn't use and said "How often this app is
+  checked". (#873)
 - **Importing from Uptime Kuma says how often a push monitor expected its
   job**: a push monitor is added by hand, and the note said so without its
   interval, so you worked out that Kuma's 86400 seconds is 1440 minutes

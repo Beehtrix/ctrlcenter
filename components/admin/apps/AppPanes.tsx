@@ -125,18 +125,27 @@ function checkTypeHint(t: CheckType): string {
 }
 
 // A push-checked app's secret URL (#294), once the app is stored (the server
-// mints the token).
+// mints the token). How to set its interval shows before then too (#873),
+// while the app is being added.
 function PushUrl({ token }: { token: string }) {
   const origin = useOrigin();
-  if (!token) return <Hint>Add the app to get its push URL.</Hint>;
-  const url = origin ? `${origin}/api/push/${token}` : "";
+  const url = origin && token ? `${origin}/api/push/${token}` : "";
   return (
     <div className="flex flex-col gap-2">
-      <CopyUrlField label="Push URL" ariaLabel="Push URL" url={url} />
+      {token && <CopyUrlField label="Push URL" ariaLabel="Push URL" url={url} />}
       <Hint>
-        Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script — and
-        set the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run
-        plus a minute counts as down.
+        {token ? (
+          <>
+            Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script —
+            and set
+          </>
+        ) : (
+          <>
+            Add the app to get its push URL, for your job to call each time it runs. Set
+          </>
+        )}{" "}
+        the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run plus
+        a minute counts as down.
       </Hint>
     </div>
   );
@@ -394,28 +403,35 @@ export function AppMonitoring({
                 value={d.interval}
                 onChange={(e) => set({ ...d, interval: e.target.value })}
               />
-              <TextField
-                label="Timeout (s)"
-                type="number"
-                min={1}
-                max={60}
-                placeholder="5 (default)"
-                value={d.timeout}
-                onChange={(e) => set({ ...d, timeout: e.target.value })}
-              />
-              <TextField
-                label="Retries"
-                type="number"
-                min={0}
-                max={5}
-                placeholder="0 (default)"
-                value={d.retries}
-                onChange={(e) => set({ ...d, retries: e.target.value })}
-              />
+              {/* A push check sends nothing, so it has nothing to time or
+                  retry (#873). */}
+              {d.checkType !== "push" && (
+                <>
+                  <TextField
+                    label="Timeout (s)"
+                    type="number"
+                    min={1}
+                    max={60}
+                    placeholder="5 (default)"
+                    value={d.timeout}
+                    onChange={(e) => set({ ...d, timeout: e.target.value })}
+                  />
+                  <TextField
+                    label="Retries"
+                    type="number"
+                    min={0}
+                    max={5}
+                    placeholder="0 (default)"
+                    value={d.retries}
+                    onChange={(e) => set({ ...d, retries: e.target.value })}
+                  />
+                </>
+              )}
             </div>
             <Hint>
-              How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets
-              before it counts as down. Leave blank to use the defaults.
+              {d.checkType === "push"
+                ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
+                : "How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets before it counts as down. Leave blank to use the defaults."}
             </Hint>
             {watchesCert(d.checkType) && isHttps(d.url) && (
               <div className="mt-3">

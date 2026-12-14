@@ -75,3 +75,37 @@ describe("the app editor's check, on a name not found", () => {
     expect(screen.queryByRole("link", { name: "The documentation" })).toBeNull();
   });
 });
+
+// #873: a push check's interval, before the app is saved and under Advanced.
+describe("the app editor's push check", () => {
+  const push = (pushToken: string) =>
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Backups", url: "https://nas.lan", monitor: true, checkType: "push" }}
+        set={() => {}}
+        id={null}
+        status={undefined}
+        pushToken={pushToken}
+        checksOn
+        defaultInterval={5}
+        advancedOpen
+        onAdvancedOpen={() => {}}
+      />
+    );
+
+  it("says how to set the interval while the app is being added", () => {
+    push("");
+    expect(screen.queryByLabelText("Push URL")).toBeNull();
+    screen.getByText(/Add the app to get its push URL.*Set the interval under Advanced to how often it runs.*1440 for once a day/);
+  });
+
+  it("asks only for the interval under Advanced, and says what it means for a job", () => {
+    push("tok123");
+    screen.getByText(/Have your job call it each time it runs.*and set the interval under Advanced/);
+    screen.getByLabelText("Interval (min)");
+    expect(screen.queryByLabelText("Timeout (s)")).toBeNull();
+    expect(screen.queryByLabelText("Retries")).toBeNull();
+    screen.getByText(/^How often your job runs, in minutes/);
+    expect(screen.queryByText(/How often this app is checked/)).toBeNull();
+  });
+});
