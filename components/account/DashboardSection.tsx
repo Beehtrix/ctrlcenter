@@ -123,7 +123,7 @@ export default function DashboardSection({
                     </svg>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{c.name}</span>
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{c.name}</span>
                     <span className="block text-xs text-ink-55">A card on your home board</span>
                   </span>
                   <button type="button" aria-label={`Show ${c.name}`} onClick={() => showGroup(c.id)} className={buttonClasses("ghost", "sm")}>
@@ -135,8 +135,9 @@ export default function DashboardSection({
                 <li key={`app:${a.id}`} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
                   <Icon icon={a.icon} name={a.name} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{a.name}</span>
-                    {a.subtitle && <span className="block truncate text-xs text-ink-55">{a.subtitle}</span>}
+                    {/* As a favorite's (#1065): two lines each, a long word broken. */}
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{a.name}</span>
+                    {a.subtitle && <span className="line-clamp-2 text-xs text-ink-55 [overflow-wrap:anywhere]">{a.subtitle}</span>}
                   </span>
                   <button type="button" aria-label={`Show ${a.name}`} onClick={() => showApp(a.id)} className={buttonClasses("ghost", "sm")}>
                     Show

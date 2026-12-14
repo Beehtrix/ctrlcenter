@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **My account gives an app's name two lines on a phone**, where Home
+  Assistant read "Home As…", and the hidden list gives its descriptions two
+  lines too, as Favorites does; a long word, such as an address, breaks
+  rather than clips. (#1065)
 - **The welcome keeps its step and Skip on one line**: with a long name,
   "Step 2 of 3" and "Skip the rest" each wrapped onto two; the name gives
   way now. (#1034)

@@ -50,9 +50,10 @@ export default function FavoritesSection({ apps }: { apps: AccountApp[] }) {
                 <li key={id} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
                   <Icon icon={app.icon} name={app.name} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{app.name}</span>
+                    {/* Two lines each beside the buttons, a long word broken (#984, #1065). */}
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{app.name}</span>
                     {app.subtitle && (
-                      <span className="line-clamp-2 text-xs text-ink-55">{app.subtitle}</span>
+                      <span className="line-clamp-2 text-xs text-ink-55 [overflow-wrap:anywhere]">{app.subtitle}</span>
                     )}
                   </span>
                   <button type="button" aria-label={`Move ${app.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className={ICON_BUTTON}>
