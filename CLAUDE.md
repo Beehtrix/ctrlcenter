@@ -44,8 +44,8 @@ that wrote it.
 
 Scheduled runs start the developer with nobody at the keyboard
 ([docs/RUNS.md](docs/RUNS.md) lists them with their prompts). In the cloud:
-the **daily-run** skill four nights a week (the week's milestone on
-Tuesday, Thursday and Saturday, and on Sundays getting the release ready),
+the **daily-run** skill on the nights its scheduled task runs (the week's
+milestone, and on Sundays getting the release ready),
 the **contributions** skill every afternoon, for outside contributors' pull
 requests (#1014), and the **triage** skill every two hours, for what people
 outside the project opened or wrote. They push to `develop` only. On the

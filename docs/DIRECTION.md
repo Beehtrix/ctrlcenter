@@ -134,7 +134,8 @@ is built on Fable when it's design-heavy (the `fable` label) and on Opus
 otherwise; Fable hands over to Opus at about half the run's usage window
 (2026-12-11). To use less of the maintainer's usage, the daily run works
 on Tuesday, Thursday and Saturday nights, with Sunday's run getting the
-release ready (2026-12-11).
+release ready (2026-12-11). For 3.7.1's week it works every night, Monday
+to Saturday, with Sunday's getting 3.8.0 ready (2026-12-14).
 The calendar page, which is dull with no events, and other pages like it
 went to the week of December 14, built as pages. Whether pages become
 editable boards is decided once the editor's round is done (#842). And

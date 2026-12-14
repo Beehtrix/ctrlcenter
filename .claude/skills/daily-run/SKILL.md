@@ -110,9 +110,11 @@ pull requests included):
   the maintainer gets `needs-maintainer`.
 - **An issue someone claimed** with `/assign` is theirs now: leave it.
 
-## 4. The week's work (Tuesday, Thursday and Saturday)
+## 4. The week's work (any night but Sunday)
 
 The week's milestone is the one DIRECTION.md's table gives for this week.
+When its line names more than one (a mid-week release of fixes first, say),
+take them in the order it gives, each until the day it says.
 Take its open issues in the order its tracker issue lists them (or, with
 no tracker, the order the table names them), and for each:
 
