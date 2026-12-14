@@ -23,7 +23,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { isOutage, statusMessage } from "@/lib/status";
+import { isOutage, listNames, statusMessage } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -444,6 +444,17 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
   const down = monitored.filter((a) => isOutage(statuses!.get(a.id)!)).map((a) => a.name);
   const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
+  // When the words name apps, the names and what happened to them, as the
+  // message has them (what's down first, then an incident, then
+  // maintenance), so the names can give way to the ellipsis and not the
+  // verb (#917).
+  const named = !known
+    ? null
+    : down.length > 0
+      ? { names: listNames(down), verb: down.length === 1 ? "is down" : "are down" }
+      : incidents.length === 0 && maintenance.length > 0
+        ? { names: listNames(maintenance), verb: maintenance.length === 1 ? "is under maintenance" : "are under maintenance" }
+        : null;
   return (
     // On a phone the words stand beside the ring, so its row is the two of
     // them (#905: the ring sat under the world clocks with nothing beside
@@ -477,8 +488,17 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
         )}
       </div>
       <p className="max-w-[12.5em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
-        {/* The words name what's down (#917), in two lines at most. */}
-        <span className="line-clamp-2">{message}</span>
+        {/* The words name what's down (#917), in two lines at most: the
+            names on a line with what happened to them when they fit, else
+            on one of their own above it, cut short there. */}
+        {named ? (
+          <span className="flex flex-wrap gap-x-[0.3em] wall:justify-center">
+            <span className="max-w-full min-w-0 truncate">{named.names}</span>{" "}
+            <span className="whitespace-nowrap">{named.verb}</span>
+          </span>
+        ) : (
+          <span className="line-clamp-2">{message}</span>
+        )}
       </p>
     </div>
   );

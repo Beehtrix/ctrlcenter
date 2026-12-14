@@ -87,10 +87,12 @@ describe("Ambient", () => {
     render(<Ambient data={data()} apps={APPS} />);
     expect(screen.getByText("3")).toBeTruthy();
     expect(screen.getByText("of 4 up")).toBeTruthy();
-    expect(screen.getByText("Old NAS is down")).toBeTruthy();
+    // The latest ring's words.
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    expect(words()).toBe("Old NAS is down");
     statuses.map.set("plex", down);
     render(<Ambient data={data()} apps={APPS} />);
-    expect(screen.getByText("Plex and Old NAS are down")).toBeTruthy();
+    expect(words()).toBe("Plex and Old NAS are down");
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -124,8 +126,13 @@ describe("Ambient", () => {
     statuses.map.set("plex", down);
     statuses.map.set("ha", down);
     render(<Ambient data={data()} apps={APPS} />);
-    // The names in the words (#917), kept to two lines.
-    expect(screen.getByText("Plex, Old NAS and Home Assistant are down").className).toContain("line-clamp-2");
+    // The names in the words (#917), cut short on a line of their own if
+    // they must, never what happened to them.
+    const names = screen.getByText("Plex, Old NAS and Home Assistant");
+    expect(names.className).toContain("truncate");
+    expect(names.nextElementSibling?.textContent).toBe("are down");
+    expect(names.nextElementSibling?.className).not.toContain("truncate");
+    expect(names.parentElement!.textContent).toBe("Plex, Old NAS and Home Assistant are down");
   });
 
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {
