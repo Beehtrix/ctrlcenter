@@ -99,6 +99,14 @@ describe("Checks: every app's check (#589)", () => {
     screen.getByText("4 apps · 3 checked · 1 down");
   });
 
+  // #1074: before /api/status answers, every app read as never checked.
+  it("says each app is being checked until the statuses come", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url === "/api/status" ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ ok: true })))));
+    mount();
+    await waitFor(() => expect(row("plex").textContent).toContain("Checking"));
+    expect(screen.queryByText("Waiting for its first check")).toBeNull();
+  });
+
   it("leads from each row to that app's editor, on Monitoring", () => {
     mount();
     expect(screen.getByRole("link", { name: "NAS" }).getAttribute("href")).toBe("/admin/apps?edit=nas&section=monitoring");
@@ -140,7 +148,7 @@ describe("Checks: the narrow rows", () => {
       ],
     }).apps;
     const down = { up: false, status: null, ms: 3, reason: "The server refused the lookup" };
-    render(<ChecksTable apps={apps} statuses={new Map([["pihole", down]])} checksOn siteInterval={5} />);
+    render(<ChecksTable apps={apps} statuses={new Map([["pihole", down]])} loaded checksOn siteInterval={5} />);
     // Under the name, the rule isn't cut short.
     const rule = within(row("pihole")).getByText("DNS · 127.0.0.1 resolves nas.home.lan · every 5 min");
     expect(rule.className).not.toContain("truncate");
@@ -162,7 +170,7 @@ describe("Checks: a proxy's error passing as up", () => {
       ],
     }).apps;
     const gateway = { up: true, status: 502, ms: 9, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" };
-    render(<ChecksTable apps={apps} statuses={new Map([["sonarr", gateway], ["radarr", gateway]])} checksOn siteInterval={5} />);
+    render(<ChecksTable apps={apps} statuses={new Map([["sonarr", gateway], ["radarr", gateway]])} loaded checksOn siteInterval={5} />);
     expect(within(row("sonarr")).getAllByText("Passing on its proxy's 502")).not.toHaveLength(0);
     expect(within(row("radarr")).queryByText("Passing on its proxy's 502")).toBeNull();
   });

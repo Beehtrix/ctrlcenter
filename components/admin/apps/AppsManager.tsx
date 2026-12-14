@@ -79,7 +79,7 @@ export default function AppsManager({
   const confirm = useConfirm();
 
   // Each app's live state, for its row and its editor.
-  const { statuses, recheck } = useLiveAppStatuses(statusChecksEnabled);
+  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // The app last opened or added stays in the list whatever the filter says
@@ -303,7 +303,7 @@ export default function AppsManager({
             <>
               {statusChecksEnabled && draft.monitor && <StateDot status={statuses.get(target.id)} />}
               <span className="truncate">
-                {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id))} · ` : ""}
+                {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id), statusesLoaded)} · ` : ""}
                 {host(draft.url)}
               </span>
             </>
@@ -354,13 +354,14 @@ export default function AppsManager({
           {
             id: "monitoring",
             label: "Monitoring",
-            summary: appSummaries(draft, statusChecksEnabled, openId ? statuses.get(openId) : undefined).monitoring,
+            summary: appSummaries(draft, statusChecksEnabled, openId ? statuses.get(openId) : undefined, statusesLoaded).monitoring,
             content: (
               <AppMonitoring
                 d={draft}
                 set={set}
                 id={openId}
                 status={openId ? statuses.get(openId) : undefined}
+                statusLoaded={statusesLoaded}
                 pushToken={openApp?.pushToken ?? ""}
                 checksOn={statusChecksEnabled}
                 defaultInterval={statusInterval}
@@ -601,8 +602,8 @@ export default function AppsManager({
                     <>
                       <StateDot status={status} />
                       {/* Wraps: "Waiting for its first check" was cut short (#934). */}
-                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status)}</span>
-                      <span className="sr-only @[30rem]:hidden">{stateWord(status)}</span>
+                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status, statusesLoaded)}</span>
+                      <span className="sr-only @[30rem]:hidden">{stateWord(status, statusesLoaded)}</span>
                     </>
                   )}
                 </span>

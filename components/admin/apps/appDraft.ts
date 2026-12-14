@@ -284,9 +284,10 @@ export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)
 
 // A row's and the editor's one-word read of a live status. A push app has
 // none until its first ping (#766), and its waiting reads as every page
-// says it (#873).
-export function stateWord(status: AppStatus | undefined): string {
-  if (!status) return WAITING_WORDS;
+// says it (#873). `loaded`: whether the statuses have come; until then an
+// app without one is being checked (#1074), as the status pages say.
+export function stateWord(status: AppStatus | undefined, loaded: boolean): string {
+  if (!status) return loaded ? WAITING_WORDS : "Checking";
   if (status.up) return status.warning ? "Warning" : "Up";
   return status.maintenance ? "Maintenance" : "Down";
 }
@@ -304,13 +305,13 @@ export function stateDetail(status: AppStatus | undefined): string {
 }
 
 // The line under each section's name: what it holds as it stands.
-export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined) {
+export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded = false) {
   const details = [d.subtitle.trim(), d.groupName.trim()].filter(Boolean).join(" · ") || host(d.url) || "Name and address";
   const monitoring = !d.monitor
     ? "Not checked"
     : !checksOn
       ? `${checkLabel(d.checkType)} · checks are off`
-      : `${checkLabel(d.checkType)} · ${stateWord(status).toLowerCase()}`;
+      : `${checkLabel(d.checkType)} · ${stateWord(status, loaded).toLowerCase()}`;
   const wake = d.mac.trim() ? normalizeMac(d.mac) : "Off";
   return { details, monitoring, wake };
 }

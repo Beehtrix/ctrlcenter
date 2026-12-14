@@ -15,6 +15,7 @@ const mount = (status: { up: boolean; status: number | null; ms: number }, expec
       set={() => {}}
       id={null}
       status={status}
+      statusLoaded
       pushToken=""
       checksOn
       defaultInterval={5}
@@ -50,6 +51,7 @@ describe("the app editor's check, on a name not found", () => {
         set={() => {}}
         id="plex"
         status={status}
+        statusLoaded
         pushToken=""
         checksOn
         defaultInterval={5}
@@ -85,6 +87,7 @@ describe("the app editor's push check", () => {
         set={() => {}}
         id={null}
         status={undefined}
+        statusLoaded
         pushToken={pushToken}
         checksOn
         defaultInterval={5}
@@ -121,6 +124,7 @@ describe("the app editor's ping check, when it fails", () => {
         set={() => {}}
         id="router"
         status={{ up: false, status: null, ms: 5, reason }}
+        statusLoaded
         pushToken=""
         checksOn
         defaultInterval={5}

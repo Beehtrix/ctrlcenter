@@ -168,7 +168,7 @@ function pingNextStep(reason: string | undefined): string | null {
 
 // How the app stands now and how it has held up: the live state, and the
 // last 30 days as the status page draws them.
-function Uptime({ id, status, checkType }: { id: string; status: AppStatus | undefined; checkType: CheckType }) {
+function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: boolean; checkType: CheckType }) {
   const { timezone, zoneTag } = useLocalePrefs();
   const [history, setHistory] = useState<{ points: BarPoint[]; uptime: number | null; since: number | null } | null>(null);
   const load = useCallback(
@@ -199,7 +199,7 @@ function Uptime({ id, status, checkType }: { id: string; status: AppStatus | und
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
         <span className="flex items-center gap-2 font-medium text-ink-90">
           <StateDot status={status} />
-          {stateWord(status)}
+          {stateWord(status, loaded)}
           {stateDetail(status) && <span className="font-normal text-ink-50">· {stateDetail(status)}</span>}
         </span>
         <span className="text-xs text-ink-50">
@@ -243,6 +243,7 @@ export function AppMonitoring({
   set,
   id,
   status,
+  statusLoaded,
   pushToken,
   checksOn,
   defaultInterval,
@@ -252,6 +253,9 @@ export function AppMonitoring({
   // The stored app's id, or null for one being added.
   id: string | null;
   status: AppStatus | undefined;
+  // Whether the statuses have come (#1074): until then, no state is
+  // "Checking", not waiting for a first check.
+  statusLoaded: boolean;
   pushToken: string;
   // Whether status checks are on at all, and their interval (minutes).
   checksOn: boolean;
@@ -282,7 +286,7 @@ export function AppMonitoring({
               .
             </p>
           ) : (
-            id && <Uptime id={id} status={status} checkType={d.checkType} />
+            id && <Uptime id={id} status={status} loaded={statusLoaded} checkType={d.checkType} />
           )}
           <SelectField
             label="Check method"

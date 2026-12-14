@@ -12,11 +12,11 @@ import { useAppStatuses } from "../apps/useAppStatuses";
 export default function ChecksPage() {
   const { draft, items } = useAdmin();
   const { statusChecks, statusInterval } = draft.settings;
-  const statuses = useAppStatuses(statusChecks);
+  const { statuses, loaded } = useAppStatuses(statusChecks);
   return (
     <AdminPageFrame page="checks" save={draft}>
       <MonitoringSection d={draft} only="checks" />
-      <ChecksTable apps={items.apps} statuses={statuses} checksOn={statusChecks} siteInterval={statusInterval} />
+      <ChecksTable apps={items.apps} statuses={statuses} loaded={loaded} checksOn={statusChecks} siteInterval={statusInterval} />
     </AdminPageFrame>
   );
 }

@@ -13,11 +13,14 @@ import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } f
 export default function ChecksTable({
   apps,
   statuses,
+  loaded,
   checksOn,
   siteInterval,
 }: {
   apps: AppItem[];
   statuses: Map<string, AppStatus>;
+  // Whether the statuses have come (#1074).
+  loaded: boolean;
   checksOn: boolean;
   siteInterval: number;
 }) {
@@ -130,7 +133,7 @@ export default function ChecksTable({
                           <span className="flex h-5 items-center">
                             <StateDot status={status} />
                           </span>
-                          {stateWord(status)}
+                          {stateWord(status, loaded)}
                         </span>
                         {stateDetail(status) && (
                           <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>
