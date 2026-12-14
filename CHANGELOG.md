@@ -43,6 +43,11 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **The welcome counts its steps the same each time**: opened again after
+  its password was chosen, "Step 2 of 3" became "Step 2 of 2", and where a
+  passkey can be made the count went up a moment after the page opened. The
+  password now comes before the counted steps, and the count shows once it
+  is known. (#1062)
 - **The Help covers the guided setup and your first password**: it said
   nothing of the setup a new install opens on, of **Continue setup** on the
   home page, or that the password in your `.env` file is only a starting

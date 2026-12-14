@@ -54,19 +54,26 @@ function Flow({
 }) {
   // Whether a passkey can be made here (#573), as the passkey list judges
   // it: a secure page, at a domain name, where the server expects it, in a
-  // browser that has them. Known after mount; the step is left out else.
-  const [passkeysHere, setPasskeysHere] = useState(false);
+  // browser that has them. Known after mount (null till then); the step is
+  // left out else.
+  const [passkeysHere, setPasskeysHere] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!window.isSecureContext || !browserSupportsWebAuthn()) return;
+    if (!window.isSecureContext || !browserSupportsWebAuthn()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- what the browser can do, known only after mount
+      setPasskeysHere(false);
+      return;
+    }
     let live = true;
     void fetch("/api/passkeys")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { host?: string; origin?: string } | null) => {
-        if (!live || !data?.host) return;
-        const obstacle = passkeyObstacle({ secure: true, supported: true, host: data.host, expectedOrigin: data.origin, origin: window.location.origin });
-        setPasskeysHere(obstacle === null);
+        if (!live) return;
+        setPasskeysHere(
+          Boolean(data?.host) &&
+            passkeyObstacle({ secure: true, supported: true, host: data!.host!, expectedOrigin: data!.origin, origin: window.location.origin }) === null
+        );
       })
-      .catch(() => undefined);
+      .catch(() => live && setPasskeysHere(false));
     return () => {
       live = false;
     };
@@ -83,7 +90,14 @@ function Flow({
   const { favorites } = useFavorites();
   const index = steps.indexOf(at);
   const next = () => setAt(steps[Math.min(index + 1, steps.length - 1)]);
-  const counted = steps.length - 1;
+  // The steps counted are the ones that can be skipped (#1062): the
+  // password comes before them, so the count is the same whether or not
+  // it's still to choose, as when the welcome is opened again after it.
+  // Shown once it's known whether a passkey is one of them, so it doesn't
+  // change as you read it.
+  const counted: StepId[] = steps.filter((s) => s !== "password" && s !== "done");
+  const place = counted.indexOf(at);
+  const known = passkeysHere !== null;
 
   // Left part-way, past its password, the welcome is set aside as if
   // skipped (#1047): it came back on every new browser until finished. One
@@ -123,7 +137,15 @@ function Flow({
         {/* A long name gives way, not the step or Skip (#1034). */}
         <span data-welcome-step className="flex min-w-0 whitespace-nowrap">
           <span className="truncate">Welcome, {name}</span>
-          <span className="shrink-0">&nbsp;· Step {index + 1} of {counted}</span>
+          {at === "password" ? (
+            <span className="shrink-0">&nbsp;· Before you start</span>
+          ) : (
+            known && (
+              <span className="shrink-0">
+                &nbsp;· Step {place + 1} of {counted.length}
+              </span>
+            )
+          )}
         </span>
         {/* The password comes first and can't be skipped; the rest can. */}
         {at !== "password" && (
@@ -132,10 +154,9 @@ function Flow({
           </button>
         )}
       </div>
-      <ol aria-hidden className="-mt-3 flex gap-1.5">
-        {Array.from({ length: counted }, (_, i) => (
-          <li key={i} className={`h-1 flex-1 rounded-full ${i <= index ? "bg-[var(--accent-from)]" : "bg-fg/10"}`} />
-        ))}
+      <ol aria-hidden className="-mt-3 flex min-h-1 gap-1.5">
+        {known &&
+          counted.map((s, i) => <li key={s} className={`h-1 flex-1 rounded-full ${i <= place ? "bg-[var(--accent-from)]" : "bg-fg/10"}`} />)}
       </ol>
       <div className="space-y-2">
         <h1 id="welcome-step" ref={heading} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none sm:text-3xl">

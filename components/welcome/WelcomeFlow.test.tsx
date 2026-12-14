@@ -75,7 +75,9 @@ describe("the welcome (#644)", () => {
     const user = userEvent.setup();
     mount({ choosePassword: true });
     expect(heading()).toBe("Choose your password");
-    expect(stepLine()).toBe("Welcome, Sam · Step 1 of 3");
+    // The password comes before the steps, which are counted the same
+    // when the welcome opens again after it (#1062).
+    expect(stepLine()).toBe("Welcome, Sam · Before you start");
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
     await user.type(screen.getByLabelText("The password you were given"), "given-password-1");
     await user.type(screen.getByLabelText("Your new password"), "my-own-password-1");
@@ -88,6 +90,7 @@ describe("the welcome (#644)", () => {
     expect(sent.find((s) => s.url === "/api/password")?.body).toEqual({ current: "given-password-1", next: "my-own-password-1" });
     expect(heading()).toBe("Pick a look");
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    expect(stepLine()).toBe("Welcome, Sam · Step 1 of 2");
   });
 
   it("goes through a look and pins to the end, which ends the welcome", async () => {
@@ -145,6 +148,9 @@ describe("the welcome (#644)", () => {
     webAuthn = true;
     Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
     mount({ policy: "none" });
+    // Not counted until it's known whether a passkey is a step, so the
+    // count doesn't change as it's read (#1062).
+    expect(stepLine()).toBe("Welcome, Sam");
     await waitFor(() => expect(stepLine()).toBe("Welcome, Sam · Step 1 of 2"));
     await user.click(screen.getByRole("button", { name: "Skip" }));
     expect(heading()).toBe("Add a passkey");
