@@ -142,7 +142,15 @@ export function StatusSummary({
 }) {
   const statuses = useContext(StatusContext);
   const incidents = useActiveIncidents();
-  if (!statuses || statuses.size === 0) return null;
+  // Until the first poll, its room, with nothing said in it: the card is its
+  // full height from the first paint, so the board's layout doesn't move
+  // when the words come (#957).
+  if (!statuses || statuses.size === 0)
+    return apps.length > 0 ? (
+      <div aria-hidden className={SUMMARY_VARIANTS[variant]}>
+        <span className="invisible">{"\u00a0"}</span>
+      </div>
+    ) : null;
   const monitored = apps.filter((a) => statuses.has(a.id));
   if (monitored.length === 0) return null;
   const downNames = monitored

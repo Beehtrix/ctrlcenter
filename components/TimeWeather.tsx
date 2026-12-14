@@ -40,7 +40,10 @@ export default function TimeWeather({
   }, [showClock]);
 
   const { weather, location, units } = useLiveWeather(initial, weatherEnabled);
-  const time = now ? timeString(now, timezone) : " ";
+  // Before the clock's first tick, a space that keeps the line's height, so
+  // the card is its full height from the first paint and the board's
+  // layout doesn't move under it (#957).
+  const time = now ? timeString(now, timezone) : "\u00a0";
   const date = now ? shortDate(now, timezone) : initialDate;
   const showWeather = weatherEnabled && weather;
   // The weather's place, whole, as it was picked ("Chicago, Illinois, US"),
