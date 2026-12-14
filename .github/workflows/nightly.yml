@@ -63,10 +63,10 @@ jobs:
           fi
           # CI on this exact commit, as scripts/release.sh asks: a push's run,
           # or the one started after Dependabot's group merges itself (#812).
-          # Asked of CI's own runs: a commit's other runs (Assign, every few
-          # minutes) can push CI past any page of all of them.
+          # Of CI's own runs, not every workflow's: the Assign workflow's
+          # runs on develop's tip crowded CI's out of the first twenty.
           ci=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=develop&per_page=20" \
-            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0] | if . == null then "not found" else "\(.status) \(.conclusion // "")" end')
+            --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and (.event == "push" or .event == "workflow_dispatch"))][0] | if . == null then "not found" else "\(.status) \(.conclusion // "")" end')
           if [ "$ci" != "completed success" ]; then
             echo "CI on ${SHA:0:7} is ${ci}: no nightly from it."
             echo "build=false" >> "$GITHUB_OUTPUT"
