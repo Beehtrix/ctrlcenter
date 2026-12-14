@@ -86,10 +86,12 @@ export default function ChecksTable({
               return (
                 <tr key={app.id} data-check={app.id} className="border-t border-fg/10 align-top">
                   <th scope="row" className="px-2 py-2.5 font-medium">
-                    <Link href={checkHref(app.id)} className="block truncate underline-offset-2 hover:underline">
+                    <Link href={checkHref(app.id)} className="block underline-offset-2 [overflow-wrap:anywhere] hover:underline">
                       {app.name}
                     </Link>
-                    {/* Narrow: the other columns, as one line under the name. */}
+                    {/* Narrow: the other columns under the name, wrapping
+                        rather than cut to a few letters, so two checks of
+                        one server read apart (#896). */}
                     <span className="block text-xs font-normal text-ink-50 [overflow-wrap:anywhere] @[46rem]:hidden">
                       {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase()}` : "Not checked"}
                     </span>
@@ -112,21 +114,28 @@ export default function ChecksTable({
                       Not checked: no status dot, no row on the status page, no alerts.
                     </td>
                   )}
-                  {/* Wide, the detail ("HTTP 200 · 103 ms") wraps under the word
-                      rather than running past the column (#748). */}
-                  <td className="px-2 py-2.5 text-right whitespace-nowrap @[46rem]:text-left @[46rem]:whitespace-normal">
+                  {/* The detail ("HTTP 200 · 103 ms", or why it's down) wraps
+                      under the word rather than running past the column
+                      (#748), on a phone too, where a down row said only
+                      "Down" (#896). */}
+                  <td className="px-2 py-2.5 text-right @[46rem]:text-left">
                     {!app.monitor ? (
                       <span className="text-ink-50">Off</span>
                     ) : !checksOn ? (
                       <span className="text-ink-50">Checks are off</span>
                     ) : (
-                      <>
-                        <span className="inline-flex items-center gap-2">
-                          <StateDot status={status} />
+                      <span className="flex flex-col items-end gap-0.5 @[46rem]:items-start">
+                        <span className="flex items-start gap-2">
+                          {/* On the word's first line when it wraps. */}
+                          <span className="flex h-5 items-center">
+                            <StateDot status={status} />
+                          </span>
                           {stateWord(status, app.checkType)}
                         </span>
-                        {stateDetail(status) && <span className="hidden pl-[1.125rem] text-xs text-ink-50 @[46rem]:block">{stateDetail(status)}</span>}
-                      </>
+                        {stateDetail(status) && (
+                          <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>
+                        )}
+                      </span>
                     )}
                   </td>
                 </tr>

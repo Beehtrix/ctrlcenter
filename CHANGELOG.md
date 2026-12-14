@@ -247,6 +247,13 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **Admin → Monitors on a phone or a tablet keeps each check's rule whole and
+  says why an app is down**: the line under an app's name was cut after a few
+  words ("DNS · 127.0.0.1 resolves ho…"), so two checks of one server read the
+  same; a down app said only "Down", where a computer's screen gives the
+  reason; and "Waiting for the first ping" ran past the card's edge. The rule
+  now wraps, and each row gives what its last check got, as it does on a wider
+  screen. (#896, #873, #875)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could

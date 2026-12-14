@@ -130,6 +130,28 @@ describe("Checks: every app's check (#589)", () => {
   });
 });
 
+// #896: a phone or a tablet gets the table's narrow form.
+describe("Checks: the narrow rows", () => {
+  it("keeps the rule whole and says why an app is down", () => {
+    const apps = configSchema.parse({
+      apps: [
+        { id: "pihole", name: "Pi-hole", url: "http://127.0.0.1", checkType: "dns", dnsName: "nas.home.lan" },
+        { id: "job", name: "Quick job", url: "https://backup.lan", checkType: "push" },
+      ],
+    }).apps;
+    const down = { up: false, status: null, ms: 3, reason: "The server refused the lookup" };
+    render(<ChecksTable apps={apps} statuses={new Map([["pihole", down]])} checksOn siteInterval={5} />);
+    // Under the name, the rule isn't cut short.
+    const rule = within(row("pihole")).getByText("DNS · 127.0.0.1 resolves nas.home.lan · every 5 min");
+    expect(rule.className).not.toContain("truncate");
+    // The reason, at every width.
+    const reason = within(row("pihole")).getByText("The server refused the lookup");
+    expect(reason.className).not.toMatch(/(^| )hidden/);
+    // A long word wraps in its column rather than running past the card.
+    expect(row("job").querySelector("td:last-child")!.className).not.toContain("whitespace-nowrap");
+  });
+});
+
 // #667: beside the "Any response" rule that lets a proxy's error pass.
 describe("Checks: a proxy's error passing as up", () => {
   it("says so beside the rule, only for any response", () => {
