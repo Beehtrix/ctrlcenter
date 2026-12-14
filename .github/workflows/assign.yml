@@ -17,12 +17,18 @@ name: Assign
 # until triage lifts the label once they're under the limit again. One
 # closed without merging frees the issues it claimed (#1018).
 #
-# The pull requests are looked at every half hour, not as they open and
-# close: GitHub keeps `pull_request_target` off on public repositories by
-# default, so the jobs it started never ran (#1068).
+# The pull requests are looked at whenever CI finishes (on a pull request or
+# develop), when triage starts a pass every two hours, and on a half-hourly
+# schedule, not as they open and close: GitHub keeps `pull_request_target`
+# off on public repositories by default, so the jobs it started never ran
+# (#1068). The schedule is only a backup: GitHub started this repository's
+# schedules 12 to 17 hours late in December 2026, and this one not at all.
 on:
   issue_comment: # zizmor: ignore[dangerous-triggers] the comment reaches the script only through env, and nothing is checked out
     types: [created]
+  workflow_run: # zizmor: ignore[dangerous-triggers] nothing from the triggering run is used: each pass reads the open pull requests from the API, and nothing is checked out
+    workflows: [CI]
+    types: [completed]
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
@@ -183,7 +189,7 @@ jobs:
   # every open one again, so one whose base moves there, or whose text gains
   # a keyword, is taken up, and claiming again changes nothing.
   claim:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -320,7 +326,7 @@ jobs:
   # workflow's two weeks run out. The ones closed in the last six hours, so a
   # pass GitHub runs late still finds them; one already freed holds nothing.
   free:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     permissions:
       issues: write

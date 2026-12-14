@@ -30,6 +30,7 @@ Cloud sessions reach GitHub through `gh api` (REST) only: `gh issue`,
 | Search issues | `gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue <words>'` (open and closed) |
 | A pull request | `gh api $R/pulls/N` (`head.sha`, `maintainer_can_modify`, `mergeable`), its files `gh api "$R/pulls/N/files?per_page=100"`, its diff `gh api $R/pulls/N -H 'Accept: application/vnd.github.v3.diff'` |
 | Start a newcomer's CI | `gh api -X POST $R/actions/runs/<id>/approve` |
+| Start the Assign workflow's pass | `gh api -X POST $R/actions/workflows/assign.yml/dispatches -f ref=develop` |
 
 A pull request's CI, by its head commit:
 
@@ -177,6 +178,9 @@ pull request GitHub refuses, is always this: it's a setting.
 
 ## Ours to tend
 
+- **Claims** (#1068): start the Assign workflow's pass (Commands), so an
+  outside pull request's claims and a closed one's frees land within the
+  two hours even when GitHub runs its schedule late, as it has.
 - **A pull request waiting its turn** (`claim limit`, #1015): count what
   its author holds (below). While they hold fewer than their limit, take
   the label off their oldest waiting pull request
