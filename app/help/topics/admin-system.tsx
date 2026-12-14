@@ -311,7 +311,10 @@ export function Backup() {
             <Code>docker.yaml</Code> with a <Code>host</Code> and{" "}
             <Code>port</Code> becomes a Docker integration; one reached
             through a <Code>socket</Code> on Homepage&apos;s machine stays
-            behind, since CtrlCenter&apos;s container can&apos;t reach it. A key written as{" "}
+            behind, since CtrlCenter&apos;s container can&apos;t reach it, and
+            so does one without its port, each with a link to connect it by
+            hand. One Homepage reached with TLS certificates comes unpicked:
+            CtrlCenter reads Docker without them. A key written as{" "}
             <Code>{"{{HOMEPAGE_VAR_NAME}}"}</Code> comes in as{" "}
             <Code>{"${HOMEPAGE_VAR_NAME}"}</Code>: give CtrlCenter&apos;s
             container the same variable. Homepage&apos;s information widgets

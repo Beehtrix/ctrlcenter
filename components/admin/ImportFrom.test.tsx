@@ -89,7 +89,15 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(screen.getByRole("button", { name: "Added" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Start over" })).toHaveProperty("disabled", true);
     // Kept for the page the reload brings (#739).
-    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toEqual({ apps: 1, bookmarks: 0, integrations: 1, channels: 0 });
+    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toEqual({
+      apps: 1,
+      bookmarks: 0,
+      integrations: 1,
+      channels: 0,
+      // What was left behind, said again after it (#914).
+      left: PREVIEW.skipped,
+      leftMore: 0,
+    });
     sessionStorage.clear();
   });
 
@@ -138,12 +146,67 @@ describe("Bring in from another dashboard (#544)", () => {
     );
     await user.type(screen.getByLabelText("Or paste a file"), "x");
     await user.click(screen.getByRole("button", { name: "Read" }));
-    expect(await screen.findByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
+    // No more start picked than fit (#914): all of them were, past the room.
+    const integrations = await screen.findByRole("group", { name: /Integrations/ });
+    expect(within(integrations).getAllByRole("checkbox").slice(1).map((c) => (c as HTMLInputElement).checked)).toEqual([true, false]);
+    expect(screen.getByText("Only 1 more integration fits, as CtrlCenter keeps 50: the first starts picked.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);
+    await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));
+    expect(screen.getByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
     // Held, it says what to do rather than offering to add (#914).
     expect(screen.getByRole("button", { name: "Unpick 1 integration" })).toHaveProperty("disabled", true);
-    await user.click(within(screen.getByRole("group", { name: /Integrations/ })).getByRole("checkbox", { name: /sonarr2/ }));
-    expect(screen.queryByText(/more integration fits/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);
+    await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));
+    expect(screen.queryByText(/Unpick 1\./)).toBeNull();
+  });
+
+  // #914: a Docker host reached with TLS was ticked though its row said it
+  // wouldn't work; a socket left behind had no way on; and after Add it
+  // wasn't mentioned again.
+  it("holds what won't work as it comes, links to where to connect what's left, and says it again after the reload", async () => {
+    const user = userEvent.setup();
+    const docker = (ref: string, name: string, held = false) => ({
+      ref,
+      type: "docker" as const,
+      name,
+      url: `http://${name}:2375`,
+      username: "",
+      password: "",
+      apiKey: "",
+      ...(held ? { held: true, note: "Homepage reached it with TLS certificates." } : {}),
+    });
+    const left = { what: "The Docker host local", why: "It's a socket on Homepage's machine.", page: "integrations" as const };
+    previewed = { ...PREVIEW, apps: [], integrations: [docker("integration:0", "nas"), docker("integration:1", "secure", true)], skipped: [left] };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const integrations = await screen.findByRole("group", { name: /Integrations/ });
+    const [kind, nas, secure] = within(integrations).getAllByRole("checkbox") as HTMLInputElement[];
+    expect([kind.checked, nas.checked, secure.checked]).toEqual([true, true, false]);
+    const skipped = screen.getByText(/Not brought in: 1/).closest("details")!;
+    expect(within(skipped).getByRole("link", { name: "Open Integrations" }).getAttribute("href")).toBe("/admin/integrations");
+    await user.click(screen.getByRole("button", { name: "Add 1 item" }));
+    await screen.findByText(/Reloading/);
+    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toMatchObject({ left: [left], leftMore: 0 });
+  });
+
+  it("says after the reload what was left behind", async () => {
+    sessionStorage.setItem(
+      "ctrlcenter:imported",
+      JSON.stringify({ apps: 0, bookmarks: 0, integrations: 1, channels: 0, left: [{ what: "The Docker host local", why: "It's a socket.", page: "integrations" }], leftMore: 0 })
+    );
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const note = await screen.findByRole("status");
+    expect(within(note).getByText(/Not brought in: 1/).closest("details")?.open).toBe(true);
+    expect(note.textContent).toContain("The Docker host local: It's a socket.");
+    sessionStorage.clear();
   });
 
   // #934: the held button said "Nothing picked" whatever left nothing to add.
@@ -274,6 +337,24 @@ describe("Bring in Uptime Kuma's checks (#662)", () => {
     await user.click(within(screen.getByRole("group", { name: /Apps/ })).getByRole("checkbox", { name: /Grafana/ }));
     await user.click(screen.getByRole("button", { name: "Add 2 items" }));
     expect(sent.at(-1)?.body).toMatchObject({ layout: true });
+  });
+
+  // #914: the offer named two groups and dropped a third without a word,
+  // its apps all here already.
+  it("says which of the file's groups the layout offer leaves out, and why", async () => {
+    const user = userEvent.setup();
+    const tools = { ...PREVIEW.apps[0], ref: "app:2", name: "Grafana", url: "https://grafana.lan", group: "Tools" };
+    const net = { ...PREVIEW.apps[0], ref: "app:3", name: "Router", url: "https://router.lan", group: "Network", exists: true };
+    previewed = { ...PREVIEW, apps: [PREVIEW.apps[0], tools, net], integrations: [], layoutGroups: ["Media", "Tools", "Network"] };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    await screen.findByRole("checkbox", { name: /Lay out the home page as Homepage had it/ });
+    expect(screen.getByText(/Network isn't among them: its apps are here already\./)).toBeTruthy();
   });
 
   // Flame (#756): a database or a zip goes as its bytes, and an icon that

@@ -173,6 +173,19 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **Bringing in Homepage's Docker hosts picks only what can come in, and
+  remembers what didn't.** No more integrations start picked than fit,
+  where all of them were and each had to be unpicked by hand; a host
+  Homepage reached with TLS starts unpicked, as its row says it won't work
+  as it is; a host without a port is left behind with why, where it
+  refused the whole file; and what's left behind, a socket host among it,
+  links to Integrations to connect it by hand and is listed again after
+  **Add**. Long host names no longer all read the same, cut at 60
+  characters: they're cut in the middle and numbered if they'd still
+  match. What each host needs is said once, not on every row, without
+  saying Homepage used a socket proxy, and the offer to lay out the home
+  page says which of the file's groups it leaves out, and why. Docker's
+  icon is its blue whale, where it was a dark or white blob. (#914)
 - **Folded groups sit close together on a phone.** Each folded group's
   heading on the home page stood about 85px below the last; now they read
   as a list. A long group name wraps beside its "12 apps", which no longer

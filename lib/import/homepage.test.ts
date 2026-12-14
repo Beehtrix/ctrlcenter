@@ -341,13 +341,57 @@ secret:
 
   it("makes a Docker integration of each host and port, and says why a socket stays behind", () => {
     const p = read([{ name: "docker.yaml", text: DOCKER }]);
-    expect(p.files).toEqual([{ name: "docker.yaml", as: "Homepage Docker hosts" }]);
+    expect(p.files.map((f) => f.as)).toEqual(["Homepage Docker hosts"]);
     expect(p.integrations.map((i) => [i.type, i.name, i.url])).toEqual([
       ["docker", "my-docker", "http://dockerproxy:2375"],
       ["docker", "nas", "http://192.168.1.20:2375"],
     ]);
     expect(p.skipped.map((s) => s.what)).toEqual(["The Docker host local", "The Docker host secret"]);
     expect(p.skipped[0].why).toContain("socket proxy");
+    // With the way to connect one by hand (#914).
+    expect(p.skipped.map((s) => s.page)).toEqual(["integrations", "integrations"]);
+    // What every host needs is said once, under the file, and not that
+    // Homepage read it through a socket proxy (#914).
+    expect(p.integrations.map((i) => i.note)).toEqual([undefined, undefined]);
+    expect(p.files[0].notes).toEqual([
+      "Each host is read where Homepage read it, at its host and port: Docker's own API there, or a socket proxy that allows CONTAINERS=1.",
+    ]);
+  });
+
+  // #914: one without a port refused the whole file.
+  it("leaves a host without a port behind, saying why, and brings the rest", () => {
+    const p = read([{ name: "docker.yaml", text: "nas:\n  host: 192.168.1.20\nmy-docker:\n  host: dockerproxy\n  port: 2375\n" }]);
+    expect(p.files[0].as).toBe("Homepage Docker hosts");
+    expect(p.integrations.map((i) => i.name)).toEqual(["my-docker"]);
+    expect(p.skipped).toEqual([
+      {
+        what: "The Docker host nas",
+        why: "It names no port: connect it as a Docker integration by hand, at the port Docker or its socket proxy listens on.",
+        page: "integrations",
+      },
+    ]);
+  });
+
+  // #914: a host with TLS was ticked though its row said it wouldn't work.
+  it("holds a host reached with TLS, saying why", () => {
+    const p = read([{ name: "docker.yaml", text: "secure:\n  host: 10.0.0.2\n  port: 2376\n  tls:\n    caFile: ca.pem\n" }]);
+    expect(p.integrations).toEqual([expect.objectContaining({ name: "secure", held: true, note: expect.stringContaining("TLS certificates") })]);
+  });
+
+  // #914: names were cut at 60, so long ones read the same.
+  it("keeps long hosts' names apart", () => {
+    const prefix = "docker-host-in-the-basement-rack-behind-the-water-heater-number";
+    const yaml = Array.from({ length: 3 }, (_, i) => `${prefix}-0${i + 1}:\n  host: h${i}\n  port: 2375\n`).join("");
+    const names = read([{ name: "docker.yaml", text: yaml }]).integrations.map((i) => i.name);
+    expect(new Set(names).size).toBe(3);
+    expect(names.every((n) => n.length <= 60)).toBe(true);
+    expect(names[0]).toBe("docker-host-in-the-basement-rack-behind…ter-heater-number-01");
+    // Two that would still read the same are numbered.
+    const same = `${"x".repeat(30)}-same-middle-${"y".repeat(30)}`;
+    const twins = read([{ name: "docker.yaml", text: `${same}a-tail-that-is-equal:\n  host: a\n  port: 1\n${same}b-tail-that-is-equal:\n  host: b\n  port: 1\n` }]);
+    const [one, two] = twins.integrations.map((i) => i.name);
+    expect(one).not.toBe(two);
+    expect(two.length).toBeLessThanOrEqual(60);
   });
 
   it("isn't taken for any other file", () => {

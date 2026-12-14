@@ -356,7 +356,9 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     actions: true,
     group: "Storage & Containers",
     tagline: "Containers",
-    icon: "docker",
+    // The whale in Docker's blue (#914): the set's "docker" is a flat shape,
+    // a dark blob on a light surface and a white one on a dark.
+    icon: "docker-engine",
     // Docker isn't a container.
     images: [],
     liveMs: 15_000,
