@@ -572,3 +572,20 @@ export function integrationLabels(
   });
   return out;
 }
+
+// The list after a change (`after`), with each integration named for its
+// type that a rename in it would renumber given the name it had (#916):
+// renaming the first of two unnamed Audiobookshelfs made the second
+// "Audiobookshelf", and a second rename meant for it hit the other. Only a
+// rename's shift is kept from happening, worked out on the list as it was
+// (`before`), so an addition, removal or reorder in the same change
+// numbers as ever; one given a name in the change keeps that.
+export function keepNumberedNames<T extends { id: string; type: ServiceId; name: string }>(before: readonly T[], after: readonly T[]): T[] {
+  const named = new Map(after.map((i) => [i.id, i.name]));
+  const renamed = new Set(before.filter((i) => named.has(i.id) && named.get(i.id)!.trim() !== i.name.trim()).map((i) => i.id));
+  if (renamed.size === 0) return [...after];
+  const was = integrationLabels(before);
+  const now = integrationLabels(before.map((i) => (renamed.has(i.id) ? { ...i, name: named.get(i.id)! } : i)));
+  const pin = new Map(before.filter((i) => !renamed.has(i.id) && !i.name.trim() && now[i.id] !== was[i.id]).map((i) => [i.id, was[i.id]]));
+  return after.map((i) => (pin.has(i.id) && !i.name.trim() ? { ...i, name: pin.get(i.id)! } : i));
+}

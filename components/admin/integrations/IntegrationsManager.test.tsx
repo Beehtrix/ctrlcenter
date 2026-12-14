@@ -256,10 +256,9 @@ describe("Integrations: configuring (#586)", () => {
     await user.click(screen.getByRole("button", { name: "Configure Audiobookshelf" }));
     await user.type(within(editorOf("Configure Audiobookshelf")).getByLabelText("Name"), "Books");
     await waitFor(() => expect(saves.length).toBeGreaterThan(0), { timeout: 2000 });
-    expect(saves[0].upsert).toEqual([
-      expect.objectContaining({ id: "abs-a", name: "Books" }),
-      expect.objectContaining({ id: "abs-b", name: "Audiobookshelf 2", apiKey: SECRET_PLACEHOLDER }),
-    ]);
+    // Only the one renamed is sent: the server keeps the other's name from
+    // what it holds, not from this page's copy, which may be old.
+    expect(saves[0].upsert).toEqual([expect.objectContaining({ id: "abs-a", name: "Books" })]);
     expect(cards()).toEqual(["Books", "Audiobookshelf 2"]);
   });
 

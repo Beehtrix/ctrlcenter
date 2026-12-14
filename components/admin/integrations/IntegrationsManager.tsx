@@ -10,6 +10,7 @@ import {
   alertAfterMinutes,
   guardedBy,
   integrationLabels,
+  keepNumberedNames,
   servicesByGroup,
   type ServiceId,
 } from "@/lib/services/ids";
@@ -209,18 +210,11 @@ export default function IntegrationsManager({
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
     save: async (id, d, opts) => {
       const next = integrationPayload(d);
+      await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
       // Another of its type named for it ("Audiobookshelf 2") keeps that
-      // name when this one's rename would renumber it: it became
-      // "Audiobookshelf", and a second rename meant for it hit this one
-      // (#916). It's stored as its own name, so it stays put after.
-      const before = integrationLabels(integrations);
-      const after = integrationLabels(integrations.map((i) => (i.id === id ? next : i)));
-      const kept = integrations
-        .filter((i) => i.id !== id && !i.name.trim() && after[i.id] !== before[i.id])
-        .map((i) => integrationPayload({ ...i, name: before[i.id] }));
-      await saveIntegrations({ upsert: [next, ...kept] }, { keepalive: opts?.keepalive });
-      const saved = new Map([next, ...kept].map((i) => [i.id, asStored(i)]));
-      adoptIntegrations((list) => list.map((i) => saved.get(i.id) ?? i));
+      // name when this rename would renumber it (#916). The server stores
+      // it so, from what it holds; this copy follows suit.
+      adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(next) : i))));
       void refresh();
     },
     add: async (d) => {
