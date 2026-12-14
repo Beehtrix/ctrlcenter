@@ -48,7 +48,15 @@ export function Checks() {
           </li>
           <li>
             <strong>Ping.</strong> An ICMP echo (the container must be
-            allowed to ping).
+            allowed to ping). A down one says why:{" "}
+            <strong>Ping isn&apos;t allowed here (NET_RAW)</strong> when
+            Docker doesn&apos;t let the container ping (add{" "}
+            <Code>NET_RAW</Code> to its <Code>cap_add</Code>),{" "}
+            <strong>No ping command here</strong> when CtrlCenter runs
+            somewhere without one (its image has one: install your
+            system&apos;s, or use a TCP check), <strong>Name not found</strong>{" "}
+            as below, and <strong>No reply</strong> when the host is off or
+            set not to answer pings, as many firewalls and Windows are.
           </li>
           <li>
             <strong>JSON query.</strong> Fetches a JSON endpoint and checks

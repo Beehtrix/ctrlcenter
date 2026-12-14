@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A failed ping says what to do next**: "No ping command here", "Ping isn't
+  allowed here (NET_RAW)" and "No reply" came with no next step, and neither
+  the Help nor the documentation named them. The app's Monitoring section now
+  says what to do about each, with a link to the documentation, which lists
+  them, as the Help does. (#875)
 - **A changed check shows its own result, not the old one's**: switch an app
   from HTTP to DNS, or change the name a DNS check asks for, and its
   Monitoring section and the Apps list kept the old check's result ("Up ·

@@ -16,6 +16,14 @@ export const DNS_NAME_REASONS = {
   invalid: "Not a name to look up",
 } as const;
 
+// Why a ping failed (#781), beside "Name not found" and "No reply in Ns":
+// there's no ping to run, or the container may not ping (#875 gives each
+// its next step).
+export const PING_REASONS = {
+  missing: "No ping command here",
+  notAllowed: "Ping isn't allowed here (NET_RAW)",
+} as const;
+
 // Why a push check is down (#873): its job hasn't called since CtrlCenter
 // started (or ever), or its last call is older than its interval and a
 // minute.

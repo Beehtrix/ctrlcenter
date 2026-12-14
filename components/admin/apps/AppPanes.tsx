@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
 import { CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
 import { DOCS_PLACES } from "@/lib/docs-site";
-import { DNS_REASONS } from "@/lib/check-failure";
+import { DNS_REASONS, PING_REASONS } from "@/lib/check-failure";
 import { ChipGroup } from "@/components/ChipGroup";
 import { StateDot, StatusTimeline } from "@/components/StatusTimeline";
 import { useLocalePrefs } from "@/components/PrefsProvider";
@@ -151,6 +151,21 @@ function PushUrl({ token }: { token: string }) {
   );
 }
 
+// A failed ping's next step (#875), by its reason (#781); a name not found
+// has the DNS note above.
+function pingNextStep(reason: string | undefined): string | null {
+  if (reason === PING_REASONS.missing) {
+    return "CtrlCenter's server has no ping command to run. CtrlCenter's image has one; run elsewhere, install your system's ping, or use a TCP check.";
+  }
+  if (reason === PING_REASONS.notAllowed) {
+    return "The container may not send pings: add NET_RAW to its cap_add in docker-compose.yml, or use a TCP check.";
+  }
+  if (reason && /^No reply in /.test(reason)) {
+    return "The host may be off, or set not to answer pings, as many firewalls and Windows are: a TCP check on a port it serves tells which.";
+  }
+  return null;
+}
+
 // How the app stands now and how it has held up: the live state, and the
 // last 30 days as the status page draws them.
 function Uptime({ id, status, checkType }: { id: string; status: AppStatus | undefined; checkType: CheckType }) {
@@ -201,6 +216,17 @@ function Uptime({ id, status, checkType }: { id: string; status: AppStatus | und
             The documentation
           </a>{" "}
           explains the fix.
+        </p>
+      )}
+      {/* A ping that couldn't be sent, or got no reply: what to do next
+          (#875). */}
+      {status && !status.up && checkType === "icmp" && pingNextStep(status.reason) && (
+        <p className="text-xs text-ink-60">
+          {pingNextStep(status.reason)}{" "}
+          <a href={DOCS_PLACES.ping} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-fg">
+            The documentation
+          </a>{" "}
+          says more.
         </p>
       )}
       {history && history.points.length > 0 ? (

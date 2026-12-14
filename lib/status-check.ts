@@ -4,7 +4,7 @@ import dns from "node:dns/promises";
 import { execFile } from "node:child_process";
 import { DNS_PROBE_NAME, gatewayWarning, isDnsName, matchesStatus, passingOnGateway, type AppStatus } from "./status";
 import { readCapped, timeoutSignal } from "./fetch-body";
-import { DNS_NAME_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
+import { DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
 import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
 import { hasHistory } from "./status-history";
@@ -467,8 +467,8 @@ async function checkDnsName(
 // ping refused to (a container without NET_RAW), the name didn't resolve,
 // or no reply came. Exported for the tests.
 export function pingReason(err: { code?: unknown } | null, stderr: string, seconds: number): string {
-  if (err?.code === "ENOENT") return "No ping command here";
-  if (/not permitted|permission denied|socket:|cap_net_raw|setuid/i.test(stderr)) return "Ping isn't allowed here (NET_RAW)";
+  if (err?.code === "ENOENT") return PING_REASONS.missing;
+  if (/not permitted|permission denied|socket:|cap_net_raw|setuid/i.test(stderr)) return PING_REASONS.notAllowed;
   if (/unknown host|not known|cannot resolve|bad address|name resolution|no address associated/i.test(stderr)) return "Name not found";
   return `No reply in ${seconds}s`;
 }

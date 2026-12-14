@@ -109,3 +109,35 @@ describe("the app editor's push check", () => {
     expect(screen.queryByText(/How often this app is checked/)).toBeNull();
   });
 });
+
+// #875: a ping's reason came with no next step.
+describe("the app editor's ping check, when it fails", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({}))));
+  afterEach(() => vi.unstubAllGlobals());
+  const ping = (reason: string) =>
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Router", url: "http://192.168.1.1", monitor: true, checkType: "icmp" }}
+        set={() => {}}
+        id="router"
+        status={{ up: false, status: null, ms: 5, reason }}
+        pushToken=""
+        checksOn
+        defaultInterval={5}
+        advancedOpen={false}
+        onAdvancedOpen={() => {}}
+      />
+    );
+
+  it.each([
+    ["No ping command here", /install your system's ping, or use a TCP check/],
+    ["Ping isn't allowed here (NET_RAW)", /add NET_RAW to its cap_add/],
+    ["No reply in 5s", /set not to answer pings/],
+  ])("says what to do about %s", (reason, step) => {
+    ping(reason);
+    screen.getByText(step);
+    expect(screen.getByRole("link", { name: "The documentation" }).getAttribute("href")).toBe(
+      "https://boostctrl.github.io/ctrlcenter/start/troubleshooting/#a-ping-check-is-down"
+    );
+  });
+});

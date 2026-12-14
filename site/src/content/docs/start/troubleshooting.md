@@ -110,14 +110,22 @@ The reason is on the app's status page, and in **Admin → Monitors**:
 | **Port not allowed for HTTP** | Use a TCP check. |
 | **A code such as 401 or 403** | The app wants a sign-in. In **Admin → Apps**, open it, go to **Monitoring**, and set **Counts as up when** to **2xx & 3xx + sign-in**. |
 
-### Every ping check is down
+### A ping check is down
 
-Docker may not let the container ping. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
+The reason is on the app's status page, and in **Admin → Monitors**.
+
+**Ping isn't allowed here (NET_RAW)**, on every ping check: Docker doesn't let the container ping. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
 
 ```yaml title="docker-compose.yml"
     cap_add:
       - NET_RAW
 ```
+
+| It says | What to do |
+| --- | --- |
+| **No ping command here** | CtrlCenter runs somewhere without `ping`. Its image has one; anywhere else, install your system's (`iputils-ping` on Debian or Ubuntu), or use a TCP check. |
+| **Name not found** | The container can't look the name up. See [above](#every-app-is-down-at-once). |
+| **No reply in 5s** | The host is off, or set not to answer pings, as many firewalls and Windows are. A TCP check on a port it serves tells which. |
 
 ## Integrations
 
