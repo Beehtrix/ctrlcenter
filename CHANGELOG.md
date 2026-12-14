@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **A board's first row sits evenly**: the greeting and the time and weather
+  card started half a gap low and left only half a gap under them, and a
+  Favorites card with nothing pinned took a gap of its own on a larger
+  screen, starting its column lower than the others. Every row now has the
+  same gap. (#852)
 - **The Help says where a board's name shows**: in its greeting card, and
   nowhere on screen for a board laid out without one, where it said every
   board but the first shows its name where the greeting goes. (#1064)

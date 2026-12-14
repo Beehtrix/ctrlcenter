@@ -55,6 +55,19 @@ export function useGridLayout(
       cell.style.removeProperty("margin-bottom");
       cell.style.removeProperty("margin-left");
       cell.style.removeProperty("grid-row-end");
+      cell.style.removeProperty("position");
+    };
+
+    // A cell with nothing to show (Favorites with none pinned, on a larger
+    // screen) takes no room: in the flow it would still take a gap, and in
+    // pack mode start its column a gap lower than the others (#852). Out of
+    // the flow it's still observed, so it comes back once it has content.
+    const empty = (cell: HTMLElement, height: number) => {
+      if (height > 0) return false;
+      const s = spaceOf(cell);
+      if (s.top || s.right || s.bottom || s.left) return false;
+      cell.style.position = "absolute";
+      return true;
     };
 
     const layout = () => {
@@ -76,28 +89,36 @@ export function useGridLayout(
         // Read all heights first, then write spans — reflow at most twice.
         const heights = list.map((c) => c.getBoundingClientRect().height);
         list.forEach((cell, i) => {
+          if (empty(cell, heights[i])) return;
           const s = spaceOf(cell);
           if (s.top) cell.style.marginTop = `${s.top}px`;
           if (s.left) cell.style.marginLeft = `${s.left}px`;
           if (s.right) cell.style.marginRight = `${s.right}px`;
           // Top + bottom space and the grid gap ride in the row-span as extra
-          // empty tracks; marginTop offsets the content, the rest sits below.
+          // empty tracks; marginTop offsets the content, and the rest is a
+          // bottom margin, so a centred cell (the header row's) centres in
+          // its own tracks rather than in the gap below it too, which left
+          // half the gap above it and half below (#852).
+          const below = s.bottom + gap;
+          if (below) cell.style.marginBottom = `${below}px`;
           const span = Math.max(
             1,
-            Math.ceil((heights[i] + s.top + s.bottom + gap) / ROW_UNIT)
+            Math.ceil((heights[i] + s.top + below) / ROW_UNIT)
           );
           cell.style.gridRowEnd = `span ${span}`;
         });
       } else {
         grid.style.removeProperty("grid-auto-rows");
         grid.style.rowGap = `${gap}px`;
-        for (const cell of list) {
+        const heights = list.map((c) => c.getBoundingClientRect().height);
+        list.forEach((cell, i) => {
+          if (empty(cell, heights[i])) return;
           const s = spaceOf(cell);
           if (s.top) cell.style.marginTop = `${s.top}px`;
           if (s.right) cell.style.marginRight = `${s.right}px`;
           if (s.bottom) cell.style.marginBottom = `${s.bottom}px`;
           if (s.left) cell.style.marginLeft = `${s.left}px`;
-        }
+        });
       }
       grid.style.removeProperty("min-height");
     };
@@ -140,7 +161,7 @@ export function useGridLayout(
     return () => {
       for (const prop of ["grid-auto-rows", "row-gap", "min-height"]) grid.style.removeProperty(prop);
       for (const cell of Array.from(grid.children) as HTMLElement[])
-        for (const prop of ["margin-top", "margin-right", "margin-bottom", "margin-left", "grid-row-end"])
+        for (const prop of ["margin-top", "margin-right", "margin-bottom", "margin-left", "grid-row-end", "position"])
           cell.style.removeProperty(prop);
     };
   }, [ref]);
