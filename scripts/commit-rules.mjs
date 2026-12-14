@@ -11,6 +11,8 @@
 //   the in-app Help and the integrations' facts, which the site is made from.
 // - Each closing keyword names one issue. "Closes #12, #34" closes only #12,
 //   so it's refused; "Closes #12, Closes #34" passes.
+// - A closing keyword starts its line. GitHub reads one anywhere, so "after
+//   #991 fixed #978" in a sentence closes #978 (#1006).
 //
 // Three ways in, one set of rules:
 //
@@ -46,6 +48,12 @@ const SAYS_NO_DOCS = /^Docs:\s*none\b/im;
 // A keyword, then an issue, then more issues with no keyword of their own.
 const KEYWORD = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
 const LISTED = new RegExp(String.raw`${KEYWORD}:?\s+#(\d+)((?:\s*(?:,|and|&)\s*#\d+)+)`, "gi");
+// A keyword and the issue it names, and what may stand before one on its
+// line: nothing, or a list item's dash, or other references with theirs
+// ("Refs #847, Closes #849").
+const NAMED = new RegExp(String.raw`${KEYWORD}:?\s+#(\d+)`, "gi");
+const REFERENCE = String.raw`(?:${KEYWORD}|refs?|references?|see(?: also)?|part of|related to)`;
+const LEADING = new RegExp(String.raw`^\s*(?:[-*]\s+)?(?:${REFERENCE}:?\s+#\d+\s*(?:,|and|&)?\s*)*$`, "i");
 
 // `added` is what the commit adds under Added and Changed in the changelog;
 // `closing` is the text GitHub reads closing keywords from, the message
@@ -71,12 +79,25 @@ export function problems(message, files, added = [], closing = message) {
         `which the site shows too. If there's nothing to say there, say why in a trailer: "Docs: none (the page explains itself)".`
     );
   }
-  for (const m of (closing === message ? text : closing).matchAll(LISTED)) {
+  const read = closing === message ? text : closing;
+  for (const m of read.matchAll(LISTED)) {
     const rest = [...m[2].matchAll(/#(\d+)/g)].map((r) => r[1]);
     out.push(
       `"${m[0].trim()}" closes only #${m[1]}: GitHub reads one issue per keyword. ` +
         `Write ${[m[1], ...rest].map((n) => `Closes #${n}`).join(", ")}.`
     );
+  }
+  // GitHub acts on a keyword wherever it stands (#1006): "after #991 fixed
+  // #978" closed #978 though the sentence was about the past. One that's
+  // meant starts its line, as "Closes #12, Closes #34" does.
+  for (const line of read.split("\n")) {
+    for (const m of line.matchAll(NAMED)) {
+      if (LEADING.test(line.slice(0, m.index))) continue;
+      out.push(
+        `"${m[0]}" closes #${m[1]} when it lands, though it's in a sentence. ` +
+          `If it should, put "Closes #${m[1]}" on a line of its own; if not, reword it ("fixed in …", "#${m[1]}'s fix").`
+      );
+    }
   }
   return out;
 }

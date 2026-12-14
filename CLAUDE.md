@@ -271,7 +271,9 @@ alone, which publishes what `main` has.
 - Before filing, search closed issues; reopen a matching one instead of
   duplicating it.
 - Closing keywords apply to one issue each: write `Closes #12, Closes #34`,
-  not `Closes #12, #34` (the commit-msg hook and CI refuse the second).
+  not `Closes #12, #34` (the commit-msg hook and CI refuse the second). And
+  each starts its line: GitHub reads one anywhere, so "after #991 fixed
+  #978" in a sentence closes #978, and the hook refuses it too (#1006).
 - Never link a claude.ai artifact or design canvas, or a path on someone's
   machine (a screenshot, a scratch file), from an issue, a pull request or
   a comment.

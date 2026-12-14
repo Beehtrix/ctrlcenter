@@ -43,7 +43,8 @@ the steps that get dropped at the end of a long, complex task.
    filing a duplicate; label every issue (`bug`, `enhancement`, `security`, …).
 6. **Commit.** Imperative subject line ("Add …", "Fix …"). Closing keywords
    bind to one issue each: `Closes #12, Closes #34` — `Closes #12, #34` only
-   closes the first. Put every issue the commit closes in the milestone of the
+   closes the first — and start their line: in a sentence ("after #991 fixed
+   #978") GitHub closes the issue all the same (#1006). Put every issue the commit closes in the milestone of the
    release it will ship in. A planned release's milestone is a week's work,
    named for its theme ("Accounts and sign-in"), and gets its version number
    when it's cut; a patch's is named for its version. Create the milestone if

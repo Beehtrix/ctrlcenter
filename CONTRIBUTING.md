@@ -79,8 +79,9 @@ the code fits together.
   nothing to say there, the commit message says so, like the changelog line:
   `Docs: none (the page explains itself)`.
 - **Close the issue in the commit or pull request** with one keyword per
-  issue: `Closes #12, Closes #34`. GitHub reads `Closes #12, #34` as closing
-  only #12.
+  issue, at the start of a line: `Closes #12, Closes #34`. GitHub reads
+  `Closes #12, #34` as closing only #12, and a keyword in a sentence ("this
+  fixes #12") closes its issue too, even when that isn't what it means.
 
 The git hook that `npm install` turns on checks the last three rules as you
 commit, and CI checks them again on the pull request as a whole, as it

@@ -29,6 +29,16 @@ describe("the commit rules", () => {
     expect(problems("Fix\n\nCloses #12, #34", [])).toHaveLength(1);
     expect(problems("Fix\n\nCloses #12, Closes #34", [])).toEqual([]);
   });
+
+  it("refuse a closing keyword in a sentence, which GitHub acts on all the same (#1006)", () => {
+    expect(problems("Settle it\n\nThis waits until after #991 fixed #978.", [])).toEqual([expect.stringContaining('"fixed #978" closes #978')]);
+    expect(problems("Fix\n\nCloses #12", [])).toEqual([]);
+    expect(problems("Fix\n\n- Fixes: #12\nResolves #3 and Closes #4", [])).toEqual([]);
+    expect(problems("Fix #12: the clock", [])).toEqual([]);
+    expect(problems("Fix\n\nRefs #847, Closes #849", [])).toEqual([]);
+    // Reworded, or with no issue after it, it's just words.
+    expect(problems("Settle it\n\nThe fix in #991 closes it, and the prefix #3 stays.", [])).toEqual([]);
+  });
 });
 
 // #1017: a pull request is squash-merged with a message we write, so it's
@@ -58,6 +68,7 @@ describe("the commit rules on a pull request", () => {
     expect(pr({ body: "Closes #12, #34", files: [] })).toHaveLength(1);
     expect(pr({ title: "Fix #12, #34", files: [] })).toHaveLength(1);
     expect(pr({ body: "Closes #12, Closes #34", files: [] })).toEqual([]);
+    expect(pr({ body: "It builds on #3, which fixes #12.", files: [] })).toHaveLength(1);
     // A commit's own message doesn't land: we write the squash's.
     expect(pr({ commits: ["Fix\n\nCloses #12, #34"], files: [] })).toEqual([]);
   });
