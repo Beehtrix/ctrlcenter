@@ -306,9 +306,10 @@ export default function PortainerDetail({
           {
             title: "Containers",
             metrics: [
-              { key: "running", label: "Running", color: 3 },
-              { key: "unhealthy", label: "Unhealthy", color: "down" },
-              { key: "stopped", label: "Stopped", color: "muted" },
+              // The cards' figures, which change with an action (#868).
+              { key: "running", label: "Running", color: 3, now: t.running },
+              { key: "unhealthy", label: "Unhealthy", color: "down", now: t.unhealthy },
+              { key: "stopped", label: "Stopped", color: "muted", now: t.stopped },
             ],
             format: count,
           },

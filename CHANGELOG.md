@@ -108,6 +108,11 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **A chart's legend agrees with the cards above it.** Under **Over
+  time** on Seerr's page, the legend gave the last reading recorded, a
+  minute or two old, so after an approval it said "Waiting 3" beside a card
+  saying 2. It gives the page's own figures now, there and on Docker's and
+  Portainer's pages, whose counts change with an action. (#868)
 - **Seerr's page says what a decline did.** Approving a request said so
   in a message that sat over the next card, and declining one said nothing;
   both are said in the list now, under its heading, and a screen reader

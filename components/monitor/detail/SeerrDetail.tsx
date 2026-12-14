@@ -156,8 +156,9 @@ export default function SeerrDetail({
           {
             title: "Requests",
             metrics: [
-              { key: "pending", label: "Waiting", color: 4 },
-              { key: "processing", label: "Processing", color: 1 },
+              // The cards' figures, which the legend lagged (#868).
+              { key: "pending", label: "Waiting", color: 4, now: data.pending },
+              { key: "processing", label: "Processing", color: 1, now: data.processing },
             ],
             format: count,
           },
