@@ -194,18 +194,24 @@ export const GLANCES: {
     // when there are any (#868): "3 waiting", with the first of them. With
     // auto-approve there usually aren't, and the useful read is what's
     // being handled now and what was most recently requested.
+    // The snapshot holds only the newest few requests, so the ones waiting
+    // may not be among them: then the count is said in words, rather than
+    // naming another request ("Oppenheimer · available") under "3 waiting".
     const waiting = d.pending > 0;
-    const active = (waiting ? d.requests.find((r) => r.status === "pending") : d.requests.find((r) => r.status === "processing")) ?? d.requests[0];
+    const active = waiting
+      ? d.requests.find((r) => r.status === "pending")
+      : (d.requests.find((r) => r.status === "processing") ?? d.requests[0]);
     return {
       center: String(waiting ? d.pending : d.processing),
       // "processing" is Seerr's own term — the request is approved and being
       // handled, which may still be searching, not necessarily downloading yet.
       caption: waiting ? "waiting" : "processing",
       lines: [
-        active ? line(active.title) : "No recent requests",
-        active
-          ? line(`${active.requester} · ${active.status}`)
-          : `${d.totalRequests} total`,
+        ...(active
+          ? [line(active.title), line(`${active.requester} · ${active.status}`)]
+          : waiting
+            ? [`${d.pending} waiting for approval`]
+            : ["No recent requests", `${d.totalRequests} total`]),
         ...(waiting ? [`${d.processing} processing`] : []),
       ],
       visual: { kind: "segments", parts },

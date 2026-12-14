@@ -250,6 +250,13 @@ describe("Seerr's glance", () => {
     expect(PUBLIC_GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["2 processing", "52 total"] });
   });
 
+  // The review of #868: with none of them among the newest few requests,
+  // "3 waiting" sat over another request, "Andor · processing".
+  it("says the count in words when none of the requests waiting is among the newest", () => {
+    const d = { ...seerr(3), requests: seerr(3).requests.filter((r) => r.status !== "pending") };
+    expect(GLANCES.seerr(d, NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["3 waiting for approval", "2 processing"] });
+  });
+
   it("leads with what's being handled when nothing waits", () => {
     expect(GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["Andor", "Sam · processing"] });
     expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 total"] });
