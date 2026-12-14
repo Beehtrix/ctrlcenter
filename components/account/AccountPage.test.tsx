@@ -442,7 +442,12 @@ describe("My account: one page for your own settings (#638)", () => {
     vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "down" }, { status: 503 }));
     await user.selectOptions(dash.getByRole("combobox", { name: "Widget to add to My board" }), "Media");
     await user.click(dash.getAllByRole("button", { name: "Add" }).at(-1)!);
-    expect(dash.getByRole("alert").textContent).toBe("Couldn't save that to your account. Try again in a moment.");
+    // It's sent again with the rest, as the save line says (#1058)…
+    expect(dash.getByRole("alert").textContent).toBe("Not saved to your account yet: it's kept here and sent when it can be.");
+    // …and the note goes once the account has it.
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true }));
+    await user.click(within(document.getElementById("you-panel-dashboard")!).getByRole("button", { name: "Save now" }));
+    await waitFor(() => expect(dash.queryByRole("alert")).toBeNull());
   });
 
   it("gives a favorite's description two lines on a phone (#984)", () => {

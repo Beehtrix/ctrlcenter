@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncStatus, useMyDashboard } from "@/components/PrefsProvider";
 import { useConfirm } from "@/components/admin/Confirm";
 import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
@@ -27,14 +27,23 @@ export type AccountWidget = { id: string; name: string };
 
 // What a change the account must have says when it didn't get there
 // (#654): it stays in this browser, and the server still draws the old.
+// A page in step with the account sends it again itself, as its save line
+// says (#1058); one that isn't can't.
 const NOT_SAVED = "Couldn't save that to your account. Try again in a moment.";
+const NOT_SAVED_YET = "Not saved to your account yet: it's kept here and sent when it can be.";
 
-// A save's outcome, shown under its row until the next one.
+// A save's outcome, shown under its row until the next one, or until the
+// account has it after all (#1058).
 function useSaveNote() {
   const [note, setNote] = useState("");
+  const { state } = useAccountSyncStatus();
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the account caught up
+    if (state === "saved") setNote("");
+  }, [state]);
   const track = (saved: Promise<boolean>) =>
     saved.then((ok) => {
-      setNote(ok ? "" : NOT_SAVED);
+      setNote(ok ? "" : state === "off" ? NOT_SAVED : NOT_SAVED_YET);
       return ok;
     });
   return { note, track };

@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **Your dashboard's own save notes agree with the save line**: a Start board
+  or My board change that couldn't reach your account said "Try again in a
+  moment" in red, beside a line saying it would be sent, and stayed after it
+  was. It now says it's kept and sent when it can be, and goes once it is.
+  (#1058)
 - **The header card's weather and clock reach its edges** on a wide card, such
   as a wall tablet's, where their band sat inset with space either side of
   the status line under it. (#1027)
