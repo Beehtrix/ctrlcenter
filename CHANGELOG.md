@@ -464,6 +464,11 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's favorites' dots stay on the screen**: with more favorites
+  than a row holds, the dots that say which row is on stood 4px from the
+  foot of a 1024×600 tablet, and the kiosk's slow drift against burn-in
+  took them over its edge. They now stand nearer the row where the margin
+  is short. (#947)
 - **A slow feed that turns out to have nothing on a kiosk keeps its place
   until the pages turn**: while it was read its panel said "Reading the
   news…", and when it answered with no headlines, or couldn't be read, the

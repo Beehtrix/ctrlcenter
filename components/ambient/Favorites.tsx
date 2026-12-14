@@ -304,8 +304,13 @@ export default function Foot({
                 </ul>
               ))}
             </div>
-            {/* In the page's margin under them, so they take no room. */}
-            <span className="absolute top-full left-1/2 mt-[calc((3vmin-var(--amb-dot))/2)] hidden -translate-x-1/2 wall:flex">
+            {/* In the page's margin under them, so they take no room: in the
+                middle of it, or nearer the row, as far as right under it,
+                so the kiosk's drift (6px, lib/kiosk.ts) leaves them 7px
+                from the screen's edge where the margin has room for that
+                (#947: in its middle they were 4px from the edge of a
+                1024×600 tablet, which the drift took them over). */}
+            <span className="absolute top-full left-1/2 mt-[clamp(0px,calc(3vmin-var(--amb-dot)-13px),calc((3vmin-var(--amb-dot))/2))] hidden -translate-x-1/2 wall:flex">
               <Dots count={rows.length} at={on} of="favorites" />
             </span>
           </nav>
