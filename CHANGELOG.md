@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **Alerts names an ntfy, Discord or Slack channel as one**: a webhook in
+  one of those formats, such as one brought in from Uptime Kuma, was listed
+  as a plain Webhook, as if its kind had been lost. (#965)
 - **Sonarr's and Radarr's queue is called Queue**: its stat and section said
   Downloading, while counting what's queued and waiting to import too. (#987)
 - **A new item's form says what it still needs once you press Add**, not

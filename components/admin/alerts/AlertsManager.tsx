@@ -5,7 +5,7 @@ import type { AlertChannel, Settings } from "@/lib/schema";
 import type { ChannelLog } from "@/lib/delivery-log";
 import { usePolling } from "@/components/usePolling";
 import { useLocalePrefs } from "@/components/PrefsProvider";
-import { CHANNEL_LABELS, alertingWidgets, channelNamer, widgetAlertName } from "@/lib/alert-channels";
+import { alertingWidgets, channelKind, channelNamer, widgetAlertName } from "@/lib/alert-channels";
 import { alertConditionsOn, integrationLabels } from "@/lib/services/ids";
 import { newThemeId } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
@@ -84,7 +84,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
     save: (id, c, opts) => storeSettings(withChannels((list) => list.map((x) => (x.id === id ? c : x))), opts),
     add: async (c) => {
       await storeSettings(withChannels((list) => [...list, c]));
-      toast(`${c.name.trim() || CHANNEL_LABELS[c.type]} added`);
+      toast(`${c.name.trim() || channelKind(c)} added`);
       return { id: c.id };
     },
   });
@@ -140,10 +140,10 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
         label={isNew ? "New channel" : `Edit ${name}`}
         icon={
           <span aria-hidden className="text-sm font-bold text-ink-70">
-            {CHANNEL_LABELS[ch.type].slice(0, 1)}
+            {channelKind(ch).slice(0, 1).toUpperCase()}
           </span>
         }
-        title={isNew ? ch.name.trim() || `New ${CHANNEL_LABELS[ch.type]} channel` : name}
+        title={isNew ? ch.name.trim() || `New ${channelKind(ch)} channel` : name}
         statusLine={<span className={line.warn ? "text-status-warning" : undefined}>{line.text}</span>}
         listName="Alerts"
         noun="channel"

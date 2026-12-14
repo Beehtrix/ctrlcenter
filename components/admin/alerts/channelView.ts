@@ -1,5 +1,5 @@
 import { alertChannelSchema, type AlertChannel, type QuietHours, type QuietKind } from "@/lib/schema";
-import { CHANNEL_LABELS, missingFields } from "@/lib/alert-channels";
+import { channelKind, missingFields } from "@/lib/alert-channels";
 import { quietWindowLabel } from "@/lib/quiet-hours";
 import { formatInZone, normalizeIntlSpaces, withZone } from "@/lib/datetime";
 import type { ChannelLog, DeliveryEntry, DeliveryOutcome } from "@/lib/delivery-log";
@@ -77,7 +77,8 @@ function quietRowLine(q: QuietHours): string {
 export function channelLine(ch: AlertChannel, label: string): { text: string; warn: boolean } {
   const problem = channelProblem(ch);
   if (problem) return { text: problem, warn: true };
-  const service = label.startsWith(CHANNEL_LABELS[ch.type]) ? null : CHANNEL_LABELS[ch.type];
+  const kind = channelKind(ch);
+  const service = label.startsWith(kind) ? null : kind;
   const hears = `${eventsLine(ch)}, ${subjectsLine(ch)}`;
   const quiet = hasQuiet(ch.quiet) ? quietRowLine(ch.quiet) : null;
   return {
@@ -89,7 +90,7 @@ export function channelLine(ch: AlertChannel, label: string): { text: string; wa
 // The line under each of the editor's sections.
 export function channelSummaries(ch: AlertChannel) {
   return {
-    destination: channelProblem(ch) ?? (ch.enabled ? CHANNEL_LABELS[ch.type] : `${CHANNEL_LABELS[ch.type]} · off`),
+    destination: channelProblem(ch) ?? (ch.enabled ? channelKind(ch) : `${channelKind(ch)} · off`),
     events: `${eventsLine(ch)}, ${subjectsLine(ch)}`,
     quiet: quietLine(ch),
   };

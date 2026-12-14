@@ -2,7 +2,7 @@
 
 import type { AlertChannel, AlertType, QuietKind } from "@/lib/schema";
 import { ALERT_TYPES, CHANNEL_TYPES } from "@/lib/schema";
-import { CHANNEL_LABELS, missingFields, subjectFilterKey } from "@/lib/alert-channels";
+import { CHANNEL_LABELS, channelKind, missingFields, subjectFilterKey } from "@/lib/alert-channels";
 import { quietEnd } from "@/lib/quiet-hours";
 import { formatInZone } from "@/lib/datetime";
 import { useNow } from "@/components/useNow";
@@ -86,7 +86,7 @@ export function ChannelDestination({
             </option>
           ))}
         </SelectField>
-        <TextField label="Name" placeholder={CHANNEL_LABELS[ch.type]} value={ch.name} onChange={(e) => onChange({ name: e.target.value })} />
+        <TextField label="Name" placeholder={channelKind(ch)} value={ch.name} onChange={(e) => onChange({ name: e.target.value })} />
       </div>
 
       <ChannelFields ch={ch} onChange={onChange} smtp={smtp} formatLabel={formatLabel} urlPlaceholder={urlPlaceholder} />
