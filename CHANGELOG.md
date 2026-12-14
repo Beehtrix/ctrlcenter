@@ -346,6 +346,10 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **Boards & widgets names each integration's tile for its service**: a
+  dozen tiles read "Integration 4" to "Integration 12", which couldn't be
+  told apart without opening each; they read "Sonarr", "Sonarr 4K" and so
+  on. (#916)
 - **A lighter integration's editor says what it has**: its tab read **Page
   and tile**, though it has no page, and its tile's editor in **Boards &
   widgets** said the tile opens the integration's page; the tab is **Tile**

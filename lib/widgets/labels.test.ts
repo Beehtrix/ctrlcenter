@@ -51,4 +51,21 @@ describe("instanceLabels (#297)", () => {
     ]);
     expect(new Set(Object.values(labels)).size).toBe(4);
   });
+
+  // #916: a dozen read "Integration 4" to "Integration 12".
+  it("names an integration's tile for the integration, given their names", () => {
+    const tiles = [
+      { ...newInstance("integration", "t1"), integration: "sonarr" },
+      { ...newInstance("integration", "t2"), integration: "sonarr-4k" },
+      { ...newInstance("integration", "t3"), integration: "gone" },
+      newInstance("integration", "t4"),
+    ];
+    expect(instanceLabels(tiles, { sonarr: "Sonarr", "sonarr-4k": "Sonarr 4K" })).toEqual({
+      t1: "Sonarr",
+      t2: "Sonarr 4K",
+      t3: "Integration",
+      t4: "Integration 2",
+    });
+    expect(instanceLabels(tiles).t1).toBe("Integration");
+  });
 });

@@ -7,10 +7,15 @@
 import { WIDGET_LABELS } from "../layout";
 import type { WidgetInstance } from "../schema";
 
-export function instanceLabels(instances: readonly WidgetInstance[]): Record<string, string> {
+//
+// `integrations`, given, names an integration's tile for the integration it
+// shows (integrationLabels): a dozen read "Integration 4" to "Integration 12"
+// in Boards & widgets (#916).
+export function instanceLabels(instances: readonly WidgetInstance[], integrations?: Readonly<Record<string, string>>): Record<string, string> {
   const base = instances.map((w) => {
     const title = "title" in w && typeof w.title === "string" ? w.title.trim() : "";
-    return title || WIDGET_LABELS[w.type];
+    const shows = w.type === "integration" && w.integration ? integrations?.[w.integration] : undefined;
+    return title || shows || WIDGET_LABELS[w.type];
   });
   const taken = new Set(base);
   const used = new Set<string>();

@@ -94,7 +94,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   // The open widget's name follows its title as it is typed.
   // The widgets as edited: an open editor's draft in its place.
   const editedWidgets = draft && openId ? widgets.map((w) => (w.id === openId ? draft : w)) : widgets;
-  const widgetLabels = instanceLabels(editedWidgets);
+  const widgetLabels = instanceLabels(editedWidgets, labels);
 
   // Another board, once the open editor has let go (rule 2 of #585: leaving
   // saves first, and asks when it can't).
