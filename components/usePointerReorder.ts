@@ -217,6 +217,11 @@ export function usePointerReorder({
         };
         update(from === null ? retarget(d) : d);
         document.body.style.setProperty("cursor", "grabbing");
+        // The press began a text selection, which the drag would carry over
+        // every card it passes, and leave behind (#880).
+        document.body.style.setProperty("user-select", "none");
+        document.body.style.setProperty("-webkit-user-select", "none");
+        window.getSelection()?.removeAllRanges();
         if (touch) {
           touchDragging.current = true;
           navigator.vibrate?.(10);
@@ -296,7 +301,13 @@ export function usePointerReorder({
         end();
       };
 
+      // No text selection starts while a press is tracked: a mouse press
+      // begins one before the drag is on, and some browsers rebuild it from
+      // its anchor as the pointer moves even once it's cleared (#880).
+      const noSelect = (ev: Event) => ev.preventDefault();
+
       const end = () => {
+        document.removeEventListener("selectstart", noSelect, true);
         window.clearTimeout(timer);
         cancelAnimationFrame(frame);
         window.removeEventListener("pointermove", move);
@@ -306,12 +317,15 @@ export function usePointerReorder({
         touchDragging.current = false;
         if (dragging) dragging.current = false;
         document.body.style.removeProperty("cursor");
+        document.body.style.removeProperty("user-select");
+        document.body.style.removeProperty("-webkit-user-select");
         cleanupRef.current = null;
         update(null);
       };
 
       cleanupRef.current?.();
       cleanupRef.current = end;
+      if (!touch) document.addEventListener("selectstart", noSelect, true);
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", end);

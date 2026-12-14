@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **Dragging a card selects no text**: moving a card down Admin → Integrations,
+  or a board in the editor, with a mouse highlighted the words of every card
+  it passed, and left them highlighted after the drop. (#880)
 - **Plex, Jellyfin and Tautulli cards say whose stream is transcoding**: they
   put the count beside the first stream's viewer ("Alex · 1 transcode"), so it
   read as Alex's when Alex was on direct play. They now say how that stream
