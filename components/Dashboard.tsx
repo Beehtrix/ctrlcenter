@@ -132,7 +132,7 @@ export default function Dashboard({
   // The tray of widgets not on the live page (edit mode), a drop target too.
   const trayRef = useRef<HTMLDivElement>(null);
   const { favorites } = useFavorites();
-  const { editing, setEditing } = useEditMode();
+  const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const { on: customizing, locked } = useCustomize();
   const { hiddenApps, hiddenGroups } = useMyDashboard();
 
@@ -589,6 +589,24 @@ export default function Dashboard({
       <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap) }} />
 
       {!editing && <HiddenLine apps={hiddenAppCount} groups={hiddenGroupCount} cards={hiddenCardCount} />}
+
+      {/* A board with nothing on it was a blank page, with no title and no
+          word, for anyone, the admin under View as among them (#958). It
+          says so, by name, and offers the admin the editor. */}
+      {!editing && hasAnyContent && liveCells.length === 0 && hiddenAppCount + hiddenGroupCount + hiddenCardCount === 0 && (
+        <p data-empty-board className="text-ink-60">
+          Nothing on {boardName || "this board"} yet.
+          {canEdit && (
+            <>
+              {" "}
+              <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2 hover:text-ink-80">
+                Edit this dashboard
+              </button>{" "}
+              to put cards on it.
+            </>
+          )}
+        </p>
+      )}
 
       {/* Widgets the live page doesn't render, kept discoverable while editing:
           hidden ones can be shown (then placed in the grid above), empty ones
