@@ -173,6 +173,9 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **The Status card's settings point to Monitors**, the page's name in the
+  menu, where they said status checks are switched on "under Checks".
+  (#874)
 - **Admin → Monitors shows the whole of what makes a check up.** A long
   rule, such as one with "certificate watched" at its end, was cut off on a
   desktop and, on a phone, didn't show its end at all; now it wraps. (#874)

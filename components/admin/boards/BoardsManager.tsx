@@ -44,7 +44,7 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, widthLabel, with
 const NOTHING: Partial<Record<WidgetType, string>> = {
   weather: "The weather location and units are the site's, on General.",
   clock: "The clock follows each visitor's own time zone and format.",
-  status: "Status checks are set up per app, and switched on under Checks.",
+  status: "Status checks are set up per app, and switched on under Monitors.",
 };
 
 export default function BoardsManager({ initialEdit, initialBoard }: { initialEdit?: string; initialBoard?: string }) {
