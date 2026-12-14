@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **A group's name says when it's at its limit**: the Groups list's name
+  box stopped taking letters at 60 without a word, as the other name fields
+  now say. (#928)
 - **A browser's bookmarks past what one import takes say how to bring the
   rest**: the file said only "One import brings in 1000 at most." It now says
   which came in and how to bring in the others, as the other files' notes do.

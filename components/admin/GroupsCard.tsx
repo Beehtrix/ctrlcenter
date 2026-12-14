@@ -9,7 +9,7 @@ import { useConfirm } from "./Confirm";
 import { useToast } from "./Toast";
 import type { GroupsState } from "./useGroups";
 import type { ItemsState } from "./useAdminData";
-import { Card, Hint, ListPanel, MoveButtons, RemoveButton, controlClasses } from "./ui";
+import { Card, Hint, ListPanel, MaxLengthNote, MoveButtons, RemoveButton, controlClasses } from "./ui";
 
 const COLOR_LABELS: Record<GroupColor, string> = {
   violet: "Violet",
@@ -122,18 +122,22 @@ export default function GroupsCard({
                   label={`Icon for the ${g.name} group`}
                   name={g.name}
                 />
-                <input
-                  value={names[g.id] ?? g.name}
-                  maxLength={MAX_GROUP_NAME}
-                  onChange={(e) => setNames((n) => ({ ...n, [g.id]: e.target.value }))}
-                  onBlur={() => void commitName(g.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") dropName(g.id);
-                  }}
-                  aria-label={`Name of the ${g.name} group`}
-                  className={`${controlClasses} min-w-0 flex-1 basis-40`}
-                />
+                {/* Says so at its limit, which it stopped at without a word. */}
+                <span className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                  <input
+                    value={names[g.id] ?? g.name}
+                    maxLength={MAX_GROUP_NAME}
+                    onChange={(e) => setNames((n) => ({ ...n, [g.id]: e.target.value }))}
+                    onBlur={() => void commitName(g.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") dropName(g.id);
+                    }}
+                    aria-label={`Name of the ${g.name} group`}
+                    className={`${controlClasses} min-w-0`}
+                  />
+                  <MaxLengthNote value={names[g.id] ?? g.name} max={MAX_GROUP_NAME} />
+                </span>
                 <select
                   value={g.color ?? ""}
                   onChange={(e) =>
