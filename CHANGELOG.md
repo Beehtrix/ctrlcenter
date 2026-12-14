@@ -14,6 +14,12 @@ here.
 
 ### Fixed
 
+- **Portainer's containers keep their names on a phone**: with actions on, a
+  container row's buttons took nearly the whole row, cutting the name to a few
+  letters and hiding "(unhealthy)" in the status line, and the environment's
+  own row squeezed its name beside its tallies the same way. Names now keep a
+  minimum width, the buttons and tallies wrap under them, and on a phone the
+  container rows take less of an indent. (#751)
 - **Connect a service opens by its button, and gives the keyboard back**: its
   form opened below every card, some 2,500px down on a full page, and closing
   it left the page down there with focus on nothing. It now opens under the
