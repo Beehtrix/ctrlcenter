@@ -281,6 +281,32 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(screen.getAllByText(/^Thing \d+$/)).toHaveLength(45);
   });
 
+  // #934, #874: after Read, removing a file and Start over, the focus fell
+  // to the page.
+  it("keeps the keyboard's place after Read, removing a file and Start over", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const files = ["a.yaml", "b.yaml", "c.yaml"].map((n) => new File(["a: 1"], n, { type: "application/yaml" }));
+    await user.upload(screen.getByLabelText("Files to bring in"), files);
+    await screen.findByText("c.yaml");
+    await user.click(screen.getByRole("button", { name: "Remove b.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove c.yaml" })));
+    await user.click(screen.getByRole("button", { name: "Remove c.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove a.yaml" })));
+    await user.click(screen.getByRole("button", { name: "Remove a.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose files" })));
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const list = await screen.findByRole("list", { name: "Files read" });
+    await waitFor(() => expect(document.activeElement).toBe(list));
+    await user.click(screen.getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose files" })));
+  });
+
   it("counts pasted text as one of the files it reads (#657)", async () => {
     const user = userEvent.setup();
     render(

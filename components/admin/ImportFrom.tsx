@@ -340,6 +340,27 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // The kinds whose every row shows, past the first (#934).
   const [whole, setWhole] = useState<Set<Kind>>(new Set());
   const rowId = useId();
+  // Where the focus goes once the page has changed under it (#934, #874):
+  // after Read, removing a file and Start over it fell to the page, and a
+  // keyboard or screen-reader user lost their place.
+  const chooseRef = useRef<HTMLButtonElement>(null);
+  const readRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const filesRead = useRef<HTMLUListElement>(null);
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useEffect(() => {
+    const el = focusNext.current?.();
+    // A button still held (Reading…, Adding…) takes it once it's free.
+    if (el && (el as HTMLButtonElement).disabled) return;
+    focusNext.current = null;
+    el?.focus();
+  });
+  const fileId = (i: number) => `${rowId}-file-${i}`;
+  function removeFile(i: number) {
+    // The next file's ×, else the one before, else Choose files.
+    focusNext.current = () => document.getElementById(fileId(i < files.length - 1 ? i : i - 1)) ?? chooseRef.current;
+    setFiles((now) => now.filter((_, j) => j !== i));
+  }
 
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const chosen = [...(e.target.files ?? [])];
@@ -380,9 +401,11 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         toast(apiErrorMessage(body, "Couldn't read those files"), "error");
+        focusNext.current = () => readRef.current;
         return;
       }
       const p = body as ImportPreview;
+      focusNext.current = () => filesRead.current;
       setPreview(p);
       // What isn't here yet starts picked.
       setLayout(false);
@@ -392,12 +415,14 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       setPicked(firstPicks(p));
     } catch {
       toast("Couldn't read those files", "error");
+      focusNext.current = () => readRef.current;
     } finally {
       setReading(false);
     }
   }
 
   function startOver() {
+    focusNext.current = () => chooseRef.current;
     setPreview(null);
     setPicked(new Set());
     setFiles([]);
@@ -431,6 +456,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         toast(apiErrorMessage(data, "Couldn't add them"), "error");
+        focusNext.current = () => addRef.current;
         return;
       }
       const c = data as AddedCounts;
@@ -446,6 +472,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       setTimeout(() => window.location.reload(), 900);
     } catch {
       toast("Couldn't add them", "error");
+      focusNext.current = () => addRef.current;
     } finally {
       setAdding(false);
     }
@@ -498,7 +525,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       {!preview ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" type="button" onClick={() => fileRef.current?.click()}>
+            <Button ref={chooseRef} variant="ghost" type="button" onClick={() => fileRef.current?.click()}>
               Choose files
             </Button>
             <input
@@ -510,13 +537,14 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
               aria-label="Files to bring in"
               className="hidden"
             />
-            {files.map((f) => (
+            {files.map((f, i) => (
               <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-fg/15 py-0.5 pr-1 pl-2.5 text-xs">
                 {f.name}
                 <button
+                  id={fileId(i)}
                   type="button"
                   aria-label={`Remove ${f.name}`}
-                  onClick={() => setFiles((now) => now.filter((x) => x.name !== f.name))}
+                  onClick={() => removeFile(i)}
                   className="grid h-5 w-5 place-items-center rounded-full text-ink-60 hover:bg-fg/10 hover:text-fg"
                 >
                   ×
@@ -536,14 +564,14 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             placeholder={"- Media:\n    - Plex:\n        href: http://plex.lan:32400\n        icon: plex.png"}
           />
           <div>
-            <Button type="button" onClick={() => void read()} disabled={reading || (files.length === 0 && !pasted.trim())}>
+            <Button ref={readRef} type="button" onClick={() => void read()} disabled={reading || (files.length === 0 && !pasted.trim())}>
               {reading ? "Reading…" : "Read"}
             </Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          <ul aria-label="Files read" className="flex flex-col gap-1 text-sm">
+          <ul ref={filesRead} tabIndex={-1} aria-label="Files read" className="flex flex-col gap-1 text-sm outline-none">
             {preview.files.map((f) => (
               <li key={f.name} className={f.as ? "text-ink-70" : "text-status-down"}>
                 <span className="font-medium">{f.name}</span>: {f.as ?? f.error}
@@ -698,7 +726,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             )
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
+            <Button ref={addRef} type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
               {/* Held, it says why rather than offering what it won't do
                   (#914, #934). */}
               {adding

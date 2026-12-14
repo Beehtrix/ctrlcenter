@@ -173,6 +173,11 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **The importer keeps your place.** After **Read**, the focus goes to the
+  preview; after removing a chosen file, to the next file's remove button;
+  after **Start over**, to **Choose files**; and when reading or adding
+  fails, back to the button pressed. It fell to the top of the page each
+  time, and a keyboard or screen reader user lost their place. (#934, #874)
 - **A large import's preview fits on a page.** Each kind of item, and the
   list of what isn't brought in, shows its first 30 rows and a button for
   the rest, where 1,000 apps and 2,000 bookmarks, or 250 Uptime Kuma
