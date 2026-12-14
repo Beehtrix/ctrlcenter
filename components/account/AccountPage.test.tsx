@@ -165,6 +165,14 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(panel("Sessions").hidden).toBe(false);
   });
 
+  it("gives the Look Mode buttons capitalized accessible names matching what is shown", () => {
+    mount({ section: "look" });
+    const look = within(panel("Look"));
+    expect(look.getByRole("button", { name: "System" })).toBeDefined();
+    expect(look.getByRole("button", { name: "Light" })).toBeDefined();
+    expect(look.getByRole("button", { name: "Dark" })).toBeDefined();
+  });
+
   // #718: API tokens are for whoever runs the install.
   it("gives an admin API tokens, to make and revoke", async () => {
     mount({ role: "admin", isAdmin: true, section: "tokens" });

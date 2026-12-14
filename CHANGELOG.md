@@ -128,6 +128,7 @@ here.
 - **A favorite's description gets two lines on a phone.** Plex read "Movies
   and s…" beside the three 44px buttons; it now wraps to a second line before it
   is cut. (#984) Thanks, @Beehtrix.
+- **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
 
 ## [3.7.0] - 2026-12-13
 
