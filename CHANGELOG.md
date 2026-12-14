@@ -346,6 +346,12 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **An integration that can't be reached says why**: **Test connection**,
+  its card and its alert said only "Couldn't connect" where an app's check
+  at the same address says "Connection refused", "Name not found" or "Port
+  not allowed for HTTP"; they say the same now. The Integrations deck's
+  "Can't reach it: Couldn't connect", which said it twice, is "Can't reach
+  it". (#916)
 - **Boards & widgets names each integration's tile for its service**: a
   dozen tiles read "Integration 4" to "Integration 12", which couldn't be
   told apart without opening each; they read "Sonarr", "Sonarr 4K" and so

@@ -35,4 +35,15 @@ describe("what an integration's error says of the service", () => {
     expect(troubleLine("HTTP 500")).toBe("Not working: HTTP 500");
     expect(troubleLine(null)).toBe("Can't reach it");
   });
+
+  // #916: "Can't reach it: Couldn't connect" said it twice, and Test
+  // connection said "Couldn't connect" where an app's check said why.
+  it("says a bare failed connection once, and one with a reason as unreachable", () => {
+    expect(troubleLine("Couldn't connect")).toBe("Can't reach it");
+    for (const e of ["Connection refused", "Name not found", "Port not allowed for HTTP", "Certificate not trusted", "Timed out after 10s"]) {
+      expect(serviceTrouble(e), e).toBe("unreachable");
+    }
+    expect(troubleLine("Connection refused")).toBe("Can't reach it: Connection refused");
+    expect(troubleTitle("Sonarr", "Name not found")).toBe("Sonarr can't be reached");
+  });
 });

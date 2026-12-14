@@ -21,6 +21,7 @@ import {
 import { streamCapped } from "../fetch-body";
 import { log, hostOf, errorReason } from "../log";
 import { COULDNT_CONNECT, TIMED_OUT } from "../service-errors";
+import { failureReason } from "../check-failure";
 import type { DockerListing } from "../discovery";
 
 export type PortainerConfig = { url: string; apiKey: string };
@@ -537,7 +538,7 @@ export async function readLogTail(
       reason: errorReason(e),
     });
     const aborted = e instanceof Error && e.name === "AbortError";
-    throw new ServiceError(aborted ? TIMED_OUT : COULDNT_CONNECT);
+    throw new ServiceError(aborted ? TIMED_OUT : (failureReason(e) ?? COULDNT_CONNECT));
   }
 }
 

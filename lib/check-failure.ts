@@ -97,6 +97,13 @@ export function failureReason(e: unknown, timeoutMs?: number): string | null {
   return null;
 }
 
+// Whether a text is one of the reasons above (#916): an integration that
+// can't be reached says why with them, as an app's check does.
+const REASONS = new Set([...Object.values(BY_CODE), "Timed out", "Port not allowed for HTTP", "TLS handshake failed"]);
+export function isFailureReason(text: string): boolean {
+  return REASONS.has(text) || /^Timed out after \d+s$/.test(text);
+}
+
 // A reason inside a sentence: "Name not found" → "name not found", while
 // "TLS handshake failed" and "DNS server didn't answer" keep their capitals.
 export const reasonInSentence = (reason: string): string =>
