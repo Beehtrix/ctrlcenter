@@ -24,6 +24,22 @@ export function uploadedIconLabel(name: string): string {
   return name.replace(/-[0-9a-f]{8}(\.[a-z0-9]+)$/i, "$1");
 }
 
+// Each uploaded icon's label, by its stored name: a name uploaded more than
+// once is numbered after the first, in the list's order ("wide.png",
+// "wide.png (2)"), so two tiles, and their Delete buttons, aren't named
+// alike.
+export function uploadedIconLabels(names: readonly string[]): Record<string, string> {
+  const seen = new Map<string, number>();
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const label = uploadedIconLabel(name);
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    out[name] = n === 1 ? label : `${label} (${n})`;
+  }
+  return out;
+}
+
 // Searchable browser for the dashboard-icons set plus the admin's own uploaded
 // icons, so admins can pick a slug (or a custom image) instead of memorizing it.
 // Clicking an icon fills the field with its slug or served URL; an image
@@ -103,7 +119,7 @@ export default function IconPicker({
   // Deleting an uploaded icon breaks every app, bookmark or board using it,
   // so it asks first, and only drops the tile once the server agreed (#399).
   async function handleDelete(name: string) {
-    const label = uploadedIconLabel(name);
+    const label = labels[name] ?? uploadedIconLabel(name);
     const ok = await confirm({
       title: `Delete the icon “${label}”?`,
       message: "Any app, bookmark or board using it loses its icon. This can't be undone.",
@@ -129,6 +145,8 @@ export default function IconPicker({
   const shownUploaded = q
     ? uploaded.filter((u) => u.name.toLowerCase().includes(q))
     : uploaded;
+  // Numbered over the whole list, so a search doesn't renumber them.
+  const labels = uploadedIconLabels(uploaded.map((u) => u.name));
 
   const shown = results.slice(0, MAX_RESULTS);
   // An image address typed into the search, offered as the icon itself.
@@ -254,13 +272,13 @@ export default function IconPicker({
                           than the rest (#913). */}
                       <Icon icon={u.url} name={u.name} size={28} className="size-7 shrink-0" />
                       <span className="line-clamp-2 w-full text-center text-[10px] text-ink-50 [overflow-wrap:anywhere]">
-                        {uploadedIconLabel(u.name)}
+                        {labels[u.name]}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(u.name)}
-                      aria-label={`Delete ${uploadedIconLabel(u.name)}`}
+                      aria-label={`Delete ${labels[u.name]}`}
                       className="absolute top-1 right-1 rounded-md bg-background/70 px-1.5 py-0.5 text-xs text-ink-50 opacity-0 transition-opacity hover:text-status-down group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       ✕

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import IconPicker, { uploadedIconLabel } from "./IconPicker";
+import IconPicker, { uploadedIconLabel, uploadedIconLabels } from "./IconPicker";
 
 vi.mock("@/components/PrefsProvider", () => ({ useLookPrefs: () => ({ surfaceIsLight: false }) }));
 vi.mock("@/lib/icons", async (real) => ({ ...(await real<typeof import("@/lib/icons")>()), fetchIconSlugs: async () => ["plex"] }));
@@ -35,6 +35,16 @@ describe("an uploaded icon's name", () => {
   });
   it("keeps a name the server didn't make", () => {
     expect(uploadedIconLabel("flame-icon.png")).toBe("flame-icon.png");
+  });
+
+  // The same file uploaded twice made two tiles, and two Delete buttons,
+  // named alike.
+  it("numbers a name uploaded more than once", () => {
+    expect(uploadedIconLabels(["logo-0f1e2d3c.svg", "wide-11111111.png", "wide-22222222.png"])).toEqual({
+      "logo-0f1e2d3c.svg": "logo.svg",
+      "wide-11111111.png": "wide.png",
+      "wide-22222222.png": "wide.png (2)",
+    });
   });
 
   it("names each tile, and its Delete, so", async () => {
