@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Setup reads a name that looks like an address as a name**: in the apps
+  step, "http://10.0.0.7 my.nas" was taken as two addresses. A line with one
+  written-out address and a bare word is now that address and its name; and
+  a skipped line is no longer broken mid-word. (#871)
 - **A change in one tab reaches the browser's other tabs**: each tab went on
   showing the settings, theme and favorites it opened with, under a save line
   saying all was saved. A tab out of sight now loads again as soon as another

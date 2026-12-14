@@ -409,7 +409,7 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
             {skipped.slice(0, 3).map((t, i) => (
               <span key={i}>
                 {i > 0 && ", "}
-                <q className="break-all">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
+                <q className="[overflow-wrap:anywhere]">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
               </span>
             ))}
             {skipped.length > 3 && ` and ${skipped.length - 3} more`}

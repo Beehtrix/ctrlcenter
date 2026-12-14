@@ -82,12 +82,16 @@ export function parsePasted(text: string): { urls: string[]; skipped: string[]; 
   const skipped: string[] = [];
   const repeated: string[] = [];
   const names: Record<string, string> = {};
-  // A line of addresses alone is each of them, not a name and an address.
+  // A line of addresses alone is each of them, not a name and an address:
+  // all written with a scheme, or all without. One with and one without
+  // ("http://10.0.0.7 my.nas") is an address and its name.
+  const schemed = (w: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(w);
   const lines = text
     .split(/[\n,]+/)
     .flatMap((raw) => {
       const words = raw.trim().split(/\s+/);
-      return words.length > 1 && words.every((w) => pastedUrl(w) !== null) ? words : [raw];
+      const alike = words.every((w) => schemed(w)) || words.every((w) => !schemed(w));
+      return words.length > 1 && alike && words.every((w) => pastedUrl(w) !== null) ? words : [raw];
     });
   for (const raw of lines) {
     const t = raw.trim();
@@ -108,12 +112,15 @@ export function parsePasted(text: string): { urls: string[]; skipped: string[]; 
 }
 
 // A line's address, at its end or else at its start, and the rest of it.
+// One written out with its scheme comes first: in "http://10.0.0.7 my.nas"
+// the name only looks like a host.
 function addressAndName(t: string): { href: string | null; name: string } {
-  const last = t.search(/\S+$/);
-  const href = pastedUrl(t.slice(last));
-  if (href !== null) return { href, name: t.slice(0, last).trim() };
   const first = t.match(/^\S+/)?.[0] ?? "";
   const lead = first.length < t.length ? pastedUrl(first) : null;
+  const last = t.search(/\S+$/);
+  const href = pastedUrl(t.slice(last));
+  const schemed = (w: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(w);
+  if (href !== null && !(lead !== null && schemed(first) && !schemed(t.slice(last)))) return { href, name: t.slice(0, last).trim() };
   return lead !== null ? { href: lead, name: t.slice(first.length).trim() } : { href: null, name: "" };
 }
 

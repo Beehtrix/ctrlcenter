@@ -76,6 +76,10 @@ describe("pasted apps", () => {
       names: { "http://10.0.0.7": "NAS", "http://10.0.0.8:8080": "Home lab" },
       repeated: [],
     });
+    // A name that looks like a host, after a written-out address, is still
+    // its name; two bare hosts are still two apps.
+    expect(parsePasted("http://10.0.0.7 my.nas")).toEqual({ urls: ["http://10.0.0.7"], skipped: [], names: { "http://10.0.0.7": "my.nas" }, repeated: [] });
+    expect(parsePasted("nas.lan plex.lan").urls).toEqual(["http://nas.lan", "http://plex.lan"]);
   });
 
   // #871: twelve lines, one of them twice, read as "11 apps" without a word.
