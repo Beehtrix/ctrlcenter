@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "./Toast";
 import type { ImportPreview } from "@/lib/import/types";
@@ -134,6 +134,34 @@ describe("Bring in from another dashboard (#544)", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Added 2 apps, 1 integration and 1 alert channel.");
     window.dispatchEvent(new Event("pagehide"));
     expect(sessionStorage.getItem("ctrlcenter:imported")).toBeNull();
+  });
+
+  // Admin pages change without a reload: once seen, it's said, and a later
+  // visit to the page doesn't say it again (#934).
+  it("forgets the note once it's been on show a few seconds", () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 1, bookmarks: 0, integrations: 0, channels: 0, at: 1 }));
+      const view = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      expect(screen.getByRole("status").textContent).toContain("Added 1 app.");
+      act(() => vi.advanceTimersByTime(4000));
+      expect(sessionStorage.getItem("ctrlcenter:imported")).not.toBeNull();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(sessionStorage.getItem("ctrlcenter:imported")).toBeNull();
+      view.unmount();
+      render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says nothing of checks and alerts that are on", async () => {

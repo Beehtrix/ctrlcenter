@@ -229,35 +229,42 @@ const labelOf = (kind: Kind, item: ImportPreview[Kind][number]): string =>
   item.name || (kind === "integrations" ? SERVICE_META[(item as ImportPreview["integrations"][number]).type].label : "Unnamed");
 
 // What was added, kept over the reload that follows it (#739): a toast
-// went with the page. It stays in storage while the page that shows it is
-// open, so a second mount there says it too, and goes with that page: a large
-// import's note was gone by the time its page came back (#934), read once by
-// a mount that didn't last. `at` tells one import's from the next.
+// went with the page. It stays in storage until the note has been on show a
+// few seconds, so a second mount says it too: a large import's note was gone
+// by the time its page came back (#934), read once by a mount that didn't
+// last. Then it goes, as it does with the page, so a later visit to this page
+// in the tab doesn't say it again. `at` tells one import's from the next.
 const ADDED_KEY = "ctrlcenter:imported";
+const ADDED_SHOWN_MS = 5000;
+
+// Forgets the note in storage, unless it's another import's by now.
+const forgetAdded = (raw: string | undefined) => {
+  try {
+    if (raw !== undefined && sessionStorage.getItem(ADDED_KEY) === raw) sessionStorage.removeItem(ADDED_KEY);
+  } catch {
+    // No storage: nothing kept.
+  }
+};
 // `cards`: Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked (#778).
 // `iconNote`: icons that came with the files and didn't fit (#756).
 // `left`, `leftMore`: what the files held that wasn't brought in (#914).
+// `raw`: the note as stored, to forget it by.
 type AddedCounts = Record<Kind, number> & {
   cards?: number;
   layoutNote?: string;
   iconNote?: string;
   left?: ImportPreview["skipped"];
   leftMore?: number;
+  raw?: string;
 };
 
 function readAdded(): AddedCounts | null {
   try {
     const raw = sessionStorage.getItem(ADDED_KEY);
     if (!raw) return null;
-    window.addEventListener(
-      "pagehide",
-      () => {
-        // Not the next import's, written as this page goes.
-        if (sessionStorage.getItem(ADDED_KEY) === raw) sessionStorage.removeItem(ADDED_KEY);
-      },
-      { once: true }
-    );
+    // Not the next import's, written as this page goes.
+    window.addEventListener("pagehide", () => forgetAdded(raw), { once: true });
     const v = JSON.parse(raw) as Partial<AddedCounts> | null;
     if (!v) return null;
     return {
@@ -270,6 +277,7 @@ function readAdded(): AddedCounts | null {
       iconNote: v.iconNote,
       left: Array.isArray(v.left) ? v.left : [],
       leftMore: v.leftMore ?? 0,
+      raw,
     };
   } catch {
     return null;
@@ -292,6 +300,12 @@ const addedLine = (c: AddedCounts): string => {
 function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checksOn: boolean; alertsOn: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // Seen a few seconds, it's said (#934): admin pages change without a
+  // reload, and it came back on each visit to this one.
+  useEffect(() => {
+    const t = setTimeout(() => forgetAdded(counts.raw), ADDED_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [counts.raw]);
   const places = [
     counts.apps > 0 && adminPage("apps"),
     counts.bookmarks > 0 && adminPage("bookmarks"),
