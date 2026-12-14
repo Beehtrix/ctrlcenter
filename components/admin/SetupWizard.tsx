@@ -363,7 +363,7 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
   // What this step has already added, so a retry after one add fails picks up
   // where it stopped instead of adding the earlier apps a second time (#464).
   const added = useRef(new Set<string>());
-  const { urls, skipped, names: given } = parsePasted(text);
+  const { urls, skipped, names: given, repeated } = parsePasted(text);
   const names = urls.map((url) => given[url] ?? appNameFromUrl(url));
   const addOnce = async (key: string, app: Record<string, unknown>) => {
     if (added.current.has(key)) return;
@@ -392,7 +392,7 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
         placeholder={"http://jellyfin.lan:8096\nAdGuard Home http://192.168.1.2"}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        hint="One per line, with its name first if you like. Without one, each is named after its address, or its port when that's well known, with its icon when the name has one. Rename any of them later."
+        hint="One per line, with its name before or after it if you like. Without one, each is named after its address, or its port when that's well known, with its icon when the name has one. Rename any of them later."
       />
       <div aria-live="polite" className="flex flex-col gap-1 empty:hidden">
         {urls.length > 0 && (
@@ -410,6 +410,19 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
               </span>
             ))}
             {skipped.length > 3 && ` and ${skipped.length - 3} more`}
+          </p>
+        )}
+        {/* A line given twice was left out without a word (#871). */}
+        {repeated.length > 0 && (
+          <p className="text-sm text-ink-60">
+            {repeated.length === 1 ? "Listed more than once, added once: " : `${repeated.length} listed more than once, each added once: `}
+            {repeated.slice(0, 3).map((t, i) => (
+              <span key={t}>
+                {i > 0 && ", "}
+                <q className="[overflow-wrap:anywhere]">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
+              </span>
+            ))}
+            {repeated.length > 3 && ` and ${repeated.length - 3} more`}
           </p>
         )}
       </div>

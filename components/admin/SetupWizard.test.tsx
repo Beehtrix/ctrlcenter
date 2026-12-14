@@ -78,6 +78,7 @@ describe("SetupWizard", () => {
     await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://192.168.1.20:8096\nhttps://nextcloud.home.lan\nnot a url\n10.0.0.9:8080");
     expect(screen.getByText(/^3 apps:/).textContent).toBe("3 apps: Jellyfin, Nextcloud, 10.0.0.9");
     expect(screen.getByText(/Skipped, not an address/).textContent).toBe("Skipped, not an address: not a url");
+    expect(screen.queryByText(/listed more than once/i)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
     await screen.findByText("Step 3 of 5");
     expect(posted).toEqual([
@@ -85,6 +86,17 @@ describe("SetupWizard", () => {
       { name: "Nextcloud", url: "https://nextcloud.home.lan", icon: "nextcloud" },
       { name: "10.0.0.9", url: "http://10.0.0.9:8080" },
     ]);
+  });
+
+  // #871: a name after the address, and a line given twice, are read and said.
+  it("names an app from after its address, and says what was listed twice", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />);
+    await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://10.0.0.7 NAS\nhttp://10.0.0.9\nhttp://10.0.0.9");
+    expect(screen.getByText(/^2 apps:/).textContent).toBe("2 apps: NAS, 10.0.0.9");
+    expect(screen.queryByText(/Skipped/)).toBeNull();
+    expect(screen.getByText(/more than once/).textContent).toBe("Listed more than once, added once: http://10.0.0.9");
   });
 
   // #686: a theme is chosen on what it looks like, not its colours alone.

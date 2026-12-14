@@ -43,6 +43,11 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Setup reads a name written after an address, and says what it added
+  once**: in the apps step, "http://10.0.0.7 NAS" was skipped as "not an
+  address", and an address pasted twice was left out without a word, so
+  twelve lines made "11 apps". The name can now come before or after the
+  address, and a repeated one is listed as added once. (#871)
 - **Setup's list of steps says which you skipped**: a screen reader heard a
   step you skipped read as "(done)". Each step you pass now says whether it
   was saved or skipped. (#871, #910)

@@ -35,9 +35,10 @@ describe("pasted apps", () => {
   it("finds the URLs, adds a missing scheme, and says what it skipped", () => {
     expect(parsePasted("jellyfin.lan:8096\nhttps://nas.lan/ , ftp://x\nnot a url!\nhttps://nas.lan\n\n")).toEqual({
       urls: ["http://jellyfin.lan:8096", "https://nas.lan"],
-      // A repeat isn't skipped, only left out.
+      // A repeat isn't skipped, only added once, and said to be (#871).
       skipped: ["ftp://x", "not a url!"],
       names: {},
+      repeated: ["https://nas.lan"],
     });
   });
 
@@ -47,10 +48,28 @@ describe("pasted apps", () => {
       urls: ["http://192.168.1.2", "http://10.0.0.5:8080", "http://nas.lan"],
       skipped: [],
       names: { "http://192.168.1.2": "AdGuard Home", "http://10.0.0.5:8080": "Home lab" },
+      repeated: [],
     });
     expect(parsePasted("Router: http://192.168.1.1\nNextcloud - https://cloud.lan").names).toEqual({ "http://192.168.1.1": "Router", "https://cloud.lan": "Nextcloud" });
     // Two addresses on a line are two apps, not a name and an address.
-    expect(parsePasted("http://nas.lan http://plex.lan:32400")).toEqual({ urls: ["http://nas.lan", "http://plex.lan:32400"], skipped: [], names: {} });
+    expect(parsePasted("http://nas.lan http://plex.lan:32400")).toEqual({ urls: ["http://nas.lan", "http://plex.lan:32400"], skipped: [], names: {}, repeated: [] });
+  });
+
+  // #871: a name after the address was skipped as "not addresses".
+  it("takes a name written after the address", () => {
+    expect(parsePasted("http://10.0.0.7 NAS\n10.0.0.8:8080 - Home lab\nnot a url")).toEqual({
+      urls: ["http://10.0.0.7", "http://10.0.0.8:8080"],
+      skipped: ["not a url"],
+      names: { "http://10.0.0.7": "NAS", "http://10.0.0.8:8080": "Home lab" },
+      repeated: [],
+    });
+  });
+
+  // #871: twelve lines, one of them twice, read as "11 apps" without a word.
+  it("says which addresses were given more than once", () => {
+    const { urls, repeated } = parsePasted("http://a.lan\nA http://a.lan\nhttp://b.lan\nhttp://a.lan/");
+    expect(urls).toEqual(["http://a.lan", "http://b.lan"]);
+    expect(repeated).toEqual(["http://a.lan"]);
   });
 
   it("names an app after its host", () => {

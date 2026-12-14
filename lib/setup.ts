@@ -69,14 +69,16 @@ export function appNameFromUrl(url: string): string {
   }
 }
 
-// The URLs in pasted text: one per line (or comma-separated), http(s) only,
-// duplicates dropped. A bare host is given http:// when it looks like one (a
-// dot, a port, or localhost); anything else is skipped, and said to be
-// (#685). A line may start with the app's name ("AdGuard Home
-// http://192.168.1.2", #788), kept in `names` by its URL.
-export function parsePasted(text: string): { urls: string[]; skipped: string[]; names: Record<string, string> } {
+// The URLs in pasted text: one per line (or comma-separated), http(s) only.
+// A bare host is given http:// when it looks like one (a dot, a port, or
+// localhost); anything else is skipped, and said to be (#685). A line may
+// name its app before the address ("AdGuard Home http://192.168.1.2", #788)
+// or after it ("http://10.0.0.7 NAS", #871), kept in `names` by its URL. An
+// address given twice is added once, and said to be (`repeated`, #871).
+export function parsePasted(text: string): { urls: string[]; skipped: string[]; names: Record<string, string>; repeated: string[] } {
   const urls: string[] = [];
   const skipped: string[] = [];
+  const repeated: string[] = [];
   const names: Record<string, string> = {};
   // A line of addresses alone is each of them, not a name and an address.
   const lines = text
@@ -88,18 +90,29 @@ export function parsePasted(text: string): { urls: string[]; skipped: string[]; 
   for (const raw of lines) {
     const t = raw.trim();
     if (!t) continue;
-    const at = t.search(/\S+$/);
-    const name = t.slice(0, at).trim();
-    const href = pastedUrl(t.slice(at));
+    const { href, name } = addressAndName(t);
     if (href === null) skipped.push(t);
-    else if (!urls.includes(href)) {
+    else if (urls.includes(href)) {
+      if (!repeated.includes(href)) repeated.push(href);
+    } else {
       urls.push(href);
-      // "Router: http://…" and "NAS - http://…" name it without the mark.
-      const named = name.replace(/\s*[:\-–—|]+$/, "").trim();
+      // "Router: http://…", "NAS - http://…" and "http://… - NAS" name it
+      // without the mark.
+      const named = name.replace(/^[:\-–—|]+\s*/, "").replace(/\s*[:\-–—|]+$/, "").trim();
       if (named) names[href] = named.slice(0, 80);
     }
   }
-  return { urls, skipped, names };
+  return { urls, skipped, names, repeated };
+}
+
+// A line's address, at its end or else at its start, and the rest of it.
+function addressAndName(t: string): { href: string | null; name: string } {
+  const last = t.search(/\S+$/);
+  const href = pastedUrl(t.slice(last));
+  if (href !== null) return { href, name: t.slice(0, last).trim() };
+  const first = t.match(/^\S+/)?.[0] ?? "";
+  const lead = first.length < t.length ? pastedUrl(first) : null;
+  return lead !== null ? { href: lead, name: t.slice(first.length).trim() } : { href: null, name: "" };
 }
 
 function pastedUrl(t: string): string | null {
