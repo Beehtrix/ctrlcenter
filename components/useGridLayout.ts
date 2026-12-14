@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { SPACE_SIDES, type SpaceSide } from "@/lib/layout";
+import { packGrid } from "./packGrid";
 
 // Owns the dashboard grid's vertical layout so React and this effect never
 // fight over the same inline style. React sets each cell's explicit height
@@ -10,7 +10,7 @@ import { SPACE_SIDES, type SpaceSide } from "@/lib/layout";
 //
 // Two modes, by viewport (identical in the editor and the live page, so the
 // editor previews exactly what ships):
-//  • pack (lg+): masonry. Rows become a fine track (ROW_UNIT) with no row-gap,
+//  • pack (lg+): masonry. Rows become a fine track (4px) with no row-gap,
 //    and each cell gets a row-span from its measured height plus the grid gap
 //    and its own top/bottom space, so cards pack up the columns yet keep an
 //    even, tunable gap. Auto-placement is sparse (no dense flow — see
@@ -21,10 +21,8 @@ import { SPACE_SIDES, type SpaceSide } from "@/lib/layout";
 // Explicit heights work in both modes: React sizes the cell, we just measure it
 // (pack) or leave it (linear). A cell taller than its content gives the card
 // presence; the header widgets center their content in it (see Dashboard).
-const ROW_UNIT = 4; // px per implicit row track in pack mode
-
-type Space = Record<SpaceSide, number>;
-
+// Each pass is packGrid's, which the board also runs as an inline script
+// before this has loaded (#957).
 export function useGridLayout(
   ref: React.RefObject<HTMLDivElement | null>,
   gap: number,
@@ -41,87 +39,9 @@ export function useGridLayout(
     let frame = 0;
 
     const cells = () => Array.from(grid.children) as HTMLElement[];
-    const spaceOf = (cell: HTMLElement): Space => {
-      const out = { top: 0, right: 0, bottom: 0, left: 0 };
-      for (const side of SPACE_SIDES) {
-        out[side] = Number(cell.dataset[`space${side[0].toUpperCase()}${side.slice(1)}`]) || 0;
-      }
-      return out;
-    };
-
-    const clearCell = (cell: HTMLElement) => {
-      cell.style.removeProperty("margin-top");
-      cell.style.removeProperty("margin-right");
-      cell.style.removeProperty("margin-bottom");
-      cell.style.removeProperty("margin-left");
-      cell.style.removeProperty("grid-row-end");
-      cell.style.removeProperty("position");
-    };
-
-    // A cell with nothing to show (Favorites with none pinned, on a larger
-    // screen) takes no room: in the flow it would still take a gap, and in
-    // pack mode start its column a gap lower than the others (#852). Out of
-    // the flow it's still observed, so it comes back once it has content.
-    const empty = (cell: HTMLElement, height: number) => {
-      if (height > 0) return false;
-      const s = spaceOf(cell);
-      if (s.top || s.right || s.bottom || s.left) return false;
-      cell.style.position = "absolute";
-      return true;
-    };
-
-    const layout = () => {
-      const pack = mq.matches;
-      const list = cells();
-      // Hold the grid at its current height for the duration of the pass.
-      // Clearing the spans below collapses the grid to a handful of pixels
-      // until the new spans are written, and the measurement in between
-      // forces a layout in that state: the document shrinks, the browser
-      // clamps the scroll position to fit, and a visitor editing a card
-      // below the fold finds the page scrolled to the top (#341).
-      grid.style.minHeight = `${grid.getBoundingClientRect().height}px`;
-      // Reset per-cell props first so a mode/space change never leaves a stale
-      // margin or span behind (and heights measure unconstrained).
-      for (const cell of list) clearCell(cell);
-      if (pack) {
-        grid.style.gridAutoRows = `${ROW_UNIT}px`;
-        grid.style.rowGap = "0px";
-        // Read all heights first, then write spans — reflow at most twice.
-        const heights = list.map((c) => c.getBoundingClientRect().height);
-        list.forEach((cell, i) => {
-          if (empty(cell, heights[i])) return;
-          const s = spaceOf(cell);
-          if (s.top) cell.style.marginTop = `${s.top}px`;
-          if (s.left) cell.style.marginLeft = `${s.left}px`;
-          if (s.right) cell.style.marginRight = `${s.right}px`;
-          // Top + bottom space and the grid gap ride in the row-span as extra
-          // empty tracks; marginTop offsets the content, and the rest is a
-          // bottom margin, so a centred cell (the header row's) centres in
-          // its own tracks rather than in the gap below it too, which left
-          // half the gap above it and half below (#852).
-          const below = s.bottom + gap;
-          if (below) cell.style.marginBottom = `${below}px`;
-          const span = Math.max(
-            1,
-            Math.ceil((heights[i] + s.top + below) / ROW_UNIT)
-          );
-          cell.style.gridRowEnd = `span ${span}`;
-        });
-      } else {
-        grid.style.removeProperty("grid-auto-rows");
-        grid.style.rowGap = `${gap}px`;
-        const heights = list.map((c) => c.getBoundingClientRect().height);
-        list.forEach((cell, i) => {
-          if (empty(cell, heights[i])) return;
-          const s = spaceOf(cell);
-          if (s.top) cell.style.marginTop = `${s.top}px`;
-          if (s.right) cell.style.marginRight = `${s.right}px`;
-          if (s.bottom) cell.style.marginBottom = `${s.bottom}px`;
-          if (s.left) cell.style.marginLeft = `${s.left}px`;
-        });
-      }
-      grid.style.removeProperty("min-height");
-    };
+    const layout = () => packGrid(grid, gap, mq.matches);
+    // The inline script's passes before this took over (#957) stop here.
+    (grid as HTMLElement & { __prepack?: ResizeObserver }).__prepack?.disconnect();
 
     const schedule = () => {
       cancelAnimationFrame(frame);

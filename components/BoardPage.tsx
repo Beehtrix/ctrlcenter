@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import Dashboard from "@/components/Dashboard";
 import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
@@ -54,6 +55,8 @@ export default async function BoardPage({
   // their own preferences (start board, My board, pins, what they hid).
   viewAs?: string;
 }) {
+  // The page's script nonce, for the grid's first layout (#957).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   // readPublicConfig already dropped private apps/bookmarks for guests, and
   // everything derived from the lists (search matches, per-app bangs, group
   // headings) follows from the filtered arrays for free. `isAdmin` also
@@ -193,6 +196,7 @@ export default async function BoardPage({
       <Dashboard
         // A fresh editor (state, undo stack) per board.
         key={board.id}
+        nonce={nonce}
         // What an empty board says (#758): a visitor kept from apps that
         // exist is asked to sign in; only an admin can add any.
         empty={emptyNote(viewer, pub.hidden, kiosk)}

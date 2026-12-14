@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **A board's cards don't jump when the page loads**: on a larger screen they
+  were first drawn in the order they're listed, then moved into their places
+  once the page's script had loaded, visibly so on a slow connection or while
+  a slow calendar or feed was still coming in. They're now drawn in their
+  places from the start. (#957)
 - **Headings between the cards stay readable over a scene**: on a phone,
   Daybreak's striped sun ran through the Favorites heading, Customize and
   "Nothing pinned yet", and other scenes' lines through a section's title and

@@ -33,6 +33,7 @@ import { createWidget } from "./admin/settingsApi";
 // visitors never download the editors.
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { useGridLayout } from "./useGridLayout";
+import { prepackScript } from "./packGrid";
 import { useLayoutEditor } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
@@ -90,7 +91,10 @@ export default function Dashboard({
   data,
   empty = "add",
   here = "/",
+  nonce,
 }: {
+  // The page's script nonce, for the grid's first layout (#957).
+  nonce?: string;
   // The board shown (#298), and whether it's the first board (Reset's target).
   boardId: string;
   isHome: boolean;
@@ -578,6 +582,11 @@ export default function Dashboard({
           );
         })}
       </div>
+      {/* The grid's first layout, as soon as its cards are in the page, so
+          they're painted where they'll stay rather than in source order
+          until this has loaded (#957). It runs only from the server's page:
+          React doesn't run a script it renders, so a later render is inert. */}
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap) }} />
 
       {!editing && <HiddenLine apps={hiddenAppCount} groups={hiddenGroupCount} cards={hiddenCardCount} />}
 
