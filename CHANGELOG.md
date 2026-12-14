@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A change in one tab reaches the browser's other tabs**: each tab went on
+  showing the settings, theme and favorites it opened with, under a save line
+  saying all was saved. A tab out of sight now loads again as soon as another
+  changes one, and the tab you're using does once you leave it. (#1045)
 - **A board's cards don't jump when the page loads**: on a larger screen they
   were first drawn in the order they're listed, then moved into their places
   once the page's script had loaded, visibly so on a slow connection or while

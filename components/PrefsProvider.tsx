@@ -31,6 +31,7 @@ import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
 import { useAccountSync, type AccountSyncState } from "./prefs/useAccountSync";
+import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
 
@@ -251,6 +252,7 @@ export function PrefsProvider({
   );
 
   const sync = useAccountSync(account?.id ?? null);
+  useOtherTabs();
 
   const persist = useCallback((next: VisitorPrefs) => {
     setPrefs(next);
