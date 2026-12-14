@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 
@@ -67,12 +67,15 @@ const mount = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "non
   );
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 
+// The welcome's step line, as read: its name and its step (#1034).
+const stepLine = () => document.querySelector("[data-welcome-step]")?.textContent?.replace(/\s+/g, " ") ?? null;
+
 describe("the welcome (#644)", () => {
   it("has a password set for the account replaced first, with no way past it", async () => {
     const user = userEvent.setup();
     mount({ choosePassword: true });
     expect(heading()).toBe("Choose your password");
-    screen.getByText("Welcome, Sam · Step 1 of 3");
+    expect(stepLine()).toBe("Welcome, Sam · Step 1 of 3");
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
     await user.type(screen.getByLabelText("The password you were given"), "given-password-1");
     await user.type(screen.getByLabelText("Your new password"), "my-own-password-1");
@@ -91,7 +94,7 @@ describe("the welcome (#644)", () => {
     const user = userEvent.setup();
     mount();
     expect(heading()).toBe("Pick a look");
-    screen.getByText("Welcome, Sam · Step 1 of 2");
+    expect(stepLine()).toBe("Welcome, Sam · Step 1 of 2");
     // The mode is named on screen, apart from the themes' own switch (#730).
     screen.getByRole("heading", { level: 2, name: "Light or dark" });
     screen.getByRole("group", { name: "Light or dark" });
@@ -142,7 +145,7 @@ describe("the welcome (#644)", () => {
     webAuthn = true;
     Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
     mount({ policy: "none" });
-    await screen.findByText("Welcome, Sam · Step 1 of 2");
+    await waitFor(() => expect(stepLine()).toBe("Welcome, Sam · Step 1 of 2"));
     await user.click(screen.getByRole("button", { name: "Skip" }));
     expect(heading()).toBe("Add a passkey");
     screen.getByRole("button", { name: "Not now" });
@@ -157,6 +160,6 @@ describe("the welcome (#644)", () => {
     Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
     mount({ policy: "none" });
     await new Promise((r) => setTimeout(r, 20));
-    screen.getByText("Welcome, Sam · Step 1 of 1");
+    expect(stepLine()).toBe("Welcome, Sam · Step 1 of 1");
   });
 });

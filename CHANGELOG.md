@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **The welcome keeps its step and Skip on one line**: with a long name,
+  "Step 2 of 3" and "Skip the rest" each wrapped onto two; the name gives
+  way now. (#1034)
 - **A long name in the greeting wraps on a phone**, where it ran off the
   right edge. (#1036)
 - **A board says only what it hides itself**: one with no apps, such as a

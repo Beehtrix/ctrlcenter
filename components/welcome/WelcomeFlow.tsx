@@ -101,12 +101,14 @@ function Flow({
   const frame = (title: string, blurb: ReactNode, body: ReactNode, footer: ReactNode) => (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
       <div className="flex items-center justify-between gap-3 text-xs text-ink-60">
-        <span>
-          Welcome, {name} · Step {index + 1} of {counted}
+        {/* A long name gives way, not the step or Skip (#1034). */}
+        <span data-welcome-step className="flex min-w-0 whitespace-nowrap">
+          <span className="truncate">Welcome, {name}</span>
+          <span className="shrink-0">&nbsp;· Step {index + 1} of {counted}</span>
         </span>
         {/* The password comes first and can't be skipped; the rest can. */}
         {at !== "password" && (
-          <button type="button" onClick={() => setAt("done")} className="min-h-11 rounded-lg px-1 text-sm font-medium text-ink-70 underline underline-offset-4 hover:text-fg md:min-h-0">
+          <button type="button" onClick={() => setAt("done")} className="min-h-11 shrink-0 rounded-lg px-1 text-sm font-medium whitespace-nowrap text-ink-70 underline underline-offset-4 hover:text-fg md:min-h-0">
             Skip the rest
           </button>
         )}
