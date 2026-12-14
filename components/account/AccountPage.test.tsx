@@ -446,8 +446,12 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(dash.getByRole("alert").textContent).toBe("Not saved to your account yet: it's kept here and sent when it can be.");
     // …and the note goes once the account has it.
     vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true }));
-    await user.click(within(document.getElementById("you-panel-dashboard")!).getByRole("button", { name: "Save now" }));
+    const saveNow = within(document.getElementById("you-panel-dashboard")!).getByRole("button", { name: "Save now" });
+    // Offered while a change waits, and held once it's sent (#1049).
+    expect(saveNow.getAttribute("aria-disabled")).toBe("false");
+    await user.click(saveNow);
     await waitFor(() => expect(dash.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(saveNow.getAttribute("aria-disabled")).toBe("true"));
   });
 
   it("gives a favorite's description two lines on a phone (#984)", () => {

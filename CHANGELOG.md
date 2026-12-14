@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **My account offers Save now only with a change to send**: under Look,
+  Preferences and Your dashboard it was always on, and pressed with nothing
+  waiting, or with more than an account keeps, it did nothing you could
+  see. (#1049)
 - **Choosing who sees something says when nobody is chosen**: "Admins and the
   people you choose" with nobody ticked kept it to admins without a word, so
   applying it to several apps hid them from everyone else. It now says

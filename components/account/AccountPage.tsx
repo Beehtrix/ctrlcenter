@@ -493,6 +493,9 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
   const trouble = signedIn && !ownHere && troubled(state);
+  // Offered only with a change to send (#1049). Held with aria-disabled,
+  // not disabled, so focus stays on it once what it sent is saved.
+  const waiting = state === "unsent" || state === "saving";
   return (
     <div className="-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7">
       <span className={trouble ? "text-status-down" : "text-ink-60"} role="status">
@@ -521,13 +524,15 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
       {signedIn && !ownHere && (
         <button
           type="button"
+          aria-disabled={!waiting}
           onClick={async () => {
+            if (!waiting) return;
             const done = await flushAccountPrefs();
             clearTimeout(clear.current);
             setJustSaved(done === "ok");
             clear.current = setTimeout(() => setJustSaved(false), 4000);
           }}
-          className={buttonClasses("ghost", "sm")}
+          className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
         >
           Save now
         </button>
