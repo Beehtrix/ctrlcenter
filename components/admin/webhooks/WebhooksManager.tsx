@@ -185,12 +185,14 @@ export default function WebhooksManager({ d }: { d: SettingsDraft }) {
                       autoCapitalize="off"
                       autoComplete="off"
                       spellCheck={false}
-                      placeholder={row.fallbackUrl || "https://"}
+                      // Not the address it falls back to, which, pale in
+                      // the field, read as its value (#928): the hint says it.
+                      placeholder="https://"
                       hint={
                         (row.service === "seerr"
                           ? `Where a report's “Open in ${row.label}” link leads. Seerr sends no address with its events.`
                           : `Where a report's “Open in ${row.label}” link leads when an event carries no address. ${WEBHOOK_LABELS[row.service]} sends its own once Settings → General → Application URL is set there.`) +
-                        (row.fallbackUrl ? " Blank, the address it's connected at." : "")
+                        (row.fallbackUrl ? ` Left blank, it leads to the address it's connected at, ${row.fallbackUrl}.` : "")
                       }
                       value={row.url}
                       onChange={(e) => row.set({ url: e.target.value })}

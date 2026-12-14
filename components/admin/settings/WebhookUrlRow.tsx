@@ -86,8 +86,10 @@ export function WebhookUrlRow({
   return (
     <div ref={rowRef} className="flex flex-col gap-2">
       <CopyUrlField label="Webhook URL" ariaLabel={`${label} webhook URL`} url={url} canCopy={!hidden} />
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-ink-45">
+      {/* The buttons go under the hint where they'd squeeze it: on a phone
+          it ran to seven lines beside them (#928). */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+        <p className="min-w-0 flex-1 basis-64 text-xs text-ink-45">
           {hidden
             ? "The token is hidden; reveal it (it asks for your password if you haven't given it lately) or regenerate it, then paste into "
             : "Paste into "}

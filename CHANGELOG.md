@@ -346,6 +346,14 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **An inbound webhook's address reads whole on a phone**: its field showed
+  only "http://…/api/hook", so the token couldn't be seen, nor one Sonarr's
+  address told from another's. It wraps onto as many lines as it takes, as
+  an app's push address, an invite link and a new API token do, and the
+  hint beside **Reveal** and **Regenerate** no longer squeezes to seven
+  lines. An **Application URL** left blank no longer shows the address it
+  falls back to in the field, where it read as filled in; the hint names it.
+  (#928)
 - **A name that reaches its limit says so**: a board's name, an
   integration's and an inbound webhook button's stopped at 60 characters,
   and cut a pasted one short mid-word, without a word why. They say "It
