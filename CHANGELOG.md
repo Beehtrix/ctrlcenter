@@ -346,6 +346,12 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **An animated GIF stays animated when it's uploaded as an icon**: one
+  that wasn't square became a still picture of its first frame, without a
+  word. In the icon picker, every tile under **Your icons** is square, where
+  an SVG's or an ICO's came out shorter than the rest, and each is named as
+  it was uploaded ("wide.png"), not by the name it's kept under, cut to
+  "wide-a556505…". (#913)
 - **The button that opens a new item's editor is told apart from the one
   that adds it**: on Apps, Bookmarks, Alerts, Announcements and Accounts &
   groups, a screen reader found two buttons called "Add app", "Add account"
