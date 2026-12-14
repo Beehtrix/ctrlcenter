@@ -6,7 +6,7 @@ import Icon from "@/components/Icon";
 import { useEditMode } from "@/components/EditMode";
 import { useCustomize } from "@/components/Customize";
 import { signOut } from "@/lib/sign-out";
-import type { SearchIndex } from "@/lib/site-search";
+import { searchFieldName, type SearchIndex } from "@/lib/site-search";
 import type { SearchAlign, SiteBarBackdrop } from "@/lib/schema";
 import { Glyph, type GlyphName } from "./glyphs";
 import { ResultsList, optionId, useSiteSearchState } from "./Results";
@@ -199,7 +199,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                 ref={inputRef}
                 type="text"
                 role="combobox"
-                aria-label="Search apps, bookmarks, boards and pages"
+                aria-label={searchFieldName(Boolean(index.admin))}
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"

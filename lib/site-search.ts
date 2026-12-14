@@ -26,6 +26,11 @@ export type SearchIndex = {
   admin?: { first: boolean; own?: JumpTarget[] };
 };
 
+// The search field's name (#875): an admin's finds settings too, which the
+// name left out.
+export const searchFieldName = (admin: boolean): string =>
+  admin ? "Search apps, bookmarks, boards and pages, and settings" : "Search apps, bookmarks, boards and pages";
+
 // One result. An app, a bookmark, a bang or a web search opens in a new
 // tab; a board or a page in this one.
 export type SearchResult = {
@@ -38,6 +43,8 @@ export type SearchResult = {
   // A setting's card on its admin page, landed on once it's open (#669).
   card?: string;
   icon?: string;
+  // An alert channel's, drawn as a bell (#875).
+  channel?: true;
   newTab: boolean;
   // An action's (#546): what it runs, and whether it asks first.
   action?: PaletteAction;
@@ -105,6 +112,10 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
             meta: t.kind === "page" ? (t.href === "/account" ? "Your page" : "Admin page") : t.where,
             href: t.href,
             ...(t.card ? { card: t.card } : {}),
+            // An integration by its service's logo, not the admin's shield
+            // (#875).
+            ...(t.icon ? { icon: t.icon } : {}),
+            ...(t.channel ? { channel: true as const } : {}),
             newTab: false,
           })
         ),

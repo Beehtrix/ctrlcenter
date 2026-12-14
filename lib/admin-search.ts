@@ -22,6 +22,9 @@ export type JumpTarget = {
   // Other words people look for it by.
   words: string;
   kind: "page" | "setting";
+  // An integration's service, by its logo (#875); an alert channel, a bell.
+  icon?: string;
+  channel?: true;
 };
 
 const ACCOUNT = "My account";
@@ -155,6 +158,7 @@ export function ownTargets(own: {
         href: edit("integrations", i.id),
         words: `${service} ${i.type} api key token password credentials rotate change connection`,
         kind: "setting",
+        ...(SERVICE_META[i.type]?.icon ? { icon: SERVICE_META[i.type].icon } : {}),
       };
     }),
     ...own.channels.map((c): JumpTarget => {
@@ -166,6 +170,7 @@ export function ownTargets(own: {
         href: edit("alerts", c.id),
         words: `${type} alert channel notification address token`,
         kind: "setting",
+        channel: true,
       };
     }),
   ];

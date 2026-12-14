@@ -247,6 +247,12 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **An admin's search shows what each result is, and says it finds
+  settings**: every admin result wore the admin's shield, Sonarr's integration
+  too, and the field's name, which a screen reader says, left the settings
+  out. An integration now shows its service's logo and an alert channel a
+  bell, and an admin's field is "Search apps, bookmarks, boards and pages, and
+  settings". (#875)
 - **Security's Stored credentials leads to where an API key is changed**: it
   said a service's key is changed "on its integration" as plain text. Those
   words now go to Integrations. (#875)

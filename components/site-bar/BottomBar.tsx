@@ -12,6 +12,7 @@ import type { MenuPlace, SiteBarProps } from "./SiteBarClient";
 import PlaceNote from "./PlaceNote";
 import { BellBadge, NotificationsItem, unreadWords } from "./Bell";
 import { useFocusTrap } from "@/components/admin/useFocusTrap";
+import { searchFieldName } from "@/lib/site-search";
 
 // The bottom bar (#641): the site bar's phone form, along the bottom edge
 // in place of the floating corner button and the strip of page links.
@@ -289,7 +290,7 @@ export default function BottomBar({
                 role="combobox"
                 // Under View as, whose search it is: it covers the bar that
                 // says so (#953's try-out).
-                aria-label={viewAs ? `Search ${viewAs}'s apps, bookmarks, boards and pages` : "Search apps, bookmarks, boards and pages"}
+                aria-label={viewAs ? `Search ${viewAs}'s apps, bookmarks, boards and pages` : searchFieldName(Boolean(index.admin))}
                 aria-expanded={search.query.trim() !== ""}
                 aria-controls={listId}
                 aria-autocomplete="list"
