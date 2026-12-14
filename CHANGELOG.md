@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **The greeting hint in Preferences** now shows the greeting for the time it
+  is in your chosen time zone, instead of always saying "Good evening". (#1037)
 - **Connect a service opens by its button, and gives the keyboard back**: its
   form opened below every card, some 2,500px down on a full page, and closing
   it left the page down there with focus on nothing. It now opens under the
@@ -6898,3 +6900,5 @@ Initial release.
 [0.1.2]: https://github.com/boostctrl/ctrlcenter/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/boostctrl/ctrlcenter/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/boostctrl/ctrlcenter/releases/tag/v0.1.0
+- **The greeting hint in Preferences** now shows the greeting for the time it
+  is in your chosen time zone, instead of always saying "Good evening". 
