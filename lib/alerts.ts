@@ -77,6 +77,10 @@ export type AlertEvent = {
   missed?: string;
   facts?: ReportFact[];
   headline?: string;
+  // A channel's Send test (#291): a down alert, so it arrives as an outage
+  // would, in words that say it's a test (#875: "🔴 CtrlCenter test alert
+  // is down" under "Service down" read as a real one).
+  test?: boolean;
 };
 
 // Per-app state carried between ticks. `confirmed` is the last state we've
@@ -192,6 +196,7 @@ export function describeAlert(
   app: AlertApp
 ): { title: string; emoji: string; status: string; label: string } {
   const detailed = event.detail ? `${app.name}: ${event.detail}` : "";
+  if (event.test) return { title: `${app.name}: nothing is down`, emoji: "🔔", status: event.type, label: "Test" };
   switch (event.type) {
     case "down":
       return {
@@ -464,9 +469,10 @@ export function buildEmailMessage(
 ): { subject: string; text: string; html: string } {
   const { title, status } = describeAlert(event, app);
   // A warning's subject leads with its detail, and so does any event that
-  // carries one (a widget's, #539); a custom template still wins.
+  // carries one (a widget's, #539), and a test (#875); a custom template
+  // still wins.
   const subject =
-    event.type === "warning" || event.type === "cleared" || event.detail
+    event.type === "warning" || event.type === "cleared" || event.detail || event.test
       ? renderSubject(subjectTemplate || title, app, status)
       : renderSubject(subjectTemplate, app, status);
   return buildNotificationEmail(alertNotification(event, app), alertContext(at, site), subject);
@@ -1445,12 +1451,12 @@ export async function sendTestAlert(
     channelId === undefined
       ? activeChannels(config)
       : config.channels.filter((ch) => ch.id === channelId && channelReady(ch));
-  // A distinctly-named app so the notification reads "🔴 CtrlCenter test alert
-  // is down": unmistakably a test, yet the real down-path formatting (ntfy
-  // priority/tags, the email subject template, etc.).
+  // A down alert through the real down path (ntfy priority/tags, the email
+  // subject template, etc.), from a distinctly-named app, in words that say
+  // it's a test: "🔔 CtrlCenter test alert: nothing is down" (#875).
   const out: Outgoing = {
     kind: "alert",
-    event: { id: "test", type: "down" },
+    event: { id: "test", type: "down", test: true },
     subject: { kind: "app", id: "test", name: "CtrlCenter test alert", url: "" },
     at: Date.now(),
     site,

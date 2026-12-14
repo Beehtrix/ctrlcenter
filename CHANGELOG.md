@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A channel's test alert says it's a test**: Send test arrived as "🔴
+  CtrlCenter test alert is down" under "Service down", which read like a real
+  outage to whoever else gets the channel's alerts. It now reads "🔔
+  CtrlCenter test alert: nothing is down", marked "Test", and still arrives as
+  an outage would. (#875)
 - **A new check's 90-day timeline names only days it was checked**: the worst
   stretch a screen reader hears covered the three days of its bar, so a check
   added today was "worst Dec 6 – 8". It now starts on the day the check did,
