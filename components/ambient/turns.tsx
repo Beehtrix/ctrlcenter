@@ -366,17 +366,19 @@ function balance(list: HTMLElement, pages: number): void {
 // next, a line or two alone there.
 const cut = (list: HTMLElement) => [...list.children].some((item) => item.getClientRects().length > 1);
 
-// The list's columns as they're drawn, each with its items, and how much
-// of its height they leave under them.
-function columnsDrawn(list: HTMLElement): { items: HTMLElement[]; spare: number }[] {
+// The list's columns as they're drawn, each with its items, the page it's
+// on, and how much of its height they leave under them.
+function columnsDrawn(list: HTMLElement): { items: HTMLElement[]; page: number; spare: number }[] {
   const box = list.getBoundingClientRect();
+  const stride = list.clientWidth + (parseFloat(getComputedStyle(list).columnGap) || 0);
   const byLeft = new Map<number, HTMLElement[]>();
   for (const item of [...list.children] as HTMLElement[]) {
     const left = Math.round(item.getBoundingClientRect().left);
     byLeft.set(left, [...(byLeft.get(left) ?? []), item]);
   }
-  return [...byLeft.values()].map((items) => ({
+  return [...byLeft.entries()].map(([left, items]) => ({
     items,
+    page: stride > 0 ? Math.floor((left - box.left + 1) / stride) : 0,
     spare: box.bottom - items[items.length - 1].getBoundingClientRect().bottom - (items[0].getBoundingClientRect().top - box.top),
   }));
 }
@@ -385,6 +387,10 @@ function columnsDrawn(list: HTMLElement): { items: HTMLElement[]; spare: number 
 // their box has left over, in ems of its text: past that they'd read as
 // two things adrift, not as a list, and the rest goes over and under them.
 const AIR_MOST = 1.4;
+// How far apart, at the most, side by side columns may start, in ems,
+// to be started level instead: a few pixels apart, they read as a column
+// out of line (#947: the third of three stood 4px under the others).
+const LEVEL_MOST = 0.5;
 
 // How far under the least size a panel's text may go to keep it to one
 // page where at that size it takes two (fit, #947).
@@ -406,17 +412,22 @@ function air(list: HTMLElement, items: boolean, pages: number): void {
   const short = parseFloat(list.style.bottom) || 0;
   let down = short / 2;
   if (items) {
-    const most = AIR_MOST * (parseFloat(getComputedStyle(list).fontSize) || 0);
+    const em = parseFloat(getComputedStyle(list).fontSize) || 0;
     // Each column by its own room. A full column has none, so it stands
     // where it is, filling its box: nothing on another page can be seen to
     // jump from it.
-    for (const column of columns) {
+    const spaced = columns.map((column) => {
       // A hair short of it all, so a rounded pixel doesn't end the column early.
       const spare = column.spare - 1;
-      const between = Math.floor(Math.min(spare / (column.items.length + 1), most));
-      const over = Math.floor((spare - between * (column.items.length - 1)) / 2);
-      if (over < 1) continue;
-      column.items.forEach((item, i) => (item.style.paddingTop = `${i === 0 ? over : between}px`));
+      const between = Math.floor(Math.min(spare / (column.items.length + 1), AIR_MOST * em));
+      return { ...column, between, over: Math.floor((spare - between * (column.items.length - 1)) / 2) };
+    });
+    for (const column of spaced) {
+      if (column.over < 1) continue;
+      // Beside others that would start a hair from it, at the same height.
+      const beside = spaced.filter((other) => other.page === column.page).map((other) => Math.max(0, other.over));
+      const over = Math.max(...beside) - Math.min(...beside) <= LEVEL_MOST * em ? Math.min(...beside) : column.over;
+      column.items.forEach((item, i) => (item.style.paddingTop = `${i === 0 ? over : column.between}px`));
     }
     if (pagesIn(list) !== pages || cut(list)) for (const item of [...list.children] as HTMLElement[]) item.style.paddingTop = "";
   } else {

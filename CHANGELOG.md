@@ -464,6 +464,10 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's panels start their columns level**: a feed with many
+  headlines, set in three columns, had one of them start a few pixels lower
+  than the others. Columns that would start a hair apart now start
+  together. (#947)
 - **A kiosk's favorites take turns again after the keyboard leaves them**:
   once a favorite had the keyboard's focus, its row stayed on show until the
   focus left, for good on a tablet left alone. The keyboard now holds them
