@@ -733,6 +733,15 @@ body {
   }
 }
 
+/* Folded groups of apps on a phone (#642) read as a list (#900): between
+   two folded ones the board's row gap gives way to 12px, where each heading
+   stood about 85px below the last. --cell-bleed is the row gap, capped. */
+@media (width < 48rem) {
+  div:has(> section > [data-phone-fold="closed"]) + div:has(> section > [data-phone-fold="closed"]) {
+    margin-top: calc(0.75rem - var(--cell-bleed, 0px));
+  }
+}
+
 /* Native <select> dropdown lists are OS-rendered and otherwise inherit the
    control's translucent fill + near-white ink, which reads as light-on-light.
    Give the options the solid theme surface colors so the open list matches the

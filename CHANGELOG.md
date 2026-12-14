@@ -173,6 +173,10 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **Folded groups sit close together on a phone.** Each folded group's
+  heading on the home page stood about 85px below the last; now they read
+  as a list. A long group name wraps beside its "12 apps", which no longer
+  breaks over two lines. (#900)
 - **A Homepage file with an empty group, a broken line or long names comes
   in.** A group with nothing under it refused the whole `services.yaml`;
   now it's skipped and the rest comes in. A file that breaks on one line
