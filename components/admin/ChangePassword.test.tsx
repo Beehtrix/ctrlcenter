@@ -73,6 +73,9 @@ describe("ChangePassword", () => {
       await user.click(screen.getByRole("button", { name: "Set a password" }));
       const dialog = screen.getByRole("dialog", { name: "Set a password" });
       expect(dialog.querySelector('button[type="submit"]')?.textContent).toBe("Set password");
+      // The current one is the environment's, and the field says so.
+      expect(screen.getByLabelText("Current password").getAttribute("aria-describedby")).toBeTruthy();
+      expect(screen.getByText("The ADMIN_PASSWORD you signed in with.")).toBeTruthy();
       await user.type(screen.getByLabelText("Current password"), "from-the-env-file");
       await user.type(screen.getByLabelText("New password (min 12 characters)"), "my-own-password-1");
       await user.type(screen.getByLabelText("Confirm new password"), "my-own-password-1");

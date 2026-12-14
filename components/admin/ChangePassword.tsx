@@ -20,6 +20,7 @@ export default function ChangePassword({ envPassword = false, onChanged }: { env
   // the dialog was titled "Set a password" with "Change password" on it.
   const title = env ? "Set a password" : "Change password";
   const titleId = useId();
+  const currentHintId = useId();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -130,15 +131,25 @@ export default function ChangePassword({ envPassword = false, onChanged }: { env
             <h3 id={titleId} className="font-semibold">
               {title}
             </h3>
-            <TextField
-              label="Current password"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              required
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
+            <div className="flex flex-col gap-1.5">
+              <TextField
+                label="Current password"
+                // Setting the first one, it's the environment's: say so,
+                // beside the name rather than in it.
+                aria-describedby={env ? currentHintId : undefined}
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                required
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+              />
+              {env && (
+                <p id={currentHintId} className="text-xs text-ink-60">
+                  The ADMIN_PASSWORD you signed in with.
+                </p>
+              )}
+            </div>
             <TextField
               label="New password (min 12 characters)"
               type="password"

@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Setting your first password says which current one it means**: the
+  dialog asked for the "Current password" without saying that, the first
+  time, it's the ADMIN_PASSWORD you signed in with. It now says so under the
+  field. (#909)
 - **Setup reads a name that looks like an address as a name**: in the apps
   step, "http://10.0.0.7 my.nas" was taken as two addresses. A line with one
   written-out address and a bare word is now that address and its name; and
