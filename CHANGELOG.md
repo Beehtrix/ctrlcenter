@@ -12,6 +12,12 @@ here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A favorite's description gets two lines on a phone.** Plex read "Movies
+  and s…" beside the three 44px buttons; it now wraps to a second line before it
+  is cut. (#984) Thanks, @Beehtrix.
+
 ## [3.7.0] - 2026-12-13
 
 Before going back to 3.6 from here, see

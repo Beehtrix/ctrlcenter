@@ -424,6 +424,16 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(dash.getByRole("alert").textContent).toBe("Couldn't save that to your account. Try again in a moment.");
   });
 
+  it("gives a favorite's description two lines on a phone (#984)", () => {
+    // 44px buttons take the row's width; a one-line cut left "Movies and s…".
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    mount({ section: "preferences" });
+    const favorites = within(panel("Favorites"));
+    const subtitle = favorites.getByText("Movies");
+    expect(subtitle.className).toContain("line-clamp-2");
+    expect(subtitle.className).not.toContain("truncate");
+  });
+
   it("offers a visitor no My board, start board or hidden list", () => {
     mount({ visitor: true, section: "dashboard" });
     const favorites = within(panel("Favorites"));
