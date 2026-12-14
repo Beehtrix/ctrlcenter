@@ -247,6 +247,10 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **Importing from Uptime Kuma says how often a push monitor expected its
+  job**: a push monitor is added by hand, and the note said so without its
+  interval, so you worked out that Kuma's 86400 seconds is 1440 minutes
+  yourself. It now gives the minutes to set. (#873)
 - **Admin → Monitors on a phone or a tablet keeps each check's rule whole and
   says why an app is down**: the line under an app's name was cut after a few
   words ("DNS · 127.0.0.1 resolves ho…"), so two checks of one server read the

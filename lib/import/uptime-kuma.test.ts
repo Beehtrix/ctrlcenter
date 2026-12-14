@@ -25,7 +25,7 @@ const BACKUP = JSON.stringify({
     { id: 4, name: "Odd API", type: "json-query", url: "https://api.lan/x", jsonPath: "$sum(items.n)", expectedValue: "3", active: 0 },
     { id: 5, name: "SSH", type: "port", hostname: "10.0.0.5", port: 22, active: 1 },
     { id: 6, name: "Router", type: "ping", hostname: "192.168.1.1", active: 1 },
-    { id: 7, name: "Backups", type: "push", active: 1 },
+    { id: 7, name: "Backups", type: "push", active: 1, interval: 86400 },
     { id: 8, name: "Database", type: "postgres", active: 1 },
     { id: 9, name: "Down is up", type: "http", url: "https://x.lan", upsideDown: true, active: 1 },
     { id: 11, name: "No redirects", type: "http", url: "https://nr.lan", accepted_statuscodes: ["200-299"], maxredirects: 0, active: 1 },
@@ -76,6 +76,8 @@ describe("Uptime Kuma's backup (#544)", () => {
     expect(by.get("Router")).toMatchObject({ url: "http://192.168.1.1", check: { checkType: "icmp" } });
     expect(by.get("Router")!.note).toBeUndefined();
     expect(p.skipped.map((s) => s.what)).toEqual(["Backups", "Database", "Down is up", "Matrix"]);
+    // A push monitor's note carries how often Kuma expected it (#873).
+    expect(p.skipped[0].why).toMatch(/expected it every 1440 minutes: set that as its interval under Advanced check settings\.$/);
     // Each a check, on no board (#662).
     expect(p.apps.every((a) => a.onBoards === false)).toBe(true);
   });
@@ -242,6 +244,8 @@ describe("Uptime Kuma's certificate expiry and long intervals", () => {
       { id: 1, name: "Cloud certificate", type: "http", url: "https://cloud.lan", expiryNotification: true, active: 1 },
       { id: 2, name: "Plain", type: "http", url: "http://plain.lan", expiryNotification: true, active: 1 },
       { id: 3, name: "Slow", type: "http", url: "https://slow.lan", interval: 7200, active: 1 },
+      { id: 4, name: "Monthly", type: "push", interval: 2592000, active: 1 },
+      { id: 5, name: "Unset", type: "push", active: 1 },
     ],
   });
   const p = readImport([{ name: "Uptime_Kuma_Backup.json", text: kuma }], { icons }, nothing);
@@ -252,6 +256,12 @@ describe("Uptime Kuma's certificate expiry and long intervals", () => {
   it("says when an interval is cut to an hour", () => {
     expect(p.apps[2].check.interval).toBe(60);
     expect(p.apps[2].note).toMatch(/every 120 minutes.*every 60/);
+  });
+  // #873: a push monitor's interval, for the app to be added by hand.
+  it("says a push interval longer than a week waits a week, and says nothing of one Kuma didn't set", () => {
+    const why = (what: string) => p.skipped.find((s) => s.what === what)!.why;
+    expect(why("Monthly")).toMatch(/every 43200 minutes; CtrlCenter waits up to a week, so set its interval under Advanced check settings to 10080\.$/);
+    expect(why("Unset")).toMatch(/for a new address to send to\.$/);
   });
 });
 

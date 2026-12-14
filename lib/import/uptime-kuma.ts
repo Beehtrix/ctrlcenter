@@ -4,7 +4,7 @@
 // check, not a tile: each comes in on no board (#662).
 import { parseJsonQuery } from "../json-query";
 import { DNS_PROBE_NAME, isDnsName, type CheckType } from "../status";
-import { CHECK_MAX_MINUTES } from "../schema/apps-bookmarks";
+import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES } from "../schema/apps-bookmarks";
 import { cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems, type ImportedChannel } from "./types";
 
@@ -145,8 +145,18 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
       } else notes.push(`CtrlCenter asks this server for ${DNS_PROBE_NAME}, so it shows whether the server answers.`);
       break;
     }
-    case "push":
-      return skip("A push check here is an app's: add the app, then choose Push on its Monitoring section for a new address to send to.");
+    case "push": {
+      // How often Kuma expected its job, in seconds: the interval the app
+      // needs, which the note gives in CtrlCenter's minutes (#873).
+      const every = int(m.interval);
+      const minutes = every && every > 0 ? Math.max(1, Math.round(every / 60)) : null;
+      const interval = !minutes
+        ? ""
+        : minutes > PUSH_MAX_MINUTES
+          ? ` Uptime Kuma expected it every ${minutes} minutes; CtrlCenter waits up to a week, so set its interval under Advanced check settings to ${PUSH_MAX_MINUTES}.`
+          : ` Uptime Kuma expected it every ${minutes} ${minutes === 1 ? "minute" : "minutes"}: set that as its interval under Advanced check settings.`;
+      return skip(`A push check here is an app's: add the app, then choose Push on its Monitoring section for a new address to send to.${interval}`);
+    }
     default:
       return skip(`CtrlCenter has no ${type || "such"} check.`);
   }
