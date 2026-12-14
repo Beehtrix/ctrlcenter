@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **The Weather page leaves the sun off its arc at night**, where it sat at
+  sunrise until morning; and a check's response times keep "ms" beside their
+  number on a phone, where "max 159 ms" put the unit on a line of its own.
+  (#959)
 - **Dragging a card selects no text**: moving a card down Admin → Integrations,
   or a board in the editor, with a mouse highlighted the words of every card
   it passed, and left them highlighted after the drop. (#880)

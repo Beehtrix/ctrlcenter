@@ -17,14 +17,40 @@ import http from "node:http";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-// "2026-12-05T14:00", the API's local-time format; UTC here (offset 0).
+// "2026-12-05T14:00", the API's local-time format: the place's own time,
+// as timezone=auto gives it. Each `ms` here is already shifted to it.
 const isoMinute = (ms) => new Date(ms).toISOString().slice(0, 16);
 const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-export function forecast(params) {
+// How far a zone is ahead of UTC at `ms`, in ms; 0 for a zone Intl doesn't
+// know. Taken once per answer: across a change of clocks the later hours
+// are an hour out, which nothing here looks at.
+function zoneOffset(zone, ms) {
+  try {
+    return offsetIn(zone, ms);
+  } catch {
+    return 0;
+  }
+}
+
+function offsetIn(zone, ms) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(ms))
+      .map((p) => [p.type, p.value])
+  );
+  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return local - Math.floor(ms / 1000) * 1000;
+}
+
+// The forecast as the place in `zone` would get it: its times are that
+// zone's, as Open-Meteo's are the place's own (#959). The sample instance
+// is in Chicago; times in UTC there started its hours six hours on.
+export function forecast(params, zone = "UTC") {
   const metric = params.get("temperature_unit") === "celsius";
   const t = (f) => (metric ? Math.round(((f - 32) * 5) / 9 * 10) / 10 : f);
-  const now = Date.now();
+  const offset = zoneOffset(zone, Date.now());
+  const now = Date.now() + offset;
   const hour = Math.floor(now / HOUR) * HOUR;
   const day = Math.floor(now / DAY) * DAY;
   // Cloudy, then partly cloudy, then clear, then rain: codes the icons and
@@ -36,8 +62,8 @@ export function forecast(params) {
   return {
     latitude: Number(params.get("latitude")) || 0,
     longitude: Number(params.get("longitude")) || 0,
-    timezone: "GMT",
-    utc_offset_seconds: 0,
+    timezone: zone === "UTC" ? "GMT" : zone,
+    utc_offset_seconds: offset / 1000,
     current: {
       time: isoMinute(Math.floor(now / (15 * 60_000)) * 15 * 60_000),
       temperature_2m: t(54),
@@ -97,12 +123,13 @@ const json = (body) => ({
 
 // Answer every third-party request a page in `context` makes; anything else
 // goes through untouched.
-export async function stubThirdParty(context) {
+// `zone`: where the weather is for, as for the local stand-in below.
+export async function stubThirdParty(context, zone = "UTC") {
   await context.route("https://ipwho.is/**", (route) =>
     route.fulfill(json({ success: false, message: "Stubbed for the smoke run" }))
   );
   await context.route("https://api.open-meteo.com/**", (route) =>
-    route.fulfill(json(forecast(new URL(route.request().url()).searchParams)))
+    route.fulfill(json(forecast(new URL(route.request().url()).searchParams, zone)))
   );
   await context.route("https://geocoding-api.open-meteo.com/**", (route) =>
     route.fulfill(json(geocoding(new URL(route.request().url()).searchParams)))
@@ -115,14 +142,15 @@ export async function stubThirdParty(context) {
 // A local stand-in for Open-Meteo's /v1/forecast, for the server's own
 // weather requests: start it, then run the app with
 // CTRLCENTER_WEATHER_API=<base>.
-export async function startWeatherStub() {
+// `zone` is where the instance's weather is for (see forecast).
+export async function startWeatherStub(zone = "UTC") {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname !== "/v1/forecast") {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(forecast(url.searchParams)));
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(forecast(url.searchParams, zone)));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();

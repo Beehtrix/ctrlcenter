@@ -399,7 +399,7 @@ export default function StatusDetail({
               <p className="text-xs text-ink-45">{r.label}</p>
               <p className="text-lg font-semibold tabular-nums">{fmtPct(pct)}</p>
               <p className="text-xs text-ink-45 tabular-nums">
-                {lat ? `avg ${lat.avg} ms · max ${lat.max} ms` : " "}
+                {lat ? `avg ${lat.avg}\u00a0ms · max ${lat.max}\u00a0ms` : " "}
               </p>
               {since != null && (
                 <p className="text-xs text-ink-45">
@@ -454,7 +454,7 @@ export default function StatusDetail({
           Response time over {rangeLabel}
           {latency && (
             <span className="ml-2 text-xs tabular-nums text-ink-45">
-              avg {latency.avg} ms · max {latency.max} ms
+              avg {latency.avg}&nbsp;ms · max {latency.max}&nbsp;ms
             </span>
           )}
         </p>

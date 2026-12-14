@@ -66,7 +66,7 @@ export async function persona(name, device = "desktop", { colorScheme = "light" 
     acceptDownloads: true,
     ...(fs.existsSync(stateFile) ? { storageState: stateFile } : {}),
   });
-  await stubThirdParty(context);
+  await stubThirdParty(context, instance.timeZone ?? "America/Chicago");
   // What flashes up and goes (a toast, a "Saved"), kept until the next look.
   await context.addInitScript(() => {
     const seen = (window.__personaMessages = []);
