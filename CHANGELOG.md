@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A service's status page gives each figure once**: the tiles for 1h, 24h,
+  30d and 90d sat above a graph whose heading repeated the chosen range's
+  uptime, and a response-time chart whose heading repeated its average and
+  peak, so a phone showed the same numbers twice. The headings now name the
+  range, and the tiles keep the figures. (#983)
 - **An admin's search shows what each result is, and says it finds
   settings**: every admin result wore the admin's shield, Sonarr's integration
   too, and the field's name, which a screen reader says, left the settings

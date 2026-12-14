@@ -81,3 +81,42 @@ describe("status detail for an app waiting for its first check", () => {
     }
   });
 });
+
+// #983: each range's uptime showed twice, in its tile and again in the
+// graph's heading (and the latency in the response-time heading).
+describe("status detail's figures", () => {
+  it("are said once, in the ranges' tiles", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const w = (v: number) => ({ h1: v, d1: v, d30: v, d90: v });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history")
+          ? Response.json({
+              generatedAt: Date.now(),
+              app: {
+                id: "nas",
+                uptime: { h1: 100, d1: 99.5, d30: 98.25, d90: 97.5 },
+                latency: { ...w(0), h1: { avg: 12, max: 40 }, d1: { avg: 15, max: 60 }, d30: { avg: 18, max: 90 }, d90: { avg: 21, max: 120 } },
+                series: { h1: [], d1: [{ at: "2026-12-14T10", uptime: 99.5, ms: 15 }], d30: [], d90: [] },
+                since: 0,
+                downSince: null,
+                outages: [],
+              },
+            })
+          : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: true, status: 200, ms: 9 }] })
+      )
+    );
+    try {
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin={false} />);
+      await screen.findByText("Uptime over 24h");
+      expect(screen.getAllByText("99.5%")).toHaveLength(1);
+      expect(screen.getAllByText(/avg 15\s*ms · max 60\s*ms/)).toHaveLength(1);
+      expect(screen.getByText("Response time over 24h").textContent).toBe("Response time over 24h");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

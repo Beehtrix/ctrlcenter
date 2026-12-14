@@ -299,13 +299,7 @@ export default function StatusDetail({
   );
 
   const uptime = detail ? detail.uptime[range as keyof UptimeWindows] : null;
-  const latency = detail ? detail.latency[range as keyof LatencyWindows] : null;
   const series = detail?.series[range] ?? [];
-  const windowMs = STATUS_RANGE_MS[range];
-  const coverageSince =
-    detail && detail.since != null && detail.since - (now - windowMs) > windowMs * 0.05
-      ? detail.since
-      : null;
   const outageStart =
     live && isOutage(live) && detail?.downSince != null ? detail.downSince : null;
   const dur = outageStart != null ? downDuration(outageStart, now) : null;
@@ -416,20 +410,11 @@ export default function StatusDetail({
         })}
       </div>
 
-      {/* The large uptime graph. */}
+      {/* The large uptime graph. Its range's figures are the tile above
+          (#983: the heading said them again, so a phone read each twice). */}
       <div className="glass-card space-y-3 px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-ink-70">
-            Uptime over {rangeLabel}
-            <span className="ml-2 font-semibold tabular-nums text-ink-90">
-              {fmtPct(uptime)}
-            </span>
-            {coverageSince != null && (
-              <span className="ml-2 text-xs text-ink-45">
-                since {formatSince(coverageSince, timezone, range, zoneTag)}
-              </span>
-            )}
-          </p>
+          <p className="text-sm text-ink-70">Uptime over {rangeLabel}</p>
           <ChipGroup
             label="Uptime range"
             size="xs"
@@ -453,16 +438,10 @@ export default function StatusDetail({
         )}
       </div>
 
-      {/* Response time over the same window. */}
+      {/* Response time over the same window; its average and peak are the
+          range's tile above (#983). */}
       <div className="glass-card space-y-3 px-5 py-4">
-        <p className="text-sm text-ink-70">
-          Response time over {rangeLabel}
-          {latency && (
-            <span className="ml-2 text-xs tabular-nums text-ink-45">
-              avg {latency.avg}&nbsp;ms · max {latency.max}&nbsp;ms
-            </span>
-          )}
-        </p>
+        <p className="text-sm text-ink-70">Response time over {rangeLabel}</p>
         <LatencyChart points={series} timeZone={timezone} zoneTag={zoneTag} range={range} />
       </div>
 
