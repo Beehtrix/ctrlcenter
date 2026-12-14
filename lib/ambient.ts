@@ -231,9 +231,11 @@ export function uniqueNames(names: readonly string[], taken: readonly string[] =
 // board's first countdown or calendar sits: the view fills it from the
 // events and countdowns, and leaves it out when nothing is coming up.
 // A feed that hasn't answered yet is `pending`: its panel keeps its place
-// and says it's being read, so nothing moves when it answers (#892).
+// and says it's being read, so nothing moves when it answers (#892). One
+// that has answered with nothing to show (no entries, or `unread`) is
+// drawn only where it stood while it was read, until the next turn (#903).
 export type AmbientPanel =
-  | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean }
+  | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };

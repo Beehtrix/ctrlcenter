@@ -583,7 +583,8 @@ export function Panel({
   columns?: string;
   // A list of items (the default), or blocks of text.
   list?: boolean;
-  // Its source hasn't answered yet: it says so, and nothing else.
+  // It has nothing of its own to show (its source hasn't answered yet, or
+  // answered with nothing): it says so in a line, and nothing else.
   pending?: boolean;
   children: ReactNode;
 }) {
@@ -700,14 +701,16 @@ export type StagePanel = { id: string; node: ReactNode; leaving?: boolean };
 // room itself), and what it stood at is kept once its events come, so the
 // panels under it don't move for them, then or at a turn (#892, #904,
 // #926); only a week that turns out to have nothing on is let go, at the
-// next turn. `fill` on a board with little on it,
-// where a week of weather takes the whole stage.
+// next turn. `keep` while a feed is still being read: a panel that's
+// leaving stays until the turn after (#903). `fill` on a board with little
+// on it, where a week of weather takes the whole stage.
 export function Stage({
   week,
   weekKey = "",
   weekBusiest = 0,
   quiet = false,
   reserve = false,
+  keep = false,
   fill = false,
   panels: all,
 }: {
@@ -717,6 +720,7 @@ export function Stage({
   weekBusiest?: number;
   quiet?: boolean;
   reserve?: boolean;
+  keep?: boolean;
   fill?: boolean;
   panels: StagePanel[];
 }) {
@@ -732,7 +736,7 @@ export function Stage({
   // stage, and it's laid out so at a turn already (useAtTurn).
   const kept = useKept(reserve) && !fill;
   const held = kept && !reserve;
-  const panels = kept ? all : all.filter((p) => !p.leaving);
+  const panels = useKept(reserve || keep) && !fill ? all : all.filter((p) => !p.leaving);
   const hasWeek = week !== null;
   const hasPanels = panels.length > 0;
   const alone = !hasPanels;

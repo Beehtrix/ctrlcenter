@@ -251,15 +251,18 @@ export async function loadAmbient({
       const feed = answer.value;
       const title = w.title.trim() || feed?.title.trim() || "";
       if (!feed) troubles.push(`Can't read ${title || "the news"}`);
-      // A feed that answers with no entries has nothing to show, which
-      // isn't one that can't be read (#883): no panel, as no box is empty.
-      else if (feed.items.length > 0)
-        panels.push({
-          kind: "news",
-          id: w.id,
-          title: title || "News",
-          items: feed.items.map((i) => ({ title: i.title, at: i.publishedAt, ...(i.source ? { source: i.source } : {}) })),
-        });
+      // One that can't be read, or that answers with no entries (which
+      // isn't one that can't be read, #883), has nothing to show: no box is
+      // empty, so the view draws it only where it stood while the feed was
+      // being read, until the next turn (#903: its neighbours moved the
+      // moment it answered).
+      panels.push({
+        kind: "news",
+        id: w.id,
+        title: title || "News",
+        items: (feed?.items ?? []).map((i) => ({ title: i.title, at: i.publishedAt, ...(i.source ? { source: i.source } : {}) })),
+        ...(feed ? {} : { unread: true }),
+      });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });
     } else if (w.type === "calendar" || w.type === "countdown") {

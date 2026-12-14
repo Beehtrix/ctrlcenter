@@ -87,7 +87,7 @@ const PLACE = {
 
 // What the view makes of what it's given: the week, the panels, and how
 // the screen is laid out for them.
-function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string) {
+function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string, seenRead: ReadonlySet<string>) {
   // The week: its events where the board has a calendar that can be read,
   // its forecast where it shows the weather. With neither, there's no week
   // to draw, and a quiet one says so under the date instead of in a box.
@@ -106,9 +106,11 @@ function read(data: AmbientData, forecast: AmbientForecast | null, now: number, 
   // nothing in it is `leaving`: it's drawn only where it stood while its
   // calendar was being read, and until the next turn (the stage's to say,
   // #904), so the panels beside it don't move the moment the calendar
-  // answers.
-  const filled = data.panels.filter((p) => p.kind !== "numbers" || p.items.length > 0);
-  const leaving = (p: AmbientPanel) => p.kind === "comingUp" && coming.length === 0 && !reading;
+  // answers. So is a feed with nothing to show, where it stood while it
+  // was being read on this screen (#903); elsewhere it has no panel.
+  const empty = (p: AmbientPanel) => p.kind === "news" && p.items.length === 0 && p.pending !== true;
+  const filled = data.panels.filter((p) => (p.kind !== "numbers" || p.items.length > 0) && !(empty(p) && !seenRead.has(p.id)));
+  const leaving = (p: AmbientPanel) => (p.kind === "comingUp" && coming.length === 0 && !reading) || empty(p);
   const staying = filled.filter((p) => !leaving(p)).length;
   const stage = hasWeek || staying > 0;
   // Little on the board (#904: one with only an empty calendar was a small
@@ -153,12 +155,16 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // The minute the panels read ages by is held too: a headline's "9
   // minutes ago" turning "10" re-fits its panel under a hold.
   const shown = useHeldAs({ data: latest, forecast: live.forecast, minute });
+  // The feeds seen being read on this screen (#903).
+  const [seenRead, setSeenRead] = useState<ReadonlySet<string>>(() => new Set());
+  const reads = latest.panels.filter((p) => p.kind === "news" && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
+  if (reads.length > 0) setSeenRead(new Set([...seenRead, ...reads]));
   const given = { data: shown.data, forecast: shown.forecast, now: minute };
-  const fresh = read(shown.data, shown.forecast, minute, timezone);
+  const fresh = read(shown.data, shown.forecast, minute, timezone, seenRead);
   const from = useAtTurn(fresh.layout, given);
   const { data, forecast, now } = from;
   const { days, daily, busy, reading, hasWeek, quiet, coming, filled, leaving, staying, stage, bare, layout } =
-    from === given ? fresh : read(data, forecast, now, timezone);
+    from === given ? fresh : read(data, forecast, now, timezone, seenRead);
 
   // Which calendar is still being read, for the week and Coming up to say.
   const readingWhat = data.eventsReading ?? "the calendar";
@@ -171,7 +177,11 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
     const label = names.get(p.id) ?? panelName(p);
     switch (p.kind) {
       case "news":
-        return { id: p.id, node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} /> };
+        return {
+          id: p.id,
+          leaving: leaving(p),
+          node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} unread={p.unread} />,
+        };
       case "comingUp":
         return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
       case "note":
@@ -311,6 +321,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
           weekBusiest={Math.max(0, ...days.map((d) => d.events.length))}
           quiet={!busy && !reading}
           reserve={reading}
+          keep={data.panels.some((p) => p.kind === "news" && p.pending === true)}
           fill={bare}
           panels={panels}
         />

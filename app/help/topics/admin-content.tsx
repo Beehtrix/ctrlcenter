@@ -451,7 +451,8 @@ export function Boards() {
           days turning through what doesn&apos;t fit, so the panels under
           it don&apos;t move; only its days make room for what came. One that turns out to have nothing on takes its own room
           when the pages next turn, and <strong>Coming up</strong> leaves
-          then if nothing is. A board left with little on it is laid out for that,
+          then if nothing is, as does a feed that answers with nothing to
+          show. A board left with little on it is laid out for that,
           its clock larger, at that turn too. Where nothing takes turns
           there&apos;s no turn to wait for, and all of this happens as the
           answer arrives. The foot of the screen has its room from the start

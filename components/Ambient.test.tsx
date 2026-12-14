@@ -1449,6 +1449,29 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
     }
   });
 
+  // The review of #892 (#903): a feed that answered late with nothing to
+  // show had its panel taken away at once, and the panels beside it moved.
+  it("keeps a late feed's panel until the next turn when it answers with nothing to show", () => {
+    const late = { kind: "news" as const, id: "news", title: "News", items: [], pending: true };
+    const { rerender } = render(<Ambient data={four({ panels: [late, comingUp, note, numbers], late: true })} apps={APPS} />);
+    expect(within(screen.getByRole("region", { name: "News" })).getByText("Reading the news…")).toBeTruthy();
+    expect(panels()).toEqual(["news", "ambient.coming-up"]);
+    const unread = { kind: "news" as const, id: "news", title: "Town feed", items: [], unread: true };
+    rerender(<Ambient data={four({ panels: [unread, comingUp, note, numbers], troubles: ["Can't read Town feed"] })} apps={APPS} />);
+    // It says so in its place, and its neighbours stay where they are.
+    expect(within(screen.getByRole("region", { name: "Town feed" })).getByText("Can't be read just now")).toBeTruthy();
+    expect(panels()).toEqual(["news", "ambient.coming-up"]);
+    tick(TICK_MS);
+    expect(screen.queryByRole("region", { name: "Town feed" })).toBeNull();
+    expect(panels()).toEqual(["ambient.coming-up", "rules", "ambient.numbers"]);
+    // One that had answered, with nothing, by the time the page was drawn
+    // was never there.
+    cleanup();
+    render(<Ambient data={four({ panels: [{ kind: "news", id: "news", title: "News", items: [] }, comingUp, note, numbers] })} apps={APPS} />);
+    expect(screen.queryByRole("region", { name: "News" })).toBeNull();
+    expect(panels()).toEqual(["ambient.coming-up", "rules", "ambient.numbers"]);
+  });
+
   it("keeps Coming up until the next turn when the calendar has nothing after this week", () => {
     const none = { countdowns: [], events: data().events!.slice(0, 2) };
     const { rerender } = render(<Ambient data={four({ ...stillRead, countdowns: [] })} apps={APPS} />);

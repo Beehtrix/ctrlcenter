@@ -219,6 +219,9 @@ describe("loadAmbient", () => {
     stubSources();
     const data = await load([row("dead", "feed"), row("news", "feed"), row("notes", "notes")]);
     expect(data.panels).toEqual([
+      // With nothing to show: the view draws it only where it stood while
+      // it was being read, until the next turn (#903).
+      { kind: "news", id: "dead", title: "Local news", items: [], unread: true },
       {
         kind: "news",
         id: "news",
@@ -248,8 +251,12 @@ describe("loadAmbient", () => {
       )
     );
     const data = await load([row("quiet", "feed"), row("dead", "feed")], { instances: [quiet, dead] });
-    // No panel, as no box is empty; and only the dead one can't be read.
-    expect(data.panels).toEqual([]);
+    // Nothing to show, which the view draws only where it stood while it
+    // was being read (#903); and only the dead one can't be read.
+    expect(data.panels).toEqual([
+      { kind: "news", id: "quiet", title: "Village news", items: [] },
+      { kind: "news", id: "dead", title: "Local news", items: [], unread: true },
+    ]);
     expect(data.troubles).toEqual(["Can't read Local news"]);
   });
 
@@ -265,7 +272,7 @@ describe("loadAmbient", () => {
       )
     );
     const data = await load([row("mixed", "feed")], { instances: [mixed] });
-    expect(data.panels).toEqual([]);
+    expect(data.panels).toEqual([{ kind: "news", id: "mixed", title: "Mixed news", items: [], unread: true }]);
     expect(data.troubles).toEqual(["Can't read Mixed news"]);
   });
 

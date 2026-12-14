@@ -464,6 +464,11 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A slow feed that turns out to have nothing on a kiosk keeps its place
+  until the pages turn**: while it was read its panel said "Reading the
+  news…", and when it answered with no headlines, or couldn't be read, the
+  panel went at once and the panels beside it moved. It now says so in its
+  place and leaves when the pages next turn, as Coming up does. (#903)
 - **A kiosk's corner ring is plain to see while a mouse holds it**: held
   with a mouse to leave the kiosk, it was a faint track over whatever the
   board has in that corner. It's now drawn as the keyboard's is, thick, on
