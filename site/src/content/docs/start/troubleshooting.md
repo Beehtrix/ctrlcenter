@@ -109,6 +109,7 @@ The reason is on the app's status page, and in **Admin → Monitors**:
 | **Certificate expired** | Renew the app's certificate. |
 | **Port not allowed for HTTP** | Use a TCP check. |
 | **A code such as 401 or 403** | The app wants a sign-in. In **Admin → Apps**, open it, go to **Monitoring**, and set **Counts as up when** to **2xx & 3xx + sign-in**. |
+| **No ping yet**, **Ping overdue** (a push check) | The job hasn't called its push URL within its interval. Check the job ran, and that it can reach CtrlCenter at that address; if it runs less often, give the check a longer interval under **Advanced check settings**. |
 
 ### A ping check is down
 
