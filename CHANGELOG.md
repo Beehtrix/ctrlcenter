@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **A new item's form says what it still needs once you press Add**, not
+  from the first thing you type: a new announcement said "It needs a title
+  or a message." while you were writing one, and a new account's first
+  password said it needed 12 characters until it had them. After Add, it
+  says what's missing as you fix it. (#969, #1063)
 - **My account gives an app's name two lines on a phone**, where Home
   Assistant read "Home As…", and the hidden list gives its descriptions two
   lines too, as Favorites does; a long word, such as an address, breaks

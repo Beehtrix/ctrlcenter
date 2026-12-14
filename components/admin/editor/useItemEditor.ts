@@ -256,7 +256,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     if (st.open?.kind !== "new" || d === null || inFlight.current) return;
     const invalid = opts.current.validate(d, st.open);
     if (invalid) {
-      dispatch({ type: "edited", dirty: true, invalid });
+      dispatch({ type: "addRefused", invalid });
       return;
     }
     inFlight.current = true;
