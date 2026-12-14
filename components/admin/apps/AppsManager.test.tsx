@@ -312,6 +312,20 @@ describe("Apps: editing in place (#585)", () => {
     expect(window.location.search).toBe("");
   });
 
+  // #958: Back to another page closed the editor first, and the list showed
+  // shut on the way there.
+  it("leaves its editor open when Back leads to another page", async () => {
+    window.history.replaceState(null, "", "/admin/view-as/sam");
+    window.history.pushState(null, "", "/admin/apps?edit=plex");
+    mount([plex, nas, wiki], "plex");
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(window.location.pathname).toBe("/admin/view-as/sam");
+    expect(editorOf("Edit Plex")).toBeTruthy();
+  });
+
   it("follows Back: it closes the editor the address opened", async () => {
     const user = userEvent.setup();
     mount();

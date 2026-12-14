@@ -328,6 +328,11 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   // The address names an item: open it on load, and follow Back and Forward.
   useEffect(() => {
     const fromAddress = () => {
+      // Back or Forward to another page altogether: it's the router's to
+      // show. Closing here first flashed this list, its editor shut, before
+      // the page went: Back after View as's Done showed Accounts on the way
+      // back to View as (#958).
+      if (window.location.pathname !== opts.current.basePath) return;
       const id = new URLSearchParams(window.location.search).get("edit");
       const open = stateRef.current.open;
       if (id) {

@@ -346,6 +346,10 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **Back from an admin page with an item open goes straight to the page
+  before**: after **Done** in View as, Back showed Accounts & groups with
+  the account's panel shut before View as came back, as any list's open
+  editor closed first on its way out. (#958)
 - **What they see names everything hidden from an account, and who it's
   for**: in **Admin → Accounts & groups**, the boards they can't open were
   counted but not named; they're named now, as hidden apps and bookmarks
