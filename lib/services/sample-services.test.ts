@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startFakeServices, FAKE_KEY, FAKE_USER, FAKE_PASSWORD } from "../../scripts/fake-services.mjs";
-import { TORRENT_HASH_PATTERN, deleteTorrent, getQbittorrentDetail, pauseTorrent, resumeTorrent } from "./qbittorrent";
+import { TORRENT_HASH_PATTERN, deleteTorrent, getQbittorrentDetail, pauseTorrent, recheckTorrent, resumeTorrent } from "./qbittorrent";
 import { approveRequest, declineRequest, getSeerrDetail } from "./seerr";
 import { getArrDetail } from "./arr";
 
@@ -34,6 +34,15 @@ describe("the sample qBittorrent", () => {
     expect((await getQbittorrentDetail(cfg())).torrents.find((x) => x.hash === t.hash)?.state).toBe("downloading");
     await deleteTorrent(cfg(), t.hash, false);
     expect((await getQbittorrentDetail(cfg())).torrents.some((x) => x.hash === t.hash)).toBe(false);
+  });
+
+  // #869: neither a recheck nor a torrent whose files are missing could be
+  // tried against it.
+  it("holds a torrent whose files are missing, and rechecks it", async () => {
+    const missing = (await getQbittorrentDetail(cfg())).torrents.find((x) => x.missingFiles)!;
+    expect(missing.state).toBe("error");
+    await recheckTorrent(cfg(), missing.hash);
+    expect((await getQbittorrentDetail(cfg())).torrents.find((x) => x.hash === missing.hash)?.state).toBe("checking");
   });
 });
 

@@ -7,7 +7,7 @@ import { useToast } from "@/components/admin/Toast";
 import { useNow } from "@/components/useNow";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { useMonitorAction, useMonitorIntegration } from "../actions";
+import { BUSY, useMonitorAction, useMonitorIntegration } from "../actions";
 import {
   EmptyRow,
   GlyphBubble,
@@ -69,7 +69,7 @@ export default function SeerrDetail({
   const mounted = useMounted();
   const clockNow = useNow(60_000);
   const now = mounted ? clockNow : null;
-  const { busy, error, run } = useMonitorAction(onActed);
+  const { busy, error, failed, run } = useMonitorAction(onActed);
   const confirm = useConfirm();
 
   const toast = useToast();
@@ -89,20 +89,21 @@ export default function SeerrDetail({
   const approve = async (r: SeerrRequest) => {
     const at = data.waiting.findIndex((w) => w.id === r.id);
     const next = data.waiting[at + 1] ?? data.waiting[at - 1];
-    if (await run(String(r.id), { service: "seerr", action: "approve", id: r.id })) {
+    if (await run(String(r.id), { service: "seerr", action: "approve", id: r.id }, `approve ${r.title}`)) {
       toast(`Approved ${r.title}`);
       focusAfter.current = next ? next.id : "list";
       setApprovals((n) => n + 1);
     }
   };
   const deny = async (r: SeerrRequest) => {
+    if (busy === String(r.id)) return;
     const ok = await confirm({
       title: "Deny request",
       message: `Deny “${r.title}”, requested by ${r.requester}?`,
       confirmLabel: "Deny",
       danger: true,
     });
-    if (ok) run(String(r.id), { service: "seerr", action: "decline", id: r.id });
+    if (ok) run(String(r.id), { service: "seerr", action: "decline", id: r.id }, `decline ${r.title}`);
   };
   // The latest requests, less those already listed as waiting.
   const waitingIds = new Set(data.waiting.map((r) => r.id));
@@ -170,7 +171,14 @@ export default function SeerrDetail({
       <Section
         title="Waiting for approval"
         count={data.waiting.length}
-        description={error ? <span className="text-status-down">{error}</span> : undefined}
+        // Said in the row it was for (#869), or here once that row has gone.
+        description={
+          error && !data.waiting.some((r) => String(r.id) === failed) ? (
+            <span role="alert" className="text-status-down">
+              {error}
+            </span>
+          ) : undefined
+        }
         flush
       >
         {data.waiting.length > 0 ? (
@@ -183,6 +191,13 @@ export default function SeerrDetail({
                 primary={r.title}
                 title={r.title}
                 secondary={line(r)}
+                below={
+                  error && String(r.id) === failed ? (
+                    <p role="alert" className="text-xs text-status-down">
+                      {error}
+                    </p>
+                  ) : undefined
+                }
                 trailing={
                   actionsAllowed ? (
                     <span className="flex gap-2">
@@ -194,7 +209,8 @@ export default function SeerrDetail({
                         aria-label={`Approve ${r.title}`}
                         variant="ghost"
                         size="sm"
-                        disabled={busy === String(r.id)}
+                        className={BUSY}
+                        aria-disabled={busy === String(r.id) || undefined}
                         onClick={() => approve(r)}
                       >
                         Approve
@@ -203,7 +219,8 @@ export default function SeerrDetail({
                         aria-label={`Deny ${r.title}`}
                         variant="danger"
                         size="sm"
-                        disabled={busy === String(r.id)}
+                        className={BUSY}
+                        aria-disabled={busy === String(r.id) || undefined}
                         onClick={() => deny(r)}
                       >
                         Deny

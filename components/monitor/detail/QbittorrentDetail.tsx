@@ -9,7 +9,7 @@ import type {
 import { Button } from "@/components/admin/ui";
 import { formatBytes } from "@/components/widgets/SystemStatsWidget";
 import { formatEta, formatSpeed } from "@/lib/format";
-import { useMonitorAction } from "../actions";
+import { BUSY, useMonitorAction } from "../actions";
 import {
   Dialog,
   Donut,
@@ -135,9 +135,12 @@ function torrentLine(t: QbittorrentTorrent): string {
 
 function TorrentRow({
   torrent,
+  error,
   actions,
 }: {
   torrent: QbittorrentTorrent;
+  // What its last action didn't do, said in its row (#869).
+  error?: string | null;
   actions?: {
     busy: string | null;
     onPauseResume: (t: QbittorrentTorrent) => void;
@@ -160,51 +163,58 @@ function TorrentRow({
         </>
       }
       below={
-        // The buttons go under the bar where there isn't room for both, as
-        // on a phone, rather than squeezing it to a stub (#870).
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <UsageBar
-            ratio={torrent.progress}
-            tone={torrent.state === "error" ? "down" : torrent.state === "paused" ? "muted" : undefined}
-            className="h-1 min-w-[10rem] flex-1"
-          />
-          {actions && (
-            <span className="flex shrink-0 gap-2">
-              {torrent.state === "error" && (
+        <>
+          {/* The buttons go under the bar where there isn't room for both, as
+              on a phone, rather than squeezing it to a stub (#870). */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <UsageBar
+              ratio={torrent.progress}
+              tone={torrent.state === "error" ? "down" : torrent.state === "paused" ? "muted" : undefined}
+              className="h-1 min-w-[10rem] flex-1"
+            />
+            {actions && (
+              <span className="flex shrink-0 gap-2">
+                {torrent.state === "error" && (
+                  <Button
+                    aria-label={`Recheck ${torrent.name}`}
+                    variant="ghost"
+                    size="sm"
+                    className={`${TAP} ${BUSY}`}
+                    aria-disabled={busy || undefined}
+                    onClick={() => actions.onRecheck(torrent)}
+                  >
+                    Recheck
+                  </Button>
+                )}
                 <Button
-                  aria-label={`Recheck ${torrent.name}`}
+                  aria-label={`${torrent.state === "paused" ? "Resume" : "Pause"} ${torrent.name}`}
                   variant="ghost"
                   size="sm"
-                  className={TAP}
-                  disabled={busy}
-                  onClick={() => actions.onRecheck(torrent)}
+                  className={`${TAP} ${BUSY}`}
+                  aria-disabled={busy || undefined}
+                  onClick={() => actions.onPauseResume(torrent)}
                 >
-                  Recheck
+                  {torrent.state === "paused" ? "Resume" : "Pause"}
                 </Button>
-              )}
-              <Button
-                aria-label={`${torrent.state === "paused" ? "Resume" : "Pause"} ${torrent.name}`}
-                variant="ghost"
-                size="sm"
-                className={TAP}
-                disabled={busy}
-                onClick={() => actions.onPauseResume(torrent)}
-              >
-                {torrent.state === "paused" ? "Resume" : "Pause"}
-              </Button>
-              <Button
-                aria-label={`Delete ${torrent.name}`}
-                variant="danger"
-                size="sm"
-                className={TAP}
-                disabled={busy}
-                onClick={() => actions.onDelete(torrent)}
-              >
-                Delete
-              </Button>
-            </span>
+                <Button
+                  aria-label={`Delete ${torrent.name}`}
+                  variant="danger"
+                  size="sm"
+                  className={`${TAP} ${BUSY}`}
+                  aria-disabled={busy || undefined}
+                  onClick={() => actions.onDelete(torrent)}
+                >
+                  Delete
+                </Button>
+              </span>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="mt-2 text-xs text-status-down">
+              {error}
+            </p>
           )}
-        </div>
+        </>
       }
     />
   );
@@ -216,11 +226,14 @@ function TorrentRow({
 function DeleteTorrentModal({
   torrent,
   busy,
+  error,
   onConfirm,
   onCancel,
 }: {
   torrent: QbittorrentTorrent;
   busy: boolean;
+  // Said here too: the dialog stays, over the row that says it (#869).
+  error: string | null;
   onConfirm: (deleteFiles: boolean) => void;
   onCancel: () => void;
 }) {
@@ -240,16 +253,21 @@ function DeleteTorrentModal({
         </>
       }
     >
+      {error && (
+        <p role="alert" className="text-sm text-status-down">
+          {error}
+        </p>
+      )}
       <div className="flex flex-col gap-2">
-        <Button variant="primary" disabled={busy} onClick={() => onConfirm(false)}>
+        <Button variant="primary" className={BUSY} aria-disabled={busy || undefined} onClick={() => onConfirm(false)}>
           Remove torrent, keep files
         </Button>
-        <Button variant="danger" disabled={busy} onClick={() => onConfirm(true)}>
+        <Button variant="danger" className={BUSY} aria-disabled={busy || undefined} onClick={() => onConfirm(true)}>
           Delete torrent and data
         </Button>
       </div>
       <div className="flex justify-end">
-        <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+        <Button ref={cancelRef} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => !busy && onCancel()}>
           Cancel
         </Button>
       </div>
@@ -266,7 +284,7 @@ export default function QbittorrentDetail({
   actionsAllowed: boolean;
   onActed?: () => void;
 }) {
-  const { busy, error: actionError, run } = useMonitorAction(onActed);
+  const { busy, error: actionError, failed, run } = useMonitorAction(onActed);
   const [pendingDelete, setPendingDelete] = useState<QbittorrentTorrent | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("activity");
   const [all, setAll] = useState(false);
@@ -275,31 +293,33 @@ export default function QbittorrentDetail({
   const actions = actionsAllowed
     ? {
         busy,
-        onPauseResume: (t: QbittorrentTorrent) =>
-          run(t.hash, {
-            service: "qbittorrent" as const,
-            action: t.state === "paused" ? "resume" : "pause",
-            hash: t.hash,
-          }),
-        onRecheck: (t: QbittorrentTorrent) => run(t.hash, { service: "qbittorrent" as const, action: "recheck", hash: t.hash }),
-        onDelete: (t: QbittorrentTorrent) => setPendingDelete(t),
+        onPauseResume: (t: QbittorrentTorrent) => {
+          const action = t.state === "paused" ? "resume" : "pause";
+          return run(t.hash, { service: "qbittorrent" as const, action, hash: t.hash }, `${action} ${t.name}`);
+        },
+        onRecheck: (t: QbittorrentTorrent) =>
+          run(t.hash, { service: "qbittorrent" as const, action: "recheck", hash: t.hash }, `recheck ${t.name}`),
+        onDelete: (t: QbittorrentTorrent) => busy !== t.hash && setPendingDelete(t),
       }
     : undefined;
 
   const confirmDelete = async (deleteFiles: boolean) => {
     if (!pendingDelete) return;
-    const ok = await run(pendingDelete.hash, {
-      service: "qbittorrent",
-      action: "delete",
-      hash: pendingDelete.hash,
-      deleteFiles,
-    });
+    const ok = await run(
+      pendingDelete.hash,
+      { service: "qbittorrent", action: "delete", hash: pendingDelete.hash, deleteFiles },
+      deleteFiles ? `delete ${pendingDelete.name} and its files` : `remove ${pendingDelete.name}`
+    );
     if (ok) setPendingDelete(null);
   };
 
   const s = data.session;
   const c = data.counts;
   const sorted = sortTorrents(data.torrents, sortBy);
+  const listed = all ? sorted : sorted.slice(0, SHOWN);
+  // A failure is said in the row it was for, or here when that row isn't
+  // on show.
+  const failedListed = listed.some((t) => t.hash === failed);
   return (
     <div className="flex flex-col gap-6">
       <StatGrid>
@@ -378,7 +398,13 @@ export default function QbittorrentDetail({
       <Section
         title="Torrents"
         count={data.torrents.length}
-        description={actionError ? <span className="text-status-down">{actionError}</span> : undefined}
+        description={
+          actionError && !failedListed ? (
+            <span role="alert" className="text-status-down">
+              {actionError}
+            </span>
+          ) : undefined
+        }
         actions={
           data.torrents.length > 1 && (
             <div role="group" aria-label="Sort torrents" className="flex items-center gap-1 text-xs">
@@ -402,8 +428,8 @@ export default function QbittorrentDetail({
       >
         {sorted.length > 0 ? (
           <List>
-            {(all ? sorted : sorted.slice(0, SHOWN)).map((t, i) => (
-              <TorrentRow key={`${t.hash}-${i}`} torrent={t} actions={actions} />
+            {listed.map((t, i) => (
+              <TorrentRow key={`${t.hash}-${i}`} torrent={t} actions={actions} error={t.hash === failed ? actionError : null} />
             ))}
           </List>
         ) : (
@@ -416,6 +442,7 @@ export default function QbittorrentDetail({
         <DeleteTorrentModal
           torrent={pendingDelete}
           busy={busy === pendingDelete.hash}
+          error={failed === pendingDelete.hash ? actionError : null}
           onConfirm={confirmDelete}
           onCancel={() => setPendingDelete(null)}
         />

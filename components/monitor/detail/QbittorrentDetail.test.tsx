@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { QbittorrentDetail as QbittorrentDetailData, QbittorrentTorrent } from "@/lib/services/qbittorrent";
-import { MonitorIntegrationContext } from "../actions";
+import { MonitorIntegrationContext, MonitorLabelContext } from "../actions";
 import QbittorrentDetail from "./QbittorrentDetail";
 
 // qBittorrent's page (#513), as a phone shows it (#870).
@@ -40,7 +41,9 @@ const data: QbittorrentDetailData = {
 const mount = (actionsAllowed = true) =>
   render(
     <MonitorIntegrationContext.Provider value="qbittorrent">
-      <QbittorrentDetail data={data} actionsAllowed={actionsAllowed} />
+      <MonitorLabelContext.Provider value="Seedbox">
+        <QbittorrentDetail data={data} actionsAllowed={actionsAllowed} />
+      </MonitorLabelContext.Provider>
     </MonitorIntegrationContext.Provider>
   );
 
@@ -73,5 +76,34 @@ describe("QbittorrentDetail on a phone (#870)", () => {
     expect(recheck.className).toContain("min-h-11");
     const below = recheck.closest("span")!.parentElement!;
     expect(below.className).toContain("flex-wrap");
+  });
+});
+
+// #869: a recheck qBittorrent refused read "HTTP 404" under the list's
+// heading, unannounced, and the focus fell to the page.
+describe("a refused action", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says in its row what didn't happen, to a screen reader too, and keeps the focus there", async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/api/monitor/action" ? new Promise<Response>((r) => (answer = r)) : Promise.resolve(Response.json({}))
+      )
+    );
+    mount();
+    const recheck = screen.getByRole("button", { name: "Recheck linuxmint-22.1-cinnamon-64bit.iso" });
+    await user.click(recheck);
+    // Under way: marked so, and still holding the focus.
+    expect(recheck.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(recheck);
+    answer(Response.json({ error: "HTTP 404" }, { status: 502 }));
+    const row = recheck.closest("li")!;
+    const alert = await within(row).findByRole("alert");
+    expect(alert.textContent).toBe("Seedbox didn't recheck linuxmint-22.1-cinnamon-64bit.iso: it answered 404");
+    await waitFor(() => expect(recheck.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(recheck);
   });
 });

@@ -108,6 +108,13 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **An integration's action that doesn't happen says so in words.** When
+  qBittorrent, Seerr, Portainer or Docker turned an action down, the page
+  showed a bare "HTTP 404" under the list's heading. It now says what didn't
+  happen and why, in the row it was for: "qBittorrent didn't recheck
+  Aftersun: it answered 404". A screen reader hears it, and the keyboard's
+  focus stays on the button you pressed rather than falling to the top of
+  the page. (#869)
 - **qBittorrent's page says why on a phone.** Its torrent count turned
   red with "2 downloading · 1 stalle…" cut short, hiding the errored
   torrent that made it so; it's amber now, as the Integrations deck and the

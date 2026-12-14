@@ -4,7 +4,7 @@ import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { DetailResult } from "@/lib/monitor-detail";
-import { MonitorIntegrationContext } from "./actions";
+import { MonitorIntegrationContext, MonitorLabelContext } from "./actions";
 import Icon from "@/components/Icon";
 import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { SERVICE_META } from "@/lib/services/ids";
@@ -221,7 +221,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
             />
           )}
           <MonitorIntegrationContext.Provider value={id}>
-            {renderBody(result, refresh)}
+            <MonitorLabelContext.Provider value={result.label}>{renderBody(result, refresh)}</MonitorLabelContext.Provider>
           </MonitorIntegrationContext.Provider>
         </>
       )}

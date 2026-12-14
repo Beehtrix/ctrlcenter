@@ -343,6 +343,8 @@ const TORRENTS = [
   ["Silo.S02E05.1080p.ATVP.WEB-DL", "checkingDL", 0.12, 0],
   ["Blue.Eye.Samurai.S01.1080p.NF.WEB-DL", "stalledUP", 1, 0],
   ["ubuntu-24.04.2-desktop-amd64.iso", "uploading", 1, 0],
+  // Its files gone from the disk, which a recheck is for (#869).
+  ["Aftersun.2022.1080p.MUBI.WEB-DL.DDP5.1.H.264", "missingFiles", 0.64, 0],
 ];
 // A torrent's info-hash, 40 hex as qBittorrent keys it, which the app's
 // actions insist on (#379, #692).
@@ -355,14 +357,16 @@ function actionState() {
   return { torrents: new Map(), removed: new Set(), requests: new Map(), docker: new Set() };
 }
 
-// qBittorrent 5's stop, start and delete, each for the torrents named by
-// `hashes` ("a|b"); one it doesn't hold is passed over, as qBittorrent does.
+// qBittorrent 5's stop, start, recheck and delete, each for the torrents
+// named by `hashes` ("a|b"); one it doesn't hold is passed over, as
+// qBittorrent does. A recheck leaves it checking.
 function torrentAction(state, action, hashes) {
   for (const hash of hashes.split("|")) {
     const t = TORRENTS.find(([name]) => torrentHash(name) === hash);
     if (!t || state.removed.has(hash)) continue;
     const done = t[2] === 1;
     if (action === "delete") state.removed.add(hash);
+    else if (action === "recheck") state.torrents.set(hash, done ? "checkingUP" : "checkingDL");
     else state.torrents.set(hash, action === "stop" ? (done ? "stoppedUP" : "stoppedDL") : done ? "uploading" : "downloading");
   }
 }
@@ -1604,9 +1608,9 @@ function handle(req, res, actions) {
     return res.end(png(jid(art)));
   }
 
-  // The integrations' actions (#692): qBittorrent 5's stop, start and
-  // delete, and Seerr's approve and decline.
-  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|delete)$/.exec(bare) : null;
+  // The integrations' actions (#692): qBittorrent 5's stop, start, recheck
+  // (#869) and delete, and Seerr's approve and decline.
+  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|recheck|delete)$/.exec(bare) : null;
   if (torrentVerb) {
     readForm(req).then((form) => {
       torrentAction(actions, torrentVerb[1], form.get("hashes") ?? "");
