@@ -238,8 +238,10 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
           <p className="glass-card px-5 py-4 text-sm text-ink-70">Their favorites go here. What they pinned is theirs, so View as leaves it out.</p>
         </section>
       );
+    // With none pinned, a larger screen shows nothing, so the region goes
+    // with it rather than stay, empty and named, for a screen reader (#911).
     return (
-      <section className="@container" aria-label="Favorites">
+      <section className={favoriteApps.length > 0 ? "@container" : "@container md:hidden"} aria-label="Favorites">
         <PhoneFavorites apps={favoriteApps} showTitle={!widget.hideLabel} />
         {favoriteApps.length > 0 && (
           <>

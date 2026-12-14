@@ -14,6 +14,12 @@ here.
 
 ### Fixed
 
+- **A new install's home page, as the household first meets it**: a visitor
+  is no longer offered "Add your first app or bookmark", which only an admin
+  can do; a larger screen with nothing pinned leaves out the empty Favorites
+  region a screen reader still found; and the theme previews in setup greet
+  for the hour, as the home page does, where they said "Good evening" at any
+  time. (#911)
 - **The welcome doesn't follow you to every new browser**: left part-way, it
   came back each time you signed in somewhere new, until it was finished.
   Leaving it now sets it aside, as Skip does; a password set for you is still
