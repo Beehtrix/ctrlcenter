@@ -125,6 +125,15 @@ describe("the bottom bar (#641)", () => {
     expect(within(bar()).queryByRole("link", { name: "Sign in" })).toBeNull();
   });
 
+  // #940: a visitor's Settings moved into the sheet, so on that page Menu
+  // is where they are.
+  it("marks Menu where a visitor is on their Settings", () => {
+    render(<SiteBarClient {...props} you={null} current="account" boards={props.boards.map((b) => ({ ...b, current: false }))} />);
+    const menu = within(bar()).getByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-current")).toBe("page");
+    expect(menu.className).toContain("text-fg");
+  });
+
   // #940: a member's sheet had no account entry; signing out was on their
   // account page alone.
   it("offers Sign out in the sheet, under their name", async () => {

@@ -148,8 +148,10 @@ export default function BottomBar({
   // Home is the board at `/`: the first, or a member's start board (#643).
   const home = boards.find((b) => b.href === "/") ?? boards[0];
   const status = pages.find((p) => p.id === "status");
-  // Menu is "where you are" on any other board.
+  // Menu is "where you are" on any other board, and on a visitor's
+  // Settings, which are in its sheet now that their tab is Sign in (#940).
   const onOtherBoard = boards.some((b) => b !== home && b.current);
+  const inMenu = onOtherBoard || (!you && !viewAs && current === "account");
   // The sheet leaves out what a tab already offers under the same name:
   // Status, and the home board when it's called Home (#940). A home board
   // with a name of its own stays, as nothing else names it.
@@ -393,9 +395,9 @@ export default function BottomBar({
           type="button"
           aria-expanded={sheet}
           aria-controls={sheet ? sheetId : undefined}
-          aria-current={onOtherBoard ? "page" : undefined}
+          aria-current={inMenu ? "page" : undefined}
           onClick={() => setSheet((o) => !o)}
-          className={`${TAB} ${sheet || onOtherBoard ? "text-fg" : "text-ink-60"}`}
+          className={`${TAB} ${sheet || inMenu ? "text-fg" : "text-ink-60"}`}
         >
           <Glyph name="menu" size={22} />
           Menu
