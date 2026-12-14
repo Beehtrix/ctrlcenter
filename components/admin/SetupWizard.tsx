@@ -83,6 +83,10 @@ export default function SetupWizard({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   const reached = useRef(settings.setupStep);
+  // How each step was left on this visit, saved or skipped, for the step
+  // list: a skipped step read "(done)" (#871, #910). One passed on an
+  // earlier visit isn't known, and says neither.
+  const [left, setLeft] = useState<Record<number, "done" | "skipped">>({});
 
   // Each new step's heading takes focus, so a screen reader hears where it is.
   useEffect(() => {
@@ -109,11 +113,11 @@ export default function SetupWizard({
   // The setup ends on the dashboard it made (#687), with a word on where the
   // admin is. Skipping it altogether goes to the Overview (#591): someone
   // who'd rather set things up by hand.
-  const next = () => (step === STEPS.length - 1 ? finish(SETUP_DONE) : advance(step + 1));
+  const next = (how: "done" | "skipped") => (step === STEPS.length - 1 ? finish(SETUP_DONE) : advance(step + 1, how));
 
   // Record the step reached before showing it, so leaving now comes back
   // here. Going Back records nothing: the furthest step is where it resumes.
-  async function advance(to: number) {
+  async function advance(to: number, how: "done" | "skipped") {
     setSaving(true);
     setError(null);
     try {
@@ -121,6 +125,8 @@ export default function SetupWizard({
         await saveSettingsPatch({ setupStep: to }, { fallback: "Couldn't save your progress" });
         reached.current = to;
       }
+      // Saved once, it stays saved though skipped after Back.
+      setLeft((was) => ({ ...was, [step]: was[step] === "done" ? "done" : how }));
       setStep(to);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save your progress");
@@ -134,7 +140,7 @@ export default function SetupWizard({
     try {
       await save();
       setSaving(false);
-      await next();
+      await next("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save that");
       setSaving(false);
@@ -167,7 +173,7 @@ export default function SetupWizard({
             />
             <span className="sr-only">
               {name}
-              {i < step ? " (done)" : ""}
+              {i < step && left[i] ? ` (${left[i]})` : ""}
             </span>
           </li>
         ))}
@@ -202,7 +208,7 @@ export default function SetupWizard({
             </Button>
           )}
           <span aria-hidden className="hidden sm:block sm:flex-1" />
-          <Button variant="ghost" type="button" disabled={saving} onClick={next} className={step > 0 ? "" : "col-span-2"}>
+          <Button variant="ghost" type="button" disabled={saving} onClick={() => void next("skipped")} className={step > 0 ? "" : "col-span-2"}>
             {step === STEPS.length - 1 ? "Skip and finish" : "Skip this step"}
           </Button>
           <Button type="submit" form="setup-step" disabled={saving} className="col-span-2">

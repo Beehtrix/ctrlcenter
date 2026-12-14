@@ -177,6 +177,37 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Status and alerts");
   });
 
+  // #871, #910: a skipped step was listed as "(done)".
+  it("lists a skipped step as skipped, and a saved one as done", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 2 of 5");
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+    await screen.findByText("Step 3 of 5");
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(["Location and time (skipped)", "Your first apps (done)", "Status and alerts", "Protect the portal", "A theme"]);
+    // Saved once, it stays saved, though skipped after Back.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 3 of 5");
+    expect(screen.getAllByRole("listitem")[1].textContent).toBe("Your first apps (done)");
+  });
+
+  // A step passed on an earlier visit isn't known to be either.
+  it("says neither of a step passed before the setup was resumed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Location and time",
+      "Your first apps",
+      "Status and alerts",
+      "Protect the portal",
+      "A theme",
+    ]);
+  });
+
   // #687: the end of setup is the dashboard it made; skipping it all is the
   // Overview.
   it("ends on the dashboard, and Skip setup on the Overview", async () => {

@@ -43,6 +43,9 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Setup's list of steps says which you skipped**: a screen reader heard a
+  step you skipped read as "(done)". Each step you pass now says whether it
+  was saved or skipped. (#871, #910)
 - **Setup's theme step shows the theme you have**: on a new install no theme
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
