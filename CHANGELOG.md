@@ -173,6 +173,14 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **What the importer says before and after fits what happens.** The note
+  after **Add** stays when a large import's page takes a while to come
+  back, where it was gone, and with integrations among what came in, it
+  says how to put their numbers on the home page: an Integration card on
+  a board. A file whose every item is here already says so, without the
+  source's notes on how things would come in. The preview shows where an
+  app, bookmark or integration goes with its path (`192.168.1.2/admin`),
+  not its host alone. (#934)
 - **The importer keeps your place.** After **Read**, the focus goes to the
   preview; after removing a chosen file, to the next file's remove button;
   after **Start over**, to **Choose files**; and when reading or adding

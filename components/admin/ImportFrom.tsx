@@ -34,6 +34,17 @@ const host = (url: string | undefined) => {
     return url ?? "";
   }
 };
+// Where an item goes as it's saved, without its scheme (#934): the host
+// alone hid a path such as /admin. A channel's address keeps to its host, as
+// a webhook's path holds its token.
+const place = (url: string) => {
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname === "/" ? "" : u.pathname}${u.search}`;
+  } catch {
+    return url;
+  }
+};
 // How a row names the check an app comes with, and a webhook's service.
 const CHECK_WORDS: Record<CheckType, string> = {
   http: "HTTP check",
@@ -78,16 +89,16 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
           c.certWarnDays ? "certificate watched" : "",
         ]
       : [];
-    return [host(a.url), a.group || "no group", check, ...settings, a.onBoards === false ? "not on boards" : ""].filter(Boolean).join(" · ");
+    return [place(a.url), a.group || "no group", check, ...settings, a.onBoards === false ? "not on boards" : ""].filter(Boolean).join(" · ");
   }
   if (kind === "bookmarks") {
     const b = item as ImportPreview["bookmarks"][number];
-    return [host(b.url), b.group].join(" · ");
+    return [place(b.url), b.group].join(" · ");
   }
   if (kind === "integrations") {
     const i = item as ImportPreview["integrations"][number];
     const signIn = i.apiKey || i.password ? "with its sign-in" : "";
-    return [SERVICE_META[i.type].label, host(i.url), signIn].filter(Boolean).join(" · ");
+    return [SERVICE_META[i.type].label, place(i.url), signIn].filter(Boolean).join(" · ");
   }
   const c = item as ImportPreview["channels"][number];
   const label = c.type === "webhook" && c.format && c.format !== "generic" ? FORMAT_WORDS[c.format] : CHANNEL_LABELS[c.type];
@@ -210,7 +221,10 @@ const labelOf = (kind: Kind, item: ImportPreview[Kind][number]): string =>
   item.name || (kind === "integrations" ? SERVICE_META[(item as ImportPreview["integrations"][number]).type].label : "Unnamed");
 
 // What was added, kept over the reload that follows it (#739): a toast
-// went with the page.
+// went with the page. It stays in storage while the page that shows it is
+// open, so a second mount there says it too, and goes with that page: a large
+// import's note was gone by the time its page came back (#934), read once by
+// a mount that didn't last. `at` tells one import's from the next.
 const ADDED_KEY = "ctrlcenter:imported";
 // `cards`: Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked (#778).
@@ -227,8 +241,16 @@ type AddedCounts = Record<Kind, number> & {
 function readAdded(): AddedCounts | null {
   try {
     const raw = sessionStorage.getItem(ADDED_KEY);
-    sessionStorage.removeItem(ADDED_KEY);
-    const v = raw ? (JSON.parse(raw) as Partial<AddedCounts>) : null;
+    if (!raw) return null;
+    window.addEventListener(
+      "pagehide",
+      () => {
+        // Not the next import's, written as this page goes.
+        if (sessionStorage.getItem(ADDED_KEY) === raw) sessionStorage.removeItem(ADDED_KEY);
+      },
+      { once: true }
+    );
+    const v = JSON.parse(raw) as Partial<AddedCounts> | null;
     if (!v) return null;
     return {
       apps: v.apps ?? 0,
@@ -285,6 +307,18 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
               Open {p.label}
             </Link>
           ))}
+        </p>
+      )}
+      {/* Where an integration's numbers go on a board (#934): Homepage
+          showed them on each service's card, and nothing said how to get
+          them back. */}
+      {counts.integrations > 0 && (
+        <p className="text-ink-60">
+          To show an integration&apos;s numbers on the home page, add an Integration card for it to a board under{" "}
+          <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
+            {adminPage("boards").label}
+          </Link>
+          .
         </p>
       )}
       {counts.apps > 0 && !checksOn && (
@@ -463,7 +497,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       setAdded(true);
       try {
         const left = { left: preview.skipped.slice(0, LEFT_KEPT), leftMore: Math.max(0, preview.skipped.length - LEFT_KEPT) };
-        sessionStorage.setItem(ADDED_KEY, JSON.stringify({ ...c, ...left }));
+        sessionStorage.setItem(ADDED_KEY, JSON.stringify({ ...c, ...left, at: Date.now() }));
       } catch {
         // No storage: the toast is all there is.
       }
@@ -492,6 +526,8 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // says which of them left nothing to add (#934).
   const inFile = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].length, 0) : 0;
   const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !i.exists).length, 0) : 0;
+  // Read, and every item in it here already (#934).
+  const allHere = inFile > 0 && fresh === 0;
   // More integrations picked than the config has room for (#657).
   const integrationsPicked = preview ? preview.integrations.filter((i) => picked.has(i.ref)).length : 0;
   const integrationsOver = preview ? integrationsPicked - preview.integrationRoom : 0;
@@ -575,7 +611,8 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             {preview.files.map((f) => (
               <li key={f.name} className={f.as ? "text-ink-70" : "text-status-down"}>
                 <span className="font-medium">{f.name}</span>: {f.as ?? f.error}
-                {f.notes && f.notes.length > 0 && (
+                {/* Its notes are of how things come in: none will (#934). */}
+                {!allHere && f.notes && f.notes.length > 0 && (
                   <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-xs text-ink-70">
                     {f.notes.map((n) => (
                       <li key={n}>{n}</li>
@@ -585,6 +622,11 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
               </li>
             ))}
           </ul>
+          {allHere && (
+            <p className="-mt-3 text-sm text-ink-70">
+              Everything in {preview.files.filter((f) => f.as).length === 1 ? "it" : "them"} is here already.
+            </p>
+          )}
           {KINDS.map(({ kind, title }) => {
             const items = preview[kind];
             if (items.length === 0) return null;

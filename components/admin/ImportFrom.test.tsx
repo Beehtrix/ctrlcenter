@@ -40,7 +40,10 @@ beforeEach(() => {
   );
   vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 describe("Bring in from another dashboard (#544)", () => {
   it("reads what's pasted, shows it with what's new picked, and adds the picks", async () => {
@@ -97,6 +100,7 @@ describe("Bring in from another dashboard (#544)", () => {
       // What was left behind, said again after it (#914).
       left: PREVIEW.skipped,
       leftMore: 0,
+      at: expect.any(Number),
     });
     sessionStorage.clear();
   });
@@ -105,7 +109,7 @@ describe("Bring in from another dashboard (#544)", () => {
   // and alerts were still off.
   it("says after the reload what came in, where, and what's still off", async () => {
     sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 2, bookmarks: 0, integrations: 1, channels: 1 }));
-    render(
+    const view = render(
       <ToastProvider>
         <ImportFrom checksOn={false} alertsOn={false} />
       </ToastProvider>
@@ -117,7 +121,18 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(note.textContent).toContain("Status checks are off");
     expect(note.textContent).toContain("Alerts are off");
     expect(document.activeElement).toBe(note);
-    // Said once: it's gone from storage.
+    // Where an integration's numbers go on a board (#934).
+    expect(note.textContent).toContain("add an Integration card for it to a board under Boards & widgets");
+    // Said again by a second mount on this page (#934), and gone with the
+    // page.
+    view.unmount();
+    render(
+      <ToastProvider>
+        <ImportFrom checksOn={false} alertsOn={false} />
+      </ToastProvider>
+    );
+    expect((await screen.findByRole("status")).textContent).toContain("Added 2 apps, 1 integration and 1 alert channel.");
+    window.dispatchEvent(new Event("pagehide"));
     expect(sessionStorage.getItem("ctrlcenter:imported")).toBeNull();
   });
 
@@ -231,6 +246,28 @@ describe("Bring in from another dashboard (#544)", () => {
     view = await read({ ...PREVIEW, apps: [], integrations: [] });
     expect(screen.getByRole("button", { name: "Nothing to add" })).toHaveProperty("disabled", true);
     view.unmount();
+  });
+
+  // #934: a source's notes said how things would come in, though none
+  // would; and the preview showed an address's host, not its path.
+  it("says when everything is here already, without the source's notes, and shows an address's path", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "db.sqlite", as: "Flame", notes: ["Here they all come in, in the Apps group."] }],
+      apps: [{ ...PREVIEW.apps[0], url: "http://192.168.1.2/admin", exists: true }],
+      integrations: [],
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByText("Everything in it is here already.")).toBeTruthy();
+    expect(screen.queryByText(/Here they all come in/)).toBeNull();
+    expect(screen.getByText(/^192\.168\.1\.2\/admin · Media/)).toBeTruthy();
   });
 
   // #934: ticking the kind's box took the rows already here, and adding
