@@ -288,28 +288,64 @@ describe("saying where its changes stand (#1022)", () => {
   });
 
   // #1024: a page left open sent its waiting change over a newer one.
-  it("sends what each change was changed from, and loads again when the account had a newer one", async () => {
+  it("sends a change that waited with what it was changed from, and loads again when the account has a newer one", async () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
+    let answer: () => Response = () => Response.json({ error: "down" }, { status: 503 });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: RequestInit) => {
         const body = JSON.parse(String(init.body));
         sent.push({ method: init.method!, values: body.values, base: body.base } as (typeof sent)[number]);
-        return Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } });
+        return answer();
       })
     );
     localStorage.setItem("ctrlcenter:theme", "dark");
     localStorage.setItem("ctrlcenter:font", "inter");
     boot({ values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
     const { result } = renderHook(() => useAccountSync("sam"));
+    // A fresh change goes as one: the latest made wins.
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:font", "mono");
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
-    expect(sent[0]).toMatchObject({ base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
+    expect(sent[0]).toMatchObject({ values: { "ctrlcenter:theme": "light", "ctrlcenter:font": "mono" } });
+    expect((sent[0] as { base?: unknown }).base).toBeUndefined();
+    expect(result.current.state).toBe("unsent");
+
+    // It failed, so it waited: tried again, it says what it was changed from.
+    answer = () => Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } });
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(sent[1]).toMatchObject({ base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
     expect(reload).toHaveBeenCalled();
     // The newer one's key stays waiting, for the load to settle; the other was made.
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
+  });
+
+  it("doesn't load the page again under someone waiting on a send", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    let down = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        down ? Response.json({ error: "down" }, { status: 503 }) : Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } })
+      )
+    );
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    // Sign-out (or Save now) sends it, the account has a newer one: the
+    // page isn't loaded again under them; the next load settles it.
+    down = false;
+    expect(await act(() => flushAccountPrefs())).toBe("ok");
+    expect(reload).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
   });
 

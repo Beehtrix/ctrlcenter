@@ -84,8 +84,16 @@ export function useAccountSync(accountId: string | null) {
   const retryRef = useRef<() => void>(() => {});
   const retry = useCallback(() => retryRef.current(), []);
 
+  // Changes that waited (#1024), with the value that waited: a send of it
+  // failed, or an earlier page here left it. One goes with what it was
+  // changed from, so a newer one made elsewhere meanwhile isn't undone. A
+  // change made since is fresh, and goes as one: the latest made wins.
+  const waited = useRef<Record<string, string | null>>({});
+
+  // `quiet`: sent for someone waiting on it (sign-out, Save now, a switch),
+  // so the page isn't loaded again under them.
   const sendNow = useCallback(
-    async (keepalive: boolean): Promise<SendResult> => {
+    async (keepalive: boolean, quiet = false): Promise<SendResult> => {
       const base = held.current;
       if (base === null || !accountId) return "ok";
       let diff = prefsDiff(scoped(base), scoped(readLocalPrefs()));
@@ -103,7 +111,11 @@ export function useAccountSync(accountId: string | null) {
       const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
       // With what each was changed from, so one changed since on another
       // device isn't undone (#1024).
-      const from = (d: Record<string, string | null>) => pendingBase(accountId, Object.keys(d));
+      const from = (d: Record<string, string | null>) =>
+        pendingBase(
+          accountId,
+          Object.keys(d).filter((k) => k in waited.current && waited.current[k] === d[k])
+        );
       let { result, message, conflicts } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, base: from(diff) });
       if (result === "too-large") {
         // The largest change stays here; the others are sent without it.
@@ -130,19 +142,24 @@ export function useAccountSync(accountId: string | null) {
         const made = Object.fromEntries(Object.entries(diff).filter(([k]) => !newer.includes(k)));
         held.current = applied(base, made);
         settlePending(accountId, made);
-        if (newer.length > 0 && !keepalive) {
+        for (const k of Object.keys(made)) delete waited.current[k];
+        if (newer.length > 0 && !keepalive && !quiet) {
           window.location.reload();
           return "ok";
         }
         if (!keptHere()) setTooLarge(null);
-        // Still pending: changed again while this was out, and on its way.
-        const waiting = readPending(accountId).some((k) => !(k in setAside.current));
+        // Still pending: changed again while this was out, and on its way
+        // (one left for a newer one is settled on the next load).
+        const waiting = readPending(accountId).some((k) => !(k in setAside.current) && !newer.includes(k));
         setState(keptHere() ? "too-large" : waiting ? "saving" : "saved");
       } else if (result === "too-large") setState("too-large");
-      else if (result === "signed-out") setState("signed-out");
       else {
-        setState("unsent");
-        retry();
+        Object.assign(waited.current, diff);
+        if (result === "signed-out") setState("signed-out");
+        else {
+          setState("unsent");
+          retry();
+        }
       }
       return result;
     },
@@ -150,11 +167,11 @@ export function useAccountSync(accountId: string | null) {
   );
 
   const send = useCallback(
-    (keepalive = false): Promise<SendResult> => {
+    (keepalive = false, quiet = false): Promise<SendResult> => {
       clearTimeout(timer.current);
       // The page is going: there's no waiting in line.
       if (keepalive) return sendNow(true);
-      const next = line.current.then(() => sendNow(false));
+      const next = line.current.then(() => sendNow(false, quiet));
       line.current = next.catch(() => undefined);
       return next;
     },
@@ -169,6 +186,10 @@ export function useAccountSync(accountId: string | null) {
 
   useEffect(() => {
     if (!accountId) return;
+    const markWaited = () => {
+      const local = readLocalPrefs();
+      for (const k of readPending(accountId)) waited.current[k] = local[k as keyof AccountPrefs] ?? null;
+    };
     const b = window.__ccAccountPrefs;
     if (!b || b.id !== accountId) {
       // The account's copy wasn't brought: this page doesn't sync.
@@ -182,7 +203,10 @@ export function useAccountSync(accountId: string | null) {
       // (#1020): only the dashboard is synced.
       keepsOwn.current = true;
       held.current = dashboardOf(b.values ?? {});
-      if (readPending(accountId).length > 0) void send();
+      if (readPending(accountId).length > 0) {
+        markWaited();
+        void send();
+      }
     } else if (b.state === "upload") {
       // The account had nothing kept: this browser's choices become its,
       // ahead of any change sent after.
@@ -209,8 +233,12 @@ export function useAccountSync(accountId: string | null) {
       line.current = put.catch(() => undefined);
     } else {
       held.current = b.values ?? {};
-      // What an earlier page here changed and never had confirmed goes now.
-      if (readPending(accountId).length > 0) void send();
+      // What an earlier page here changed and never had confirmed goes now,
+      // as a change that waited.
+      if (readPending(accountId).length > 0) {
+        markWaited();
+        void send();
+      }
     }
     setSyncing(true);
     // `send` and `retry` change only with the account: this runs once per account.
@@ -220,7 +248,7 @@ export function useAccountSync(accountId: string | null) {
   // just before the page goes is sent as it goes.
   useEffect(() => {
     if (!syncing) return;
-    registerPrefsFlush(() => send());
+    registerPrefsFlush(() => send(false, true));
     const onHide = () => void send(true);
     // Back online: what couldn't be sent goes now.
     const onOnline = () => void send();
