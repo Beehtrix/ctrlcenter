@@ -162,4 +162,18 @@ describe("the welcome (#644)", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(stepLine()).toBe("Welcome, Sam · Step 1 of 1");
   });
+
+  // #1047: left part-way, it came back on every new browser.
+  it("is set aside when it's left part-way, but not at its password", () => {
+    const left = mount();
+    expect(sent.filter((r) => r.url === "/api/account/welcome")).toHaveLength(0);
+    left.unmount();
+    expect(sent.filter((r) => r.url === "/api/account/welcome")).toHaveLength(1);
+
+    sent = [];
+    const atPassword = mount({ choosePassword: true });
+    atPassword.unmount();
+    expect(sent.filter((r) => r.url === "/api/account/welcome")).toHaveLength(0);
+  });
+
 });

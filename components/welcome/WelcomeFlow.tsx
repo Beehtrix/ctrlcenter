@@ -85,6 +85,25 @@ function Flow({
   const next = () => setAt(steps[Math.min(index + 1, steps.length - 1)]);
   const counted = steps.length - 1;
 
+  // Left part-way, past its password, the welcome is set aside as if
+  // skipped (#1047): it came back on every new browser until finished. One
+  // finished says so itself (Done).
+  const atNow = useRef(at);
+  useEffect(() => {
+    atNow.current = at;
+  }, [at]);
+  useEffect(() => {
+    const setAside = () => {
+      if (atNow.current === "password" || atNow.current === "done") return;
+      void fetch("/api/account/welcome", { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", setAside);
+    return () => {
+      window.removeEventListener("pagehide", setAside);
+      setAside();
+    };
+  }, []);
+
   // A new screen is announced by its heading, which takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);

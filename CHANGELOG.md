@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **The welcome doesn't follow you to every new browser**: left part-way, it
+  came back each time you signed in somewhere new, until it was finished.
+  Leaving it now sets it aside, as Skip does; a password set for you is still
+  asked for first. (#1047)
 - **Your dashboard's own save notes agree with the save line**: a Start board
   or My board change that couldn't reach your account said "Try again in a
   moment" in red, beside a line saying it would be sent, and stayed after it

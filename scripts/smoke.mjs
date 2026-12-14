@@ -3244,6 +3244,17 @@ async function signIn(ctx) {
 
 // Sign in through /login as a named account, once there is more than one:
 // the form then asks who. `lands` says where a successful sign-in arrives.
+// Where a new member's sign-in lands (#644): its welcome the first time;
+// after that page is left, the welcome is set aside (#1047), so a later
+// sign-in may go home instead.
+// A function declaration, so the phases above, which run first, can call it.
+function welcomeOrHome(id) {
+  welcomeOrHome.welcomed ??= new Set();
+  const seen = welcomeOrHome.welcomed.has(id);
+  welcomeOrHome.welcomed.add(id);
+  return (p) => p === "/welcome" || (seen && p === "/");
+}
+
 async function signInAs(ctx, username, password, lands) {
   const login = await ctx.newPage();
   try {
@@ -3291,6 +3302,9 @@ async function signInAs(ctx, username, password, lands) {
 // accounts are removed at the end, so the later phases sign in as before.
 async function accountsPhase(run) {
   const MEMBER = { id: "smoke-member", name: "Smoke Member", password: "smoke-member-password" };
+  // A second new member for the dark pass: the first's welcome is set aside
+  // once the light pass leaves it (#1047), and /welcome then goes home.
+  const MEMBER_DARK = { id: "smoke-member-dark", name: "Smoke Member Dark", password: "smoke-member-dark-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
@@ -3300,6 +3314,8 @@ async function accountsPhase(run) {
   try {
     const made = await api("post", "/api/accounts", { ...MEMBER, mustChangePassword: false });
     if (!made.ok()) say(`adding the member failed: HTTP ${made.status()}`);
+    const madeDark = await api("post", "/api/accounts", { ...MEMBER_DARK, mustChangePassword: false });
+    if (!madeDark.ok()) say(`adding the second member failed: HTTP ${madeDark.status()}`);
     const invited = await api("post", "/api/accounts", { id: "smoke-invited", name: "Smoke Invited", invite: true });
     if (!invited.ok()) say(`adding the invited account failed: HTTP ${invited.status()}`);
     const token = (await invited.json()).invite?.token;
@@ -3333,9 +3349,9 @@ async function accountsPhase(run) {
       await run(a, "/account?section=sign-in", `account-admin-${scheme}`);
       await a.close();
       const m = await browser.newContext(opts);
-      // A new account's first sign-in opens its welcome (#644), still to
-      // come in the second scheme too: nothing here finishes it.
-      await signInAs(m, MEMBER.id, MEMBER.password, (p) => p === "/welcome");
+      // A new account's first sign-in opens its welcome (#644).
+      const member = scheme === "light" ? MEMBER : MEMBER_DARK;
+      await signInAs(m, member.id, member.password, welcomeOrHome(member.id));
       await run(m, "/welcome", `welcome-${scheme}`, async (page) => {
         await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 10_000 });
       });
@@ -3391,7 +3407,7 @@ async function accountsPhase(run) {
     failures.push(`accounts: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     // One account again, so the sign-in form asks for the password alone.
-    for (const id of ["smoke-member", "smoke-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
+    for (const id of ["smoke-member", "smoke-member-dark", "smoke-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
     await admin.close();
   }
 }
@@ -3432,8 +3448,8 @@ async function phonePhase(run) {
     for (const scheme of ["light", "dark"]) {
       for (const who of ["visitor", "member"]) {
         const ctx = await browser.newContext({ ...PHONE, colorScheme: scheme });
-        // A new member lands on its welcome (#644), still to come each time.
-        if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, (p) => p === "/welcome");
+        // A new member lands on its welcome (#644) the first time.
+        if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
         // A member's You with a section open, which hides the page's header
         // on a phone (#654).
         const own = who === "visitor" ? ["/login", `/invite/${token}`] : ["/welcome", "/account?section=dashboard"];
