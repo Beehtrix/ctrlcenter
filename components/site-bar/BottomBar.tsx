@@ -7,20 +7,22 @@ import { buttonClasses } from "@/lib/buttons";
 import { useCustomize } from "@/components/Customize";
 import { Glyph, type GlyphName } from "./glyphs";
 import { ResultsList, optionId, useSiteSearchState } from "./Results";
-import { CURRENT, GROUP, ITEM, ITEM_ICON } from "./styles";
+import { CURRENT, GROUP, GROUP_NAME, ITEM, ITEM_ICON } from "./styles";
 import type { MenuPlace, SiteBarProps } from "./SiteBarClient";
 import PlaceNote from "./PlaceNote";
 import { BellBadge, NotificationsItem, unreadWords } from "./Bell";
 import { useFocusTrap } from "@/components/admin/useFocusTrap";
 import { searchFieldName } from "@/lib/site-search";
+import { signOut } from "@/lib/sign-out";
 
 // The bottom bar (#641): the site bar's phone form, along the bottom edge
 // in place of the floating corner button and the strip of page links.
-// Home, Menu, Search, Status and You, the one you're on marked, each a
-// 44px target and more. Menu opens a sheet of the boards and pages, and
-// Sign in or the admin portal (named for what it holds, #793);
-// Search the same search as the site bar, full screen. Pages end above it
-// (globals.css pads the body), so nothing hides under it.
+// Home, Menu, Search, Status and My account (Sign in, signed out), the one
+// you're on marked, each a 44px target and more. Menu opens a sheet of the
+// boards and pages the tabs don't name, the admin portal (named for what it
+// holds, #793) and Sign out; Search the same search as the site bar, full
+// screen. Pages end above it (globals.css pads the body), so nothing hides
+// under it.
 //
 // Under View as (#953) it is the member's: their boards, pages and search,
 // at View as's addresses, without their account tab, Sign in or the bell,
@@ -34,11 +36,26 @@ export const VIEW_AS_SEARCH = "ctrlcenter:view-as-search";
 const TAB =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
 
+// A shade along the sheet's foot while more of it is below (#940): cut at a
+// row's edge, nothing said that Help wasn't its end. The shade is fixed to
+// the sheet's frame; a cover in the page's colour, carried with the sheet's
+// end, hides it once the end is in view. The same at its head.
+const SHEET_SHADES: React.CSSProperties = {
+  background: [
+    "linear-gradient(var(--background) 40%, transparent) center top / 100% 2rem no-repeat local",
+    "linear-gradient(transparent, var(--background) 60%) center bottom / 100% 2rem no-repeat local",
+    "radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--fg) 22%, transparent), transparent) center top / 100% 0.875rem no-repeat scroll",
+    "radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--fg) 22%, transparent), transparent) center bottom / 100% 0.875rem no-repeat scroll",
+    "var(--background)",
+  ].join(", "),
+};
+
 function Tab({
   href,
   label,
   glyph,
   current,
+  dim = false,
   avatar,
   unread = null,
 }: {
@@ -46,12 +63,15 @@ function Tab({
   label: string;
   glyph: GlyphName;
   current: boolean;
+  // While Menu's sheet is open, Menu alone is lit: Home lit beside it read
+  // as two places at once (#940).
+  dim?: boolean;
   avatar?: string;
   // The bell's count, on the account tab (#635).
   unread?: number | null;
 }) {
   return (
-    <Link href={href} aria-current={current ? "page" : undefined} className={`${TAB} ${current ? "text-fg" : "text-ink-60"}`}>
+    <Link href={href} aria-current={current ? "page" : undefined} className={`${TAB} ${current && !dim ? "text-fg" : "text-ink-60"}`}>
       {avatar ? (
         <span
           aria-hidden
@@ -130,6 +150,11 @@ export default function BottomBar({
   const status = pages.find((p) => p.id === "status");
   // Menu is "where you are" on any other board.
   const onOtherBoard = boards.some((b) => b !== home && b.current);
+  // The sheet leaves out what a tab already offers under the same name:
+  // Status, and the home board when it's called Home (#940). A home board
+  // with a name of its own stays, as nothing else names it.
+  const sheetBoards = boards.filter((b) => b !== home || b.name.trim().toLowerCase() !== "home");
+  const sheetPages = pages.filter((p) => p !== status);
 
   // Either overlay closes on Escape, back to the tab that opened it.
   useEffect(() => {
@@ -209,10 +234,11 @@ export default function BottomBar({
               // A choice closes the sheet.
               if ((e.target as HTMLElement).closest("a,button")) setSheet(false);
             }}
+            style={SHEET_SHADES}
             className="absolute inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] max-h-[70vh] overflow-y-auto rounded-t-2xl border border-b-0 border-fg/15 bg-[var(--background)] p-2 pb-3 shadow-[0_-16px_40px_rgba(0,0,0,0.35)]"
           >
-            {/* Sign in and the admin portal first, above however many
-                boards there are (#793). */}
+            {/* The admin portal, and a visitor's settings, first, above
+                however many boards there are (#793). */}
             {admin && (
               <>
                 <div className={GROUP}>Admin</div>
@@ -229,24 +255,29 @@ export default function BottomBar({
                 </Link>
               </>
             )}
-            {/* Signed out, Sign in, back to this page, where the larger
-                screens' menu has it (#701). Not under View as: their
-                account is theirs alone (#953). */}
+            {/* Signed out, the settings a visitor keeps in this browser, as
+                the larger screens' menu has them: the tab that led to them
+                is Sign in (#940). Not under View as: their account is
+                theirs alone (#953). */}
             {!you && !viewAs && (
               <>
-                <div className={GROUP}>Account</div>
-                <Link href={`/login?next=${encodeURIComponent(here)}`} className={ITEM}>
+                <div className={GROUP}>Not signed in</div>
+                <Link
+                  href="/account"
+                  aria-current={current === "account" ? "page" : undefined}
+                  className={`${ITEM} ${current === "account" ? CURRENT : ""}`}
+                >
                   <span className={ITEM_ICON}>
-                    <Glyph name="signIn" />
+                    <Glyph name="settings" />
                   </span>
-                  Sign in
+                  Settings
                 </Link>
               </>
             )}
-            <div className={GROUP}>Boards</div>
-            {boards.map(place)}
-            <div className={GROUP}>Pages</div>
-            {pages.map(place)}
+            {sheetBoards.length > 0 && <div className={GROUP}>Boards</div>}
+            {sheetBoards.map(place)}
+            {(sheetPages.length > 0 || unread !== null) && <div className={GROUP}>Pages</div>}
+            {sheetPages.map(place)}
             {unread !== null && <NotificationsItem unread={unread} current={current === "notifications"} />}
             {/* Customize (#642, #643), yours alone, for anyone on a board;
                 the layout editor, for everyone, the admin's. */}
@@ -267,6 +298,20 @@ export default function BottomBar({
                     Edit this dashboard
                   </button>
                 )}
+              </>
+            )}
+            {/* Signing out, as the larger screens' menu has it: a member's
+                sheet had no account entry at all (#940). Their account is
+                the bar's own tab. */}
+            {you && !viewAs && (
+              <>
+                <div className={GROUP_NAME}>{you.name}</div>
+                <button type="button" onClick={() => void signOut()} className={ITEM}>
+                  <span className={ITEM_ICON}>
+                    <Glyph name="signOut" />
+                  </span>
+                  Sign out
+                </button>
               </>
             )}
           </div>
@@ -332,7 +377,7 @@ export default function BottomBar({
         // text showed under the tabs as ghost text (#936).
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-fg/10 bg-[var(--background)] px-2 pt-0.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
       >
-        {home && <Tab href={home.href} label="Home" glyph="home" current={home.current} />}
+        {home && <Tab href={home.href} label="Home" glyph="home" current={home.current} dim={sheet} />}
         <button
           ref={boardsButton}
           type="button"
@@ -360,10 +405,15 @@ export default function BottomBar({
             Search
           </button>
         )}
-        {status && <Tab href={status.href} label="Status" glyph="status" current={status.current} />}
-        {!viewAs && (
-          <Tab href="/account" label={you ? "My account" : "Settings"} glyph="account" current={current === "account"} avatar={you?.initials} unread={unread} />
-        )}
+        {status && <Tab href={status.href} label="Status" glyph="status" current={status.current} dim={sheet} />}
+        {/* Signed out, Sign in, back to this page: it read Settings, and
+            Sign in was found on a second try, under Menu (#940). */}
+        {!viewAs &&
+          (you ? (
+            <Tab href="/account" label="My account" glyph="account" current={current === "account"} dim={sheet} avatar={you.initials} unread={unread} />
+          ) : (
+            <Tab href={`/login?next=${encodeURIComponent(here)}`} label="Sign in" glyph="signIn" current={false} />
+          ))}
       </nav>
     </>
   );

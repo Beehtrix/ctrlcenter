@@ -31,12 +31,14 @@ export function GettingAround() {
         <P>
           On a phone, the <strong>bottom bar</strong> does the same work
           along the bottom edge: <strong>Home</strong>,{" "}
-          <strong>Menu</strong> (the boards and the pages, in a sheet that
-          rises from it, with <strong>Sign in</strong> at its top for a
-          visitor and the <strong>Admin portal</strong> for an admin), <strong>Search</strong> (full screen),{" "}
+          <strong>Menu</strong> (the other boards and pages, in a sheet that
+          rises from it, with <strong>Settings</strong> at its top for a
+          visitor, the <strong>Admin portal</strong> for an admin, and{" "}
+          <strong>Sign out</strong> at its foot), <strong>Search</strong> (full screen),{" "}
           <strong>Status</strong> when the admin has it on, and{" "}
-          <strong>My account</strong> (Settings for a visitor). The one
-          you&apos;re on is marked, and every page ends above the bar.
+          <strong>My account</strong> (<strong>Sign in</strong> for a
+          visitor). The one you&apos;re on is marked, and every page ends
+          above the bar.
         </P>
         <P>
           The status glance in the dashboard&apos;s header card — the pulse
@@ -252,7 +254,7 @@ export function YourSettings() {
         <P>
           Your own settings are one page: <A href="/account">My account</A> once
           you&apos;ve signed in, <strong>Settings</strong> before (in the site
-          bar&apos;s menu, and the bottom bar on a phone). Its sections run down the side, each saying
+          bar&apos;s menu, and the bottom bar&apos;s Menu on a phone). Its sections run down the side, each saying
           where it stands, and open beside them; on a phone they&apos;re a
           list, and each opens full screen. Signed in, you have Profile,
           Look, Preferences, Your dashboard, Notifications (while an admin

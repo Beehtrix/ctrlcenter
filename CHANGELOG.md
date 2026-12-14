@@ -346,6 +346,15 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **A phone's bottom bar offers Sign in where it read Settings**: signed
+  out, the person tab was labelled Settings, and Sign in was found on a
+  second try, under Menu. The tab is **Sign in** now, and a visitor's
+  **Settings** are at the top of Menu's sheet. Signed in, the sheet ends
+  with **Sign out** under your name, where it had no account entry at all.
+  The sheet no longer names Home and Status again beside the tabs that do,
+  and while it's open Menu alone is lit, not Home beside it. A shade along
+  its foot says there's more below, where Help could sit at its edge with
+  Customize hidden under it. (#940)
 - **An inbound webhook's address reads whole on a phone**: its field showed
   only "http://…/api/hook", so the token couldn't be seen, nor one Sonarr's
   address told from another's. It wraps onto as many lines as it takes, as
