@@ -108,6 +108,14 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **qBittorrent's page says why on a phone.** Its torrent count turned
+  red with "2 downloading · 1 stalle…" cut short, hiding the errored
+  torrent that made it so; it's amber now, as the Integrations deck and the
+  Overview call it, and leads with "1 errored". A long torrent name wraps
+  between its parts, not in the middle of one, an errored torrent's progress
+  bar keeps its length with its buttons under it, and the buttons are a
+  finger's height. A number's line under it on any integration's page runs
+  to two lines on a phone rather than being cut short. (#870)
 - **The Integrations deck's totals say their second line whole.** At a
   desktop's width, Library's "grabbed or imported this week" was cut short
   to "grabbed or imported this …"; it runs to a second line now, as it does

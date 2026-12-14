@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import type {
   QbittorrentDetail as QbittorrentDetailData,
   QbittorrentTorrent,
@@ -76,6 +76,9 @@ function sortTorrents(list: QbittorrentTorrent[], key: SortKey): QbittorrentTorr
   return sorted;
 }
 
+// A row's buttons, a finger's height on a phone.
+const TAP = "min-h-11 md:min-h-0";
+
 // How many torrents show before "Show all".
 const SHOWN = 25;
 
@@ -102,6 +105,20 @@ function categoryParts(torrents: QbittorrentTorrent[]) {
     ...top.map(([label, value], i) => ({ label, value, color: (i + 1) as ChartColor, display: formatBytes(value) })),
     ...(rest > 0 ? [{ label: "Other", value: rest, color: "muted" as ChartColor, display: formatBytes(rest) }] : []),
   ];
+}
+
+// A torrent's name with a place to wrap after each dot, dash and
+// underscore, so on a phone a long one breaks between its parts
+// ("Dune.Part.Two.2024." / "2160p…"), not inside one ("2024.216" / "0p…",
+// #870). Each part is still cut anywhere when it alone is too wide.
+export function breakableName(name: string): ReactNode {
+  const parts = name.split(/(?<=[._-])/);
+  return parts.length < 2 ? name : parts.map((p, i) => (
+    <Fragment key={i}>
+      {p}
+      {i < parts.length - 1 && <wbr />}
+    </Fragment>
+  ));
 }
 
 function torrentLine(t: QbittorrentTorrent): string {
@@ -133,7 +150,7 @@ function TorrentRow({
   return (
     <Row
       leading={<GlyphBubble name={state.glyph} tone={state.tone} />}
-      primary={torrent.name}
+      primary={breakableName(torrent.name)}
       title={torrent.name}
       secondary={torrentLine(torrent)}
       trailing={
@@ -143,16 +160,25 @@ function TorrentRow({
         </>
       }
       below={
-        <div className="flex items-center gap-3">
+        // The buttons go under the bar where there isn't room for both, as
+        // on a phone, rather than squeezing it to a stub (#870).
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <UsageBar
             ratio={torrent.progress}
             tone={torrent.state === "error" ? "down" : torrent.state === "paused" ? "muted" : undefined}
-            className="h-1 flex-1"
+            className="h-1 min-w-[10rem] flex-1"
           />
           {actions && (
             <span className="flex shrink-0 gap-2">
               {torrent.state === "error" && (
-                <Button aria-label={`Recheck ${torrent.name}`} variant="ghost" size="sm" disabled={busy} onClick={() => actions.onRecheck(torrent)}>
+                <Button
+                  aria-label={`Recheck ${torrent.name}`}
+                  variant="ghost"
+                  size="sm"
+                  className={TAP}
+                  disabled={busy}
+                  onClick={() => actions.onRecheck(torrent)}
+                >
                   Recheck
                 </Button>
               )}
@@ -160,6 +186,7 @@ function TorrentRow({
                 aria-label={`${torrent.state === "paused" ? "Resume" : "Pause"} ${torrent.name}`}
                 variant="ghost"
                 size="sm"
+                className={TAP}
                 disabled={busy}
                 onClick={() => actions.onPauseResume(torrent)}
               >
@@ -169,6 +196,7 @@ function TorrentRow({
                 aria-label={`Delete ${torrent.name}`}
                 variant="danger"
                 size="sm"
+                className={TAP}
                 disabled={busy}
                 onClick={() => actions.onDelete(torrent)}
               >
@@ -293,12 +321,15 @@ export default function QbittorrentDetail({
         <Stat
           label="Torrents"
           value={c.total}
-          tone={c.errored > 0 ? "down" : undefined}
+          // Amber, as the deck and the Overview call errored torrents worth
+          // a look (#722), and what made it so said first, where a phone
+          // still shows it (#870).
+          tone={c.errored > 0 ? "warn" : undefined}
           hint={[
-            `${c.downloading} downloading`,
-            c.stalled ? `${c.stalled} stalled` : null,
-            `${c.seeding} seeding`,
             c.errored ? `${c.errored} errored` : null,
+            c.stalled ? `${c.stalled} stalled` : null,
+            `${c.downloading} downloading`,
+            `${c.seeding} seeding`,
           ]
             .filter(Boolean)
             .join(" · ")}
