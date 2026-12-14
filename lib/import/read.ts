@@ -55,7 +55,7 @@ class Unreadable {
   constructor(readonly why: string) {}
 }
 
-function parse(text: string): unknown {
+function parse(name: string, text: string): unknown {
   const t = text.trim();
   if (t === "") return EMPTY;
   if (t.startsWith("<")) return null;
@@ -72,32 +72,50 @@ function parse(text: string): unknown {
   try {
     return YAML.load(src) ?? EMPTY;
   } catch (e) {
-    return new Unreadable(unreadable(src, json, e));
+    return new Unreadable(unreadable(name, src, json, e));
   }
 }
 
 const lineAt = (text: string, at: number) => text.slice(0, at).split("\n").length;
 const sentence = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/[.\s]+$/, "")}`;
 
-// Where a file that's neither JSON nor YAML as it stands breaks, and why
+// Whether a file is JSON or YAML that breaks, as far as its name or its
+// look says: a file with another extension, or one that looks like neither
+// (a PDF, an INI file), is neither, not broken JSON or YAML.
+function kindOf(name: string, text: string): "json" | "yaml" | null {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1].toLowerCase();
+  if (ext === "json") return "json";
+  if (ext === "yaml" || ext === "yml") return "yaml";
+  // Pasted text, or a .txt: by how it starts and its lines.
+  if (ext !== undefined && ext !== "txt") return null;
+  if (/^\s*(\{|\[\s*([[{"\]\d-]|true|false|null))/.test(text)) return "json";
+  const lines = text.split("\n").filter((l) => l.trim() && !/^\s*#/.test(l));
+  return lines.some((l) => /^\s*-(\s|$)|^\s*["']?[A-Za-z0-9_][^:#=]*["']?:(\s|$)/.test(l)) ? "yaml" : null;
+}
+
+// Where a file that's JSON or YAML, but not as it stands, breaks, and why
 // (#900, #874): it was "not JSON, YAML or a bookmark file", which sent the
-// admin looking for another file rather than the line to mend. One that
-// starts as JSON does is read as JSON; one that ends too soon was most
-// likely cut off.
-function unreadable(text: string, json: unknown, yaml: unknown): string {
-  const y = yaml as { reason?: unknown; mark?: { line?: unknown } };
-  const yamlLine = typeof y?.mark?.line === "number" ? y.mark.line + 1 : null;
-  if (/^\s*[[{]/.test(text)) {
+// admin looking for another file rather than the line to mend. One that ends
+// too soon was most likely cut off.
+function unreadable(name: string, text: string, json: unknown, yaml: unknown): string {
+  const kind = kindOf(name, text);
+  if (kind === "json") {
     const m = json instanceof Error ? json.message : "";
     const at = Number(/at position (\d+)/.exec(m)?.[1] ?? NaN);
     if (/end of JSON input/i.test(m) || at >= text.trimEnd().length) return "It's JSON, but it ends too soon: it may have been cut off.";
-    const line = Number.isFinite(at) ? lineAt(text, at) : yamlLine;
-    const why = sentence(m.replace(/\s+in JSON at position[\s\S]*$/, "").replace(/,\s*"[\s\S]*is not valid JSON$/, ""));
-    return line ? `It's JSON, but line ${line} can't be read: ${why}.` : "It's JSON, but it can't be read.";
+    const line = Number(/\(line (\d+) column \d+\)/.exec(m)?.[1] ?? NaN) || (Number.isFinite(at) ? lineAt(text, at) : null);
+    const why = sentence(m.replace(/\s+(?:in|after) JSON at position[\s\S]*$/, "").replace(/,\s*"[\s\S]*is not valid JSON$/, ""));
+    if (!why) return "It's JSON, but it can't be read.";
+    return line ? `It's JSON, but line ${line} can't be read: ${why}.` : `It's JSON, but it can't be read: ${why}.`;
   }
-  const reason = typeof y?.reason === "string" ? sentence(y.reason) : "";
-  if (yamlLine === null || !reason) return "It's YAML, but it can't be read.";
-  return `It's YAML, but line ${yamlLine} can't be read: ${reason}.`;
+  if (kind === "yaml") {
+    const y = yaml as { reason?: unknown; mark?: { line?: unknown } };
+    const line = typeof y?.mark?.line === "number" ? y.mark.line + 1 : null;
+    const reason = typeof y?.reason === "string" ? sentence(y.reason) : "";
+    if (line === null || !reason) return "It's YAML, but it can't be read.";
+    return `It's YAML, but line ${line} can't be read: ${reason}.`;
+  }
+  return "It isn't JSON, YAML or a bookmark file.";
 }
 
 // A file's notes for the groups whose names were cut to fit (#900).
@@ -172,7 +190,7 @@ export function readImport(files: ImportFile[], ctx: ReadContext, have: Existing
         return { name: f.name, as: null, error: "Something in it couldn't be read." };
       }
     }
-    const doc = parse(f.text);
+    const doc = parse(f.name, f.text);
     if (doc instanceof Unreadable) return { name: f.name, as: null, error: doc.why };
     if (doc === EMPTY) return { name: f.name, as: null, error: "There's nothing in it to bring in: it's empty, or only comments." };
     // An HTML file is read from its text alone.

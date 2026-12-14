@@ -161,6 +161,20 @@ describe("readImport: a file that can't be read as it stands", () => {
     );
   });
 
+  // Only a file its name or look says is JSON or YAML is called broken
+  // JSON or YAML; anything else is neither.
+  it("calls a file that's neither neither", () => {
+    const errorOfFile = (name: string, text: string) => readImport([{ name, text }], { icons: null }, nothing).files[0].error;
+    const neither = "It isn't JSON, YAML or a bookmark file.";
+    expect(errorOfFile("manual.pdf", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    expect(errorOfFile("settings.ini", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    // Two objects one after the other: the line from the message, and no
+    // position left in the sentence.
+    expect(errorOfFile("two.json", '{"a":1}\n{"b":2}\n')).toBe("It's JSON, but line 2 can't be read: unexpected non-whitespace character.");
+  });
+
   it("counts lines as the file does, a blank first line too", () => {
     expect(errorOf("\n\nkey: value\n  other: : x\n")).toMatch(/^It's YAML, but line 4 can't be read: /);
   });
