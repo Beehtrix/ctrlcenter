@@ -565,7 +565,8 @@ describe("My account: the profile (#581)", () => {
     await user.clear(name);
     await user.type(name, "Sam Patel");
     await waitFor(() => expect(sent.at(-1)).toEqual({ url: "/api/account", method: "PATCH", body: { name: "Sam Patel" } }), { timeout: 2000 });
-    await profile.findByText("Saved");
+    // In the words the other sections use (#1052).
+    await profile.findByText("Saved to your account · follows you to every device");
   });
 
   it("saves at once with Save now", async () => {
@@ -579,5 +580,67 @@ describe("My account: the profile (#581)", () => {
     await waitFor(() => expect(sent.filter((s) => s.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam!" } }]), {
       timeout: 300,
     });
+  });
+});
+
+// #1052: offline, the name said "Couldn't save — Failed to fetch" beside a
+// badge saying "Saved to your account", and was never sent.
+describe("My account: a display name that can't reach the account", () => {
+  const online = (on: boolean) => Object.defineProperty(window.navigator, "onLine", { value: on, configurable: true });
+  afterEach(() => online(true));
+
+  // The page's fetch, with /api/account out of reach while `down`.
+  const cutOff = () => {
+    const state = { down: true };
+    const pageFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/account" && state.down) throw new TypeError("Failed to fetch");
+        return pageFetch(url, init);
+      })
+    );
+    return state;
+  };
+
+  it("says it's offline in plain words, keeps the name, and sends it once back", async () => {
+    const user = userEvent.setup();
+    mount({ name: "Sam" });
+    const net = cutOff();
+    online(false);
+    const profile = within(panel("Profile"));
+    await user.type(profile.getByRole("textbox", { name: /^Display name/ }), " P");
+    await profile.findByText("You're offline: kept in this browser, and sent when you're back", undefined, { timeout: 2000 });
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    // The badge by the name says so too, where it said "Saved to your account".
+    await screen.findByText("Offline · kept here for now");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:pending-name:sam")!)).toEqual({ name: "Sam P", from: "Sam" });
+
+    net.down = false;
+    online(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account").at(-1)?.body).toEqual({ name: "Sam P" }));
+    await profile.findByText("Saved to your account · follows you to every device");
+    await screen.findByText("Saved to your account");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+  });
+
+  it("sends a name left unsent when the page opens again", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Sam" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Sam P");
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam P" } }]), {
+      timeout: 2000,
+    });
+  });
+
+  it("drops a name left unsent once the account's name has changed since", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Samantha" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Samantha");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sent.filter((r) => r.url === "/api/account")).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import { ConfirmProvider } from "@/components/admin/Confirm";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 import Sessions from "@/components/admin/Sessions";
 import ApiTokens from "@/components/admin/ApiTokens";
-import ProfileCard from "@/components/account/ProfileCard";
+import ProfileCard, { NAME_OFFLINE } from "@/components/account/ProfileCard";
 import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
@@ -109,7 +109,12 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   // Kept with the account, or in this browser only.
   const synced = Boolean(account) && !ownHere;
   // The badge was drawn with the page: until the page knows, it's as drawn.
-  const syncState = ((s) => (s === "checking" ? "saved" : s))(useAccountSyncStatus().state);
+  // A display name still to reach the account is a change waiting too
+  // (#1052): the badge said "Saved to your account" beside it.
+  const [nameUnsent, setNameUnsent] = useState<string | null>(null);
+  const prefsState = ((s) => (s === "checking" ? "saved" : s))(useAccountSyncStatus().state);
+  const syncState: AccountSyncState = prefsState === "saved" && nameUnsent ? "unsent" : prefsState;
+  const badgeOffline = syncState === "unsent" && (offline() || (prefsState === "saved" && nameUnsent === NAME_OFFLINE));
 
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
@@ -183,7 +188,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             body: (
               <>
                 <div className="flex flex-col gap-4 pb-5">
-                  <ProfileCard id={account.id} name={account.name} />
+                  <ProfileCard id={account.id} name={account.name} onUnsent={setNameUnsent} />
                 </div>
                 <Row label="Role and groups" hint="Set by an admin.">
                   <div className="flex flex-wrap gap-1.5">
@@ -325,10 +330,10 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 {synced && syncState !== "saved" ? (
                   <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${
-                      troubled(syncState) ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
+                      troubled(syncState) && !badgeOffline ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
                     }`}
                   >
-                    {SYNC_BADGE[syncState === "unsent" && offline() ? "offline" : syncState]}
+                    {SYNC_BADGE[badgeOffline ? "offline" : syncState]}
                   </span>
                 ) : synced ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">

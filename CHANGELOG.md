@@ -43,6 +43,15 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Your display name is kept when it can't be saved, and sent later**: on My
+  account, Profile, a name saved offline said "Couldn't save — Failed to
+  fetch", the browser's own words, beside a badge saying "Saved to your
+  account", and it was never sent: back online nothing happened, and a
+  reload brought the old name back. It now says you're offline and that the
+  name is kept in this browser, the badge says so too, and the name is sent
+  once it can be, even after a reload. Saved, it says "Saved to your account
+  · follows you to every device", as the other sections do, where it said
+  "Saved". (#1052)
 - **The welcome counts its steps the same each time**: opened again after
   its password was chosen, "Step 2 of 3" became "Step 2 of 2", and where a
   passkey can be made the count went up a moment after the page opened. The
