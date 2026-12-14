@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A browser's bookmarks past what one import takes say how to bring the
+  rest**: the file said only "One import brings in 1000 at most." It now says
+  which came in and how to bring in the others, as the other files' notes do.
+  (#934)
 - **Setting your first password says which current one it means**: the
   dialog asked for the "Current password" without saying that, the first
   time, it's the ADMIN_PASSWORD you signed in with. It now says so under the

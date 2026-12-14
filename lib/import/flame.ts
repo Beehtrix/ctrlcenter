@@ -245,8 +245,8 @@ export function readFlame(data: FlameData, ctx: ReadContext): FlameRead {
   // Past the caps: the rows weren't read, but they're counted.
   const moreApps = data.totals.apps - data.apps.length;
   const moreBookmarks = data.totals.bookmarks - data.bookmarks.length;
-  if (moreApps > 0) out.skipped.push({ what: `${plural(moreApps, "more app")}`, why: `One import brings in ${MAX_IMPORT_APPS} at most, so these stay behind: add them by hand, or remove some from Flame first.` });
-  if (moreBookmarks > 0) out.skipped.push({ what: `${plural(moreBookmarks, "more bookmark")}`, why: `One import brings in ${MAX_IMPORT_BOOKMARKS} at most, so these stay behind: add them by hand, or remove some from Flame first.` });
+  if (moreApps > 0) out.skipped.push({ what: `${plural(moreApps, "more app")}`, why: `One import brings in ${MAX_IMPORT_APPS.toLocaleString("en-US")} at most, so these stay behind: add them by hand, or remove some from Flame first.` });
+  if (moreBookmarks > 0) out.skipped.push({ what: `${plural(moreBookmarks, "more bookmark")}`, why: `One import brings in ${MAX_IMPORT_BOOKMARKS.toLocaleString("en-US")} at most, so these stay behind: add them by hand, or remove some from Flame first.` });
   if (data.settings) {
     out.skipped.push({
       what: "Flame's settings",
