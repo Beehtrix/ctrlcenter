@@ -49,7 +49,10 @@ the steps that get dropped at the end of a long, complex task.
    named for its theme ("Accounts and sign-in"), and gets its version number
    when it's cut; a patch's is named for its version. Create the milestone if
    it's missing.
-7. **Push and confirm.** Push `develop`, then check CI on the commit you
+7. **Push and confirm.** Before pushing, `node scripts/claims.mjs --pulls`
+   names the open outside pull requests the push would make conflict
+   (#1078): bring them up to date, or say which in the report for the
+   contributions run. Push `develop`, then check CI on the commit you
    pushed:
    `gh api "repos/boostctrl/ctrlcenter/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | "\(.name) \(.status) \(.conclusion)"'`
    (`gh run` is refused in cloud sessions; this works everywhere). Look

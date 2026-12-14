@@ -73,6 +73,12 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   its author where GitHub allows it (only someone who opened the issue or
   has commented on it), `/assign` from anyone else says it's taken, and a
   search for what's free adds `-linked:pr` to `no:assignee`.
+- **Check before taking one** (#1078). Before an issue is assigned to
+  `boostctrl`, moved into a milestone or handed to an agent,
+  `node scripts/claims.mjs <numbers>` says which are held: by an assignee,
+  or by an open outside pull request that closes it, which often has
+  nobody assigned. A held one is left out, and the brief an agent gets
+  lists only free ones.
 - **Claims expire.** After 7 days with no pull request of theirs and no
   word from them, the Claims workflow asks whether they're still on it.
   Seven days after that, it frees the issue with thanks, and they can
@@ -110,7 +116,11 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 - **Their pull request stays mergeable.** It's tested merged with the
   current `develop`, which is what lands; when they conflict, the developer
   brings it up to date on GitHub (they're asked to allow edits by
-  maintainers), or asks them to if that's off. The developer also offers
+  maintainers), or asks them to if that's off. Before a push to `develop`,
+  `node scripts/claims.mjs --pulls` names the outside pull requests it
+  would make conflict (#1078): the push's report says which, and they're
+  brought up to date, by the push's session or else the next contributions
+  run. The developer also offers
   what CLAUDE.md asks for that they missed, such as a changelog entry or
   a closing keyword, as a suggested change rather than sending it back. It's squash-merged with a message that
   keeps the rules, and they stay its author.

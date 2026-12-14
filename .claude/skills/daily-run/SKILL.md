@@ -119,7 +119,10 @@ Take its open issues in the order its tracker issue lists them (or, with
 no tracker, the order the table names them), and for each:
 
 1. Skip it if it's claimed, waiting on the maintainer, or under Asks
-   first. Otherwise assign it to `boostctrl` as you start
+   first. Claimed is what `node scripts/claims.mjs N` says, not the
+   assignees alone: an open outside pull request that closes it holds it
+   too, often with nobody assigned (#1078). Otherwise assign it to
+   `boostctrl` as you start
    (`gh api -X POST $R/issues/N/assignees -f 'assignees[]=boostctrl'`;
    `-X DELETE` the same way to unassign), so a contributor's
    `/assign` says it's taken, and unassign it if you stop unfinished.
@@ -202,7 +205,9 @@ York**: what lands in the 24 hours before Sunday's 10:23 release isn't in it
 (CLAUDE.md, Releases). Fixes, tests and docs still land.
 
 Land each change as it's finished: a run can be cut off, and a change left
-uncommitted is lost. Keep going until the milestone is done or all that's
+uncommitted is lost. Before each push, `node scripts/claims.mjs --pulls`
+names the outside pull requests it would make conflict; say which in the
+report, so the contributions run brings them up to date (#1078). Keep going until the milestone is done or all that's
 left in it waits on someone, then pull from the next week's milestone.
 Never end a run with `develop` red.
 
