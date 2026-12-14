@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import type { PublicConfig } from "@/lib/api-auth";
 import { navPages } from "@/lib/nav";
 import { groupName } from "@/lib/groups";
@@ -92,17 +93,42 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
 
 // An address under View as that isn't one of theirs (#786's try-out): a
 // board they can't open, or no page at all. Said in the frame, with their
-// pages and Done, rather than a bare Not found with no way back.
+// pages and Done, rather than a bare Not found with no way back. The Help
+// and their account page are theirs, though View as doesn't show them:
+// "can't open this page" was untrue of those (#958).
 export function NotTheirs({ pub, current }: { pub: PublicConfig; current: string }) {
-  const label = pub.viewer!.account.name || pub.viewer!.account.id;
+  const { id, name } = pub.viewer!.account;
+  const label = name || id;
+  const under = (path: string) => current === path || current.startsWith(`${path}/`) || current.startsWith(`${path}?`);
+  const [title, said] = under("/help")
+    ? [
+        "The Help isn't shown here",
+        <>
+          {label} has the Help, as every member does, without the admin guide; View as leaves it out, as it&apos;s the same for them all.{" "}
+          <Link href={current} className="underline underline-offset-2 hover:text-fg">
+            Open it as yourself
+          </Link>
+          .
+        </>,
+      ]
+    : under("/account")
+      ? [
+          "Their account is theirs alone",
+          <>
+            {label}&apos;s account page holds their own settings, password and sign-in, so View as leaves it out.{" "}
+            <Link href={`/admin/people?edit=${encodeURIComponent(id)}`} className="underline underline-offset-2 hover:text-fg">
+              Their account in Accounts &amp; groups
+            </Link>{" "}
+            has what an admin can change of it.
+          </>,
+        ]
+      : ["Not one of theirs", <>{label} can&apos;t open this page: for them, it isn&apos;t there. Their boards and pages are in the bar above.</>];
   return (
     <ViewAsFrame pub={pub} current={current}>
       <main id="main-content" tabIndex={-1} className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
-          <h1 className="text-2xl font-bold">Not one of theirs</h1>
-          <p className="text-sm text-ink-80">
-            {label} can&apos;t open this page: for them, it isn&apos;t there. Their boards and pages are in the bar above.
-          </p>
+          <h1 className="text-2xl font-bold">{title}</h1>
+          <p className="text-sm text-ink-80">{said}</p>
         </div>
       </main>
     </ViewAsFrame>

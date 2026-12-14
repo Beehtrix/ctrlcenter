@@ -346,6 +346,11 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **View as says the Help and a member's account page are theirs**: opened
+  from a link under View as, either said "Sam can't open this page: for
+  them, it isn't there", which isn't so. The Help says it's the same for
+  every member and opens it as you; the account page says it's theirs
+  alone, with the way to their account in **Accounts & groups**. (#958)
 - **Back from an admin page with an item open goes straight to the page
   before**: after **Done** in View as, Back showed Accounts & groups with
   the account's panel shut before View as came back, as any list's open
