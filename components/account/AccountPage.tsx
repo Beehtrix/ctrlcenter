@@ -320,7 +320,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <span>
                   <span className="font-mono">{account.id}</span> · {account.role}
                 </span>
-                {synced && syncState !== "saved" && syncState !== "replaced" ? (
+                {synced && syncState !== "saved" ? (
                   <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${
                       troubled(syncState) ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
@@ -469,13 +469,14 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   replaced: "Saved to your account · a newer change from another device was kept over one made here",
 };
 // The badge by the name says the same, shorter.
-const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "replaced"> | "offline", string> = {
+const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved"> | "offline", string> = {
   saving: "Saving…",
   unsent: "Not saved to your account yet",
   offline: "Offline · kept here for now",
   "too-large": "Partly kept in this browser",
   off: "Not syncing on this page",
   "signed-out": "Signed out",
+  replaced: "Saved · a newer change was kept",
 };
 // Offline, a change waiting is no trouble: it goes once the browser's back.
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -501,7 +502,17 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
                 ? "You're offline: kept in this browser, and sent when you're back"
                 : state === "too-large" && tooLarge
                   ? `Saved to your account, all but what's too big, which stays in this browser. ${tooLarge}`
-                  : SYNC_SAID[state]
+                  : state === "signed-out"
+                    ? (
+                        <>
+                          Not saved: you&apos;ve been signed out here.{" "}
+                          <a href="/login" className="underline underline-offset-2">
+                            Sign in again
+                          </a>
+                          , and it&apos;s sent
+                        </>
+                      )
+                    : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>
       {signedIn && !ownHere && (

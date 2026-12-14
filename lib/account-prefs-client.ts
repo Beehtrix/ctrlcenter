@@ -146,8 +146,11 @@ export async function sendPrefs(
       keepalive: opts.keepalive,
     });
     if (res.ok) {
-      const body = (await res.json().catch(() => null)) as { conflicts?: Record<string, string | null> } | null;
-      return { result: "ok", conflicts: body?.conflicts && typeof body.conflicts === "object" ? body.conflicts : undefined };
+      // Saved only when the account says so: a sign-in proxy whose session
+      // lapsed answers with its own page, which isn't (#1022).
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; conflicts?: Record<string, string | null> } | null;
+      if (res.redirected || body?.ok !== true) return { result: "failed" };
+      return { result: "ok", conflicts: body.conflicts && typeof body.conflicts === "object" ? body.conflicts : undefined };
     }
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     return { result: res.status === 413 ? "too-large" : res.status === 401 ? "signed-out" : "failed", message: body?.error };
@@ -161,6 +164,40 @@ export async function sendPrefs(
 export function pendingBase(id: string, keys: string[]): Record<string, string | null> {
   const { base } = readPendingRecord(id);
   return Object.fromEntries(Object.entries(base).filter(([k]) => keys.includes(k)));
+}
+
+// A value the account refused as more than it keeps (#1023), remembered by
+// this browser, so it isn't sent again with every page load (#1053), and
+// the message isn't shown again, until the value changes.
+const REFUSED_KEY = "ctrlcenter:prefs-too-large";
+export type Refused = { id: string; key: string; hash: string; message: string };
+
+// A short fingerprint of a value, to know it again without keeping it twice.
+export function fingerprint(v: string | null): string {
+  if (v === null) return "null";
+  let h = 5381;
+  for (let i = 0; i < v.length; i++) h = ((h << 5) + h + v.charCodeAt(i)) | 0;
+  return `${v.length}:${(h >>> 0).toString(36)}`;
+}
+
+export function readRefused(id: string): Refused | null {
+  try {
+    const r = JSON.parse(window.localStorage.getItem(REFUSED_KEY) ?? "null") as Partial<Refused> | null;
+    return r && r.id === id && typeof r.key === "string" && typeof r.hash === "string" && typeof r.message === "string"
+      ? (r as Refused)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeRefused(r: Refused | null): void {
+  try {
+    if (r) window.localStorage.setItem(REFUSED_KEY, JSON.stringify(r));
+    else window.localStorage.removeItem(REFUSED_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 // What a flush did: sent (or nothing to send), refused as too large, failed,

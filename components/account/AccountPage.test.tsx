@@ -324,7 +324,10 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-preferences")!);
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Unauthorized" }, { status: 401 })));
     await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
-    await waitFor(() => bar.getByText("Not saved: you've been signed out here. Sign in again, and it's sent"), { timeout: 3000 });
+    await waitFor(() => expect(bar.getByRole("status").textContent).toBe("Not saved: you've been signed out here. Sign in again, and it's sent"), {
+      timeout: 3000,
+    });
+    expect(bar.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe("/login");
     screen.getByText("Signed out");
   });
 

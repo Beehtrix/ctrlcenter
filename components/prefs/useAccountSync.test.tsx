@@ -349,10 +349,68 @@ describe("saying where its changes stand (#1022)", () => {
     expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
   });
 
-  it("says a change made here was left for a newer one, after loading", async () => {
+  it("says a change made here was left for a newer one, after loading, until the next change", async () => {
+    vi.useFakeTimers();
     boot({ values: {}, replaced: true });
     const { result } = renderHook(() => useAccountSync("sam"));
-    await vi.waitFor(() => expect(result.current.state).toBe("replaced"));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(result.current.state).toBe("replaced");
+    // A send with nothing in it, as the page settles, doesn't end it.
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("replaced");
+    // A change does.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("saved");
+  });
+
+  // The try-out saw "Saved" when a sign-in proxy answered with its own page.
+  it("isn't saved when the answer isn't the account's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Sign in</html>", { status: 200, headers: { "Content-Type": "text/html" } })));
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    expect(await act(() => flushAccountPrefs())).toBe("failed");
+    expect(result.current.state).toBe("unsent");
+  });
+
+  // #1053: the refused value went again, and the message showed again, on every load.
+  it("remembers a value too big to keep, and doesn't send it or say so again until it changes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const values = JSON.parse(String(init.body)).values as Record<string, string | null>;
+        sent.push({ method: init.method!, values });
+        return "ctrlcenter:themes" in values ? Response.json({ error: "Your choices come to 400 KB." }, { status: 413 }) : Response.json({ ok: true });
+      })
+    );
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const first = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:themes", "x".repeat(1000));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => first.result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(first.result.current.showTooLarge).toBe(true);
+    expect(sent.at(-1)!.values).toEqual({ "ctrlcenter:theme": "light" });
+    first.unmount();
+
+    // The next page: as it was, so not sent, and not said again but on My account.
+    sent = [];
+    boot({ values: { "ctrlcenter:theme": "light" } });
+    const next = renderHook(() => useAccountSync("sam"));
+    await act(() => Promise.resolve());
+    expect(next.result.current.state).toBe("too-large");
+    expect(next.result.current.tooLarge).toBe("Your choices come to 400 KB.");
+    expect(next.result.current.showTooLarge).toBe(false);
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => next.result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
   });
 
   it("is off when the page didn't bring the account's copy", async () => {

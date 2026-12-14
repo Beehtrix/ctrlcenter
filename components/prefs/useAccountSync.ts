@@ -6,6 +6,9 @@ import {
   addPending,
   dashboardOf,
   pendingBase,
+  fingerprint,
+  readRefused,
+  writeRefused,
   prefsDiff,
   readLocalPrefs,
   readPending,
@@ -76,9 +79,10 @@ export function useAccountSync(accountId: string | null) {
   // Sends wait their turn, so they reach the server in the order they were
   // made (#654).
   const line = useRef<Promise<unknown>>(Promise.resolve());
-  // A key the account refused as too large, with the value refused: it
-  // stays in this browser, and the rest still go (#654).
-  const setAside = useRef<Record<string, string | null>>({});
+  // A key the account refused as too large, with the value refused (its
+  // fingerprint): it stays in this browser, and the rest still go (#654).
+  // Remembered across loads, so it isn't sent again until it changes (#1053).
+  const setAside = useRef<Record<string, string>>({});
 
   // Tries a failed send again later, unless something sends sooner.
   const retryRef = useRef<() => void>(() => {});
@@ -98,12 +102,17 @@ export function useAccountSync(accountId: string | null) {
       if (base === null || !accountId) return "ok";
       let diff = prefsDiff(scoped(base), scoped(readLocalPrefs()));
       for (const [k, v] of Object.entries(setAside.current)) {
-        if (diff[k] === v) delete diff[k];
-        else delete setAside.current[k];
+        if (k in diff && fingerprint(diff[k]) === v) delete diff[k];
+        else {
+          delete setAside.current[k];
+          if (readRefused(accountId)?.key === k) writeRefused(null);
+        }
       }
       const keptHere = () => Object.keys(setAside.current).length > 0;
       if (Object.keys(diff).length === 0) {
-        setState(keptHere() ? "too-large" : "saved");
+        // Nothing to send: a newer change kept over one made here stays
+        // said until the next change (#1024).
+        setState((was) => (keptHere() ? "too-large" : was === "replaced" ? "replaced" : "saved"));
         return "ok";
       }
       setState("saving");
@@ -120,9 +129,14 @@ export function useAccountSync(accountId: string | null) {
       if (result === "too-large") {
         // The largest change stays here; the others are sent without it.
         const largest = Object.keys(diff).sort((a, b) => (diff[b]?.length ?? 0) - (diff[a]?.length ?? 0))[0];
-        setAside.current[largest] = diff[largest];
-        setTooLarge(message ?? "Your choices are more than an account keeps, so they stay in this browser.");
-        setTooLargeSeen(false);
+        const said = message ?? "Your choices are more than an account keeps, so they stay in this browser.";
+        setAside.current[largest] = fingerprint(diff[largest]);
+        // Shown on this page until it's put away, and not again on the next
+        // ones: the save line on My account keeps saying it.
+        const before = readRefused(accountId);
+        writeRefused({ id: accountId, key: largest, hash: setAside.current[largest], message: said });
+        setTooLarge(said);
+        if (!before || before.key !== largest || before.hash !== setAside.current[largest]) setTooLargeSeen(false);
         const { [largest]: _kept, ...rest } = diff;
         void _kept;
         diff = rest;
@@ -147,7 +161,10 @@ export function useAccountSync(accountId: string | null) {
           window.location.reload();
           return "ok";
         }
-        if (!keptHere()) setTooLarge(null);
+        if (!keptHere()) {
+          setTooLarge(null);
+          writeRefused(null);
+        }
         // Still pending: changed again while this was out, and on its way
         // (one left for a newer one is settled on the next load).
         const waiting = readPending(accountId).some((k) => !(k in setAside.current) && !newer.includes(k));
@@ -198,6 +215,17 @@ export function useAccountSync(accountId: string | null) {
     }
     // A change made here was left for a newer one on loading (#1024).
     if (b.replaced) setState("replaced");
+    // A value refused as too big on an earlier page, still as it was: not
+    // sent again, and said on My account, without the message again.
+    const refused = readRefused(accountId);
+    if (refused) {
+      if (fingerprint(readLocalPrefs()[refused.key as keyof AccountPrefs] ?? null) === refused.hash) {
+        setAside.current[refused.key] = refused.hash;
+        setTooLarge(refused.message);
+        setTooLargeSeen(true);
+        setState("too-large");
+      } else writeRefused(null);
+    }
     if (b.state === "own") {
       // This browser keeps its own look and settings for this account
       // (#1020): only the dashboard is synced.
@@ -213,16 +241,17 @@ export function useAccountSync(accountId: string | null) {
       const mine = readLocalPrefs();
       held.current = {};
       setState("saving");
-      const put = sendPrefs("PUT", mine).then(({ result, message }) => {
+      const put = sendPrefs("PUT", mine).then(({ result }) => {
         if (result === "ok") {
           held.current = mine;
           // What changed while the PUT was out stays pending.
           settlePending(accountId, Object.fromEntries(ACCOUNT_PREF_KEYS.map((k) => [k, mine[k] ?? null])));
           setState(readPending(accountId).length > 0 ? "saving" : "saved");
         } else if (result === "too-large") {
-          setTooLarge(message ?? null);
-          setTooLargeSeen(false);
+          // All at once is too much: sent again key by key, which keeps the
+          // biggest here and sends the rest.
           setState("too-large");
+          void send();
         } else if (result === "signed-out") setState("signed-out");
         else {
           // Sent again, all of it, from what the account holds: nothing.

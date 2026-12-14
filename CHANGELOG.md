@@ -321,8 +321,8 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   certain size, one kind of choice (most often hundreds of saved themes)
   was refused as "Not a set of preferences", and from then on nothing more
   from that browser reached the account. Now the page says how much it
-  comes to, keeps that in the browser, and still sends everything else.
-  (#1023)
+  comes to, once, keeps that in the browser without sending it again until
+  it changes, and still sends everything else. (#1023, #1053)
 - **A change that waited doesn't undo a newer one.** A change a browser
   couldn't send went once it could, even hours later, over anything set
   since on another device. Now the newer one stays, on a page left open
