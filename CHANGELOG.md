@@ -464,6 +464,10 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's corner ring is plain to see while a mouse holds it**: held
+  with a mouse to leave the kiosk, it was a faint track over whatever the
+  board has in that corner. It's now drawn as the keyboard's is, thick, on
+  a disc of the page's colour. (#922)
 - **What a kiosk can't read is said at the size of the words beside it**:
   on a 4:3 tablet "Can't read Town feed" stood at 20px under the clock,
   beside a 16px "Overcast". It's now as large as the world clocks, and the
