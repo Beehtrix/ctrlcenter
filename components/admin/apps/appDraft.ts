@@ -183,6 +183,9 @@ export const isHttps = (url: string) => /^https:\/\//i.test(withHttpScheme(url))
 const applies = {
   port: (d: AppDraft) => d.checkType === "tcp" || d.checkType === "dns",
   certWarnDays: (d: AppDraft) => d.checkType === "tls" || (watchesCert(d.checkType) && isHttps(d.url)),
+  // A push check sends nothing, so it has nothing to time or retry, and its
+  // editor doesn't ask (#873).
+  attempts: (d: AppDraft) => d.checkType !== "push",
 };
 
 // What is sent to store the draft. Only the fields the chosen check method
@@ -219,8 +222,8 @@ export function appPayload(d: AppDraft, editing: boolean) {
     port: optional(d.port, applies.port(d)),
     certWarnDays: optional(d.certWarnDays, applies.certWarnDays(d)),
     interval: optional(d.interval),
-    timeout: optional(d.timeout),
-    retries: optional(d.retries),
+    timeout: optional(d.timeout, applies.attempts(d)),
+    retries: optional(d.retries, applies.attempts(d)),
     mac: d.mac.trim(),
     wakeAddress: d.wakeAddress.trim(),
   };
@@ -263,8 +266,8 @@ export function validateApp(d: AppDraft): string | null {
       (applies.port(d) ? numberProblem("Port", d.port, 1, 65535) : null) ??
       (applies.certWarnDays(d) ? numberProblem("The certificate warning", d.certWarnDays, 1, 365) : null) ??
       numberProblem("Interval", d.interval, 1, d.checkType === "push" ? PUSH_MAX_MINUTES : CHECK_MAX_MINUTES) ??
-      numberProblem("Timeout", d.timeout, 1, 60) ??
-      numberProblem("Retries", d.retries, 0, 5);
+      (applies.attempts(d) ? numberProblem("Timeout", d.timeout, 1, 60) : null) ??
+      (applies.attempts(d) ? numberProblem("Retries", d.retries, 0, 5) : null);
     if (problem) return problem;
   }
   if (d.mac.trim() && !isMac(normalizeMac(d.mac))) return "The MAC address is six pairs of hex digits, like aa:bb:cc:dd:ee:ff.";
