@@ -320,53 +320,63 @@ export default function BottomBar({
 
       {searching && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Search"
-          // Under View as, on a larger screen too (#953).
-          className={`fixed inset-0 z-50 flex flex-col bg-[var(--background)] ${viewAs ? "" : "md:hidden"}`}
+          // Under View as, on a larger screen too (#953), as a panel under
+          // the bar, over the page dimmed, as theirs drops under its field;
+          // full screen there, it wasn't the search they'd see (#958). A
+          // press on the page around it puts it away.
+          className={`fixed inset-0 z-50 flex flex-col ${viewAs ? "md:items-center md:bg-black/40 md:pt-20" : "md:hidden"}`}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeSearch();
+          }}
         >
-          <div className="flex items-center gap-2 border-b border-fg/10 p-3">
-            <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-fg/[0.07] px-3">
-              <Glyph name="search" size={18} />
-              <input
-                ref={inputRef}
-                type="text"
-                role="combobox"
-                // Under View as, whose search it is: it covers the bar that
-                // says so (#953's try-out).
-                aria-label={viewAs ? `Search ${viewAs}'s apps, bookmarks, boards and pages` : searchFieldName(Boolean(index.admin))}
-                aria-expanded={search.query.trim() !== ""}
-                aria-controls={listId}
-                aria-autocomplete="list"
-                aria-activedescendant={search.activeResult ? optionId(listId, search.activeResult) : undefined}
-                placeholder={viewAs ? `Search as ${viewAs}…` : "Search or jump to…"}
-                autoComplete="off"
-                spellCheck={false}
-                enterKeyHint="go"
-                value={search.query}
-                onChange={(e) => search.setQuery(e.target.value)}
-                onKeyDown={(e) => search.onKey(e, closeSearch)}
-                className="h-11 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-ink-50"
-              />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
+            className="flex min-h-0 flex-1 flex-col bg-[var(--background)] md:max-h-[70vh] md:w-[min(37.5rem,calc(100%-3rem))] md:flex-none md:overflow-hidden md:rounded-2xl md:border md:border-fg/15 md:shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+          >
+            <div className="flex items-center gap-2 border-b border-fg/10 p-3">
+              <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-fg/[0.07] px-3">
+                <Glyph name="search" size={18} />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  role="combobox"
+                  // Under View as, whose search it is: it covers the bar that
+                  // says so (#953's try-out).
+                  aria-label={viewAs ? `Search ${viewAs}'s apps, bookmarks, boards and pages` : searchFieldName(Boolean(index.admin))}
+                  aria-expanded={search.query.trim() !== ""}
+                  aria-controls={listId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={search.activeResult ? optionId(listId, search.activeResult) : undefined}
+                  placeholder={viewAs ? `Search as ${viewAs}…` : "Search or jump to…"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={search.query}
+                  onChange={(e) => search.setQuery(e.target.value)}
+                  onKeyDown={(e) => search.onKey(e, closeSearch)}
+                  className="h-11 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-ink-50"
+                />
+              </div>
+              <button type="button" onClick={closeSearch} className={`${buttonClasses("plain")} min-h-11 shrink-0`}>
+                Cancel
+              </button>
             </div>
-            <button type="button" onClick={closeSearch} className={`${buttonClasses("plain")} min-h-11 shrink-0`}>
-              Cancel
-            </button>
+            {search.query.trim() !== "" && (
+              <ResultsList
+                id={listId}
+                groups={search.groups}
+                results={search.results}
+                activeResult={search.activeResult}
+                setActive={search.setActive}
+                go={search.go}
+                confirming={search.confirming}
+                notice={search.notice}
+                className="min-h-0 flex-1 overflow-y-auto p-2"
+              />
+            )}
           </div>
-          {search.query.trim() !== "" && (
-            <ResultsList
-              id={listId}
-              groups={search.groups}
-              results={search.results}
-              activeResult={search.activeResult}
-              setActive={search.setActive}
-              go={search.go}
-              confirming={search.confirming}
-              notice={search.notice}
-              className="min-h-0 flex-1 overflow-y-auto p-2"
-            />
-          )}
         </div>
       )}
 

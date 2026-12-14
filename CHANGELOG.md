@@ -346,6 +346,13 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **View as's bar is hard to miss, and its search on a larger screen drops
+  as theirs does**: the bar was the page's own lavender, in small type, and
+  easy to forget; it's amber now, with a firm edge and their name at the
+  page's size. Their search, opened from the bar or Ctrl K on a laptop,
+  took the whole screen, where theirs drops under the header's field; it's
+  a panel under the bar now, and a click on the page around it puts it
+  away. (#958)
 - **View as says the Help and a member's account page are theirs**: opened
   from a link under View as, either said "Sam can't open this page: for
   them, it isn't there", which isn't so. The Help says it's the same for

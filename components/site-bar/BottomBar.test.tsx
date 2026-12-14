@@ -281,6 +281,16 @@ describe("the bottom bar under View as (#953)", () => {
     expect(within(sheet).getByRole("link", { name: "Media" }).getAttribute("href")).toBe("/admin/view-as/kim/b/media");
   });
 
+  // #958: on a desktop it took the whole screen, where theirs drops under
+  // its field: a panel now, which a press on the page around it puts away.
+  it("puts their search away at a press around it", async () => {
+    render(<BottomBar props={theirs} viewAs="Kim" />);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const search = screen.getByRole("dialog", { name: "Search" });
+    await userEvent.pointer({ keys: "[MouseLeft]", target: search.parentElement! });
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
+  });
+
   it("finds their boards at View as's addresses, opened by Ctrl K or the bar's Search", async () => {
     render(
       <>
