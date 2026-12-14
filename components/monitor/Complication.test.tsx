@@ -34,6 +34,24 @@ describe("Complication", () => {
     expect(container.querySelector(".bg-status-warning-mark")).toBeNull();
   });
 
+  // #870, #878, #936: "DOWNLOADIN" clipped in the ring, "MBPS DOWNLOAD"
+  // run past its badge to the card's edge.
+  it("sets a ring's caption under the ring, where it has the column's width", () => {
+    const { container } = render(<Complication label="qBittorrent" state="live" center="2" caption="downloading" ring={0.6} lines={["↓ 17 MB/s"]} />);
+    const caption = screen.getByText("downloading");
+    expect(caption.className).not.toMatch(/\btruncate\b/);
+    // Not in the ring's box with the figure and the arcs.
+    expect(container.querySelector("svg")!.parentElement!.textContent).toBe("2");
+  });
+
+  it("wraps a badge's caption at its spaces, within the badge", () => {
+    render(<Complication label="Speedtest Tracker" state="live" center="912" caption="Mbps download" lines={["Upload 88 Mbps"]} />);
+    const caption = screen.getByText("Mbps download");
+    expect(caption.className).not.toMatch(/\btruncate\b/);
+    expect(caption.className).toContain("line-clamp-2");
+    expect(caption.className).toContain("max-w-full");
+  });
+
   // #916: a lighter integration reporting a problem kept a green dot; its
   // headline stays its own colour.
   it("draws a calm red tile's dot red, and leaves its number alone", () => {

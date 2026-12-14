@@ -108,6 +108,12 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **An integration's card shows its whole caption.** The word under a
+  ring was set inside it, where qBittorrent's read "DOWNLOADIN", clipped;
+  it sits under the ring now. The words under a plain number, such as
+  Speedtest Tracker's "Mbps download", ran past it to the edge of the card;
+  they wrap now, with room between them, so "in the queue" no longer reads
+  as one word. The same on a board's tiles. (#878, #870, #936)
 - **A donut's legend keeps its words.** Beside a donut on an integration's
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
