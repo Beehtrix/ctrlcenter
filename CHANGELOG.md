@@ -346,6 +346,13 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **A chosen chip is ticked**: an account's groups, a channel's events and
+  an announcement's apps showed a chosen chip only a shade darker than the
+  rest, hard to tell apart in light mode. It has a tick and a firmer edge
+  now, and the chips are 44px tall on a phone. So are What they see's board
+  links and **View as**, which were 24px and 30px; those links are
+  underlined, as a new account's board names, which lead nowhere yet,
+  aren't. (#958)
 - **A board with nothing on it says so**: a new board, or one whose cards
   all have nothing to show, was a blank page with no title and no word,
   for its visitors and under View as alike. It says "Nothing on Garage

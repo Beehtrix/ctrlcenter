@@ -73,7 +73,10 @@ export default function WhatTheySeeSection({
                 <li key={b.id}>
                   <Link
                     href={viewAsHref(account.id, `/b/${encodeURIComponent(b.id)}`)}
-                    className="inline-block rounded-full bg-fg/5 px-2.5 py-0.5 text-sm text-ink-90 underline-offset-2 hover:bg-fg/10 hover:underline"
+                    // 44px tall on a phone, a finger's target, and
+                    // underlined, as a new account's chips, which lead
+                    // nowhere yet, aren't (#958).
+                    className="inline-flex min-h-11 items-center rounded-full bg-fg/5 px-2.5 py-0.5 text-sm text-ink-90 underline decoration-fg/30 underline-offset-2 hover:bg-fg/10 hover:decoration-current md:min-h-0"
                   >
                     {b.name}
                   </Link>
@@ -95,7 +98,7 @@ export default function WhatTheySeeSection({
       <ByGroup title="Bookmarks" share={seen.bookmarks} />
       {account && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Link href={viewAsHref(account.id)} className={`${buttonClasses("ghost", "sm")} inline-flex items-center`}>
+          <Link href={viewAsHref(account.id)} className={`${buttonClasses("ghost", "sm")} inline-flex min-h-11 items-center md:min-h-0`}>
             View as {account.label}
           </Link>
           <span className="min-w-0 flex-1 basis-56 text-xs text-ink-50">
