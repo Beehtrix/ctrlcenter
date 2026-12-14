@@ -132,6 +132,13 @@ describe("readConfigInternal", () => {
     expect(onDisk).toBeTruthy();
   });
 
+  it("creates it whole when several read it first at once, and leaves nothing beside it (#923)", async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => config.readConfigInternal()));
+    expect(results.every((r) => r.settings.title === "Home")).toBe(true);
+    const beside = (await fs.readdir(path.dirname(configPath))).filter((n) => n.startsWith(path.basename(configPath)));
+    expect(beside).toEqual([path.basename(configPath)]);
+  });
+
   it("treats an empty or comment-only file as all defaults", async () => {
     for (const text of ["", "\n   \n", "# nothing configured yet\n"]) {
       await fs.writeFile(configPath, text, "utf8");
