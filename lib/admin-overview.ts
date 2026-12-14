@@ -292,7 +292,10 @@ export function buildOverview(f: OverviewFacts): Overview {
         status?.status
           ? `Its last check got HTTP ${status.status}.`
           : status?.reason
-            ? `Its last check got no answer: ${reasonInSentence(status.reason)}.`
+            ? // A push check asks nothing: its reason is the whole story (#873).
+              app.checkType === "push"
+              ? `${status.reason}.`
+              : `Its last check got no answer: ${reasonInSentence(status.reason)}.`
             : "Its last check got no answer."
       }`,
       where: "Apps",

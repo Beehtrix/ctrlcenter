@@ -4,7 +4,7 @@ import dns from "node:dns/promises";
 import { execFile } from "node:child_process";
 import { DNS_PROBE_NAME, gatewayWarning, isDnsName, matchesStatus, passingOnGateway, type AppStatus } from "./status";
 import { readCapped, timeoutSignal } from "./fetch-body";
-import { DNS_NAME_REASONS, failureReason } from "./check-failure";
+import { DNS_NAME_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
 import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
 import { hasHistory } from "./status-history";
@@ -180,18 +180,22 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // read Up, at 0 ms, when the server had started within the interval, and
 // Down at once when it hadn't. After a restart, an app with history keeps
 // the grace from the start of the process, so a restart marks none down.
+// Down says why (#873): no ping yet, or the last one is overdue.
 function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const id = app.id ?? "";
   const now = Date.now();
   const graceMs = ((app.interval ?? ctx.intervalMinutes ?? 5) + 1) * 60_000;
-  if (!pingedSinceStart(id) && !hasHistory(id)) {
+  const pinged = pingedSinceStart(id);
+  if (!pinged && !hasHistory(id)) {
     const waitedMs = now - firstCheckedAt(id, now);
     return waitedMs <= graceMs
       ? { up: false, status: null, ms: 0, untimed: true, pending: true }
-      : { up: false, status: null, ms: 0, untimed: true };
+      : { up: false, status: null, ms: 0, untimed: true, reason: PUSH_REASONS.none };
   }
   const sinceMs = now - lastPushAt(id);
-  return { up: sinceMs <= graceMs, status: null, ms: 0, untimed: true };
+  return sinceMs <= graceMs
+    ? { up: true, status: null, ms: 0, untimed: true }
+    : { up: false, status: null, ms: 0, untimed: true, reason: pinged ? PUSH_REASONS.late : PUSH_REASONS.none };
 }
 
 function checkOnce(app: CheckInput): Promise<AppStatus> {

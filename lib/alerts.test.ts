@@ -208,6 +208,8 @@ describe("describeAlert", () => {
     expect(describeAlert({ id: "a", type: "down", reason: "Name not found" }, app).title).toBe("Plex is down: name not found");
     expect(describeAlert({ id: "a", type: "down", reason: "TLS handshake failed" }, app).title).toBe("Plex is down: TLS handshake failed");
     expect(describeAlert({ id: "a", type: "down", reason: "DNS server didn't answer" }, app).title).toBe("Plex is down: DNS server didn't answer");
+    // #873: a push check's, which read only "Quick job is down".
+    expect(describeAlert({ id: "a", type: "down", reason: "Ping overdue" }, app).title).toBe("Plex is down: ping overdue");
   });
 
   // #566: a recovery says how long the outage lasted, as an estimate.

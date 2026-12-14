@@ -63,7 +63,10 @@ export function Checks() {
             run is missed. Set its interval to how often the job runs, up to
             a week: 1440 minutes for a nightly backup. A new
             one is <em>Waiting for the first ping</em> until its job first
-            calls, and down if a whole interval passes without it.
+            calls, and down if a whole interval passes without it. A down
+            one says why: <strong>No ping yet</strong> when none has come
+            since CtrlCenter started, <strong>Ping overdue</strong> when the
+            last one is older than its interval and a minute.
           </li>
           <li>
             <strong>TLS certificate.</strong> Reads the site&apos;s

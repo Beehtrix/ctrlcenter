@@ -16,6 +16,14 @@ export const DNS_NAME_REASONS = {
   invalid: "Not a name to look up",
 } as const;
 
+// Why a push check is down (#873): its job hasn't called since CtrlCenter
+// started (or ever), or its last call is older than its interval and a
+// minute.
+export const PUSH_REASONS = {
+  none: "No ping yet",
+  late: "Ping overdue",
+} as const;
+
 // A name that didn't resolve, or a DNS server that didn't answer: the app's
 // page then points to the documentation on split-horizon DNS.
 export const DNS_REASONS: ReadonlySet<string> = new Set(["Name not found", "DNS server didn't answer"]);

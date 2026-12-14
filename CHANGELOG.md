@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A down push check says why**: on Admin → Monitors, the status page, the
+  outage log and in its alert, it was only "Down" ("Quick job is down"). It now
+  says "No ping yet" when its job hasn't called since CtrlCenter started, and
+  "Ping overdue" when the last call is older than its interval and a minute.
+  (#873)
 - **Admin → Monitors says a long interval in days**: its Checked column read
   "Every 1440 min" and "Every 10080 min", and a push check's interval read as
   a schedule CtrlCenter checks on. It now says "Every hour", "Every day" or
