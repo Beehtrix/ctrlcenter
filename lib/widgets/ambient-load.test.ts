@@ -338,6 +338,22 @@ describe("loadAmbient", () => {
     expect(none.appStatus).toBeUndefined();
     expect(none.leftOut).toBeUndefined();
   });
+
+  // The review of #892 (#903): a kiosk with a favorites row polled status
+  // whenever checks were on, though no app it could show was checked.
+  it("marks its favorites only where one of the apps they could be is checked", async () => {
+    stubSources();
+    const unwatched = (a: AppItem) => ({ ...a, monitor: false }) as AppItem;
+    const nas = { ...app("nas", "infra"), onBoards: false } as AppItem;
+    // Plex isn't checked, and the NAS, which is, is never on a board.
+    expect((await load([row("f", "favorites")], { apps: [unwatched(APPS[0]), nas] })).appStatus).toBeUndefined();
+    expect((await load([row("f", "favorites")], { apps: [APPS[0], nas] })).appStatus).toBe(true);
+    // Standing in for an apps card, only that card's apps count: the NAS
+    // is checked, and isn't one of them.
+    const standIn = await load([row("media", "apps")], { apps: [unwatched(APPS[0]), APPS[1]] });
+    expect(standIn).toMatchObject({ favorites: true, favoriteIds: ["plex"] });
+    expect(standIn.appStatus).toBeUndefined();
+  });
 });
 
 // #883: a slow API card held the whole kiosk, the clock included, for six

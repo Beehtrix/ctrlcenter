@@ -464,6 +464,10 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's ambient view asks for app status only when it can show it**:
+  with a favorites row on the board and status checks on, the tablet asked
+  the server for it every minute even when none of the apps it could pin was
+  checked. (#903)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could

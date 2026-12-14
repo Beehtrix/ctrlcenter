@@ -36,7 +36,7 @@ import {
   type AmbientPanel,
 } from "../ambient";
 import type { LayoutWidget } from "../layout";
-import { feedUrls, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
+import { boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
 import { loadApiViews, loadIntegrationTiles, loadSystemStats } from "./load";
 
 // How far ahead the calendars are read: this week, and what's coming up past
@@ -270,6 +270,11 @@ export async function loadAmbient({
   // Where favorites stand in for the board's apps cards, only the apps
   // those cards show are offered.
   const standIn = parts.favorites && parts.standIn ? of("apps", parts.standIn) : null;
+  const favoriteIds = standIn ? apps.filter((a) => standIn.some((w) => appMatches(a, w.filter))).map((a) => a.id) : null;
+  // A favorite can say it's down only where one of the apps it could be is
+  // checked: else the page would poll status for nothing it can show (#903).
+  const markable =
+    parts.favorites && statusEnabled && monitoredApps(boardApps(apps)).some((a) => favoriteIds === null || favoriteIds.includes(a.id));
 
   return {
     now: t,
@@ -292,8 +297,8 @@ export async function loadAmbient({
     clocks,
     panels,
     favorites: parts.favorites,
-    ...(parts.favorites && statusEnabled ? { appStatus: true } : {}),
+    ...(markable ? { appStatus: true } : {}),
     ...(parts.favorites && parts.leftOut.length > 0 ? { leftOut: parts.leftOut } : {}),
-    ...(standIn ? { favoriteIds: apps.filter((a) => standIn.some((w) => appMatches(a, w.filter))).map((a) => a.id) } : {}),
+    ...(favoriteIds ? { favoriteIds } : {}),
   };
 }
