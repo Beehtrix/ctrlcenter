@@ -16,8 +16,8 @@ CtrlCenter locally, and what a pull request needs before it can be merged.
   Claim an issue with `/assign` before you start on it: when two pull
   requests take on the same issue, the one whose author claimed it first
   goes in, and the other is closed with thanks. Opening a pull request that
-  closes an issue claims it too, but GitHub can put your name on the issue
-  only once you've commented there. Issues labelled
+  closes an issue claims it too, and your name goes on the issue within half
+  an hour, but GitHub can put it there only once you've commented on it. Issues labelled
   [`good first issue`](https://github.com/boostctrl/ctrlcenter/labels/good%20first%20issue)
   or [`help wanted`](https://github.com/boostctrl/ctrlcenter/labels/help%20wanted)
   are good places to start, and
