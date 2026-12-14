@@ -108,6 +108,10 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **A donut's legend keeps its words.** Beside a donut on an integration's
+  page, a long name was cut short with room to spare: AdGuard Home's
+  "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
+  second line now. (#877, #918)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could
