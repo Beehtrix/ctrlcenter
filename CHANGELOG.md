@@ -247,6 +247,9 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A service's status page leads back to the list**: it had no way back
+  but the site bar, which a phone and View as don't always show. A "Status"
+  link above its name now returns to the list. (#917)
 - **The status page is one Tab press a service**: from a tablet up each row
   was two stops, its name and its timeline, so 17 services took 34 presses to
   pass. The timeline is no longer a stop of its own on the list; a service's
