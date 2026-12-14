@@ -230,3 +230,28 @@ describe("a media server's streams", () => {
     expect(lines[2]).toBe("1 of 3 transcoding · 9.5 MB/s");
   });
 });
+
+// #868: the Seerr tile led with "2 processing" while three requests waited
+// for approval, the ones to act on.
+describe("Seerr's glance", () => {
+  const seerr = (pending: number) => ({
+    pending,
+    processing: 2,
+    available: 40,
+    totalRequests: 52,
+    requests: [
+      { id: 1, title: "Andor", requester: "Sam", type: "tv" as const, status: "processing" as const, at: null },
+      { id: 2, title: "Dune: Part Two", requester: "Alex", type: "movie" as const, status: "pending" as const, at: null },
+    ],
+  });
+
+  it("leads with what's waiting for approval, and the first of it", () => {
+    expect(GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["Dune: Part Two", "Alex · pending", "2 processing"] });
+    expect(PUBLIC_GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["2 processing", "52 total"] });
+  });
+
+  it("leads with what's being handled when nothing waits", () => {
+    expect(GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["Andor", "Sam · processing"] });
+    expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 total"] });
+  });
+});

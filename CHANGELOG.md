@@ -108,6 +108,12 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **Seerr's card leads with the requests waiting for you.** Its number
+  was how many were processing, "2 processing", while three waited for
+  approval, which are the ones to act on. When some are waiting it shows how
+  many, with the first of them, and how many are processing under it; with
+  none waiting it shows the processing as before. The same on a board's
+  Seerr tile. (#868)
 - **A chart's legend agrees with the cards above it.** Under **Over
   time** on Seerr's page, the legend gave the last reading recorded, a
   minute or two old, so after an approval it said "Waiting 3" beside a card

@@ -185,24 +185,28 @@ export const GLANCES: {
   sonarr: (d, now, tz) => arrGlance(d, now, tz),
   radarr: (d, now, tz) => arrGlance(d, now, tz),
   seerr: (d) => {
-    // With auto-approve, "pending" is usually zero — the useful read is what's
-    // being downloaded now and what was most recently requested.
     const parts: { value: number; tone: SegmentTone }[] = [
       { value: d.pending, tone: "pending" },
       { value: d.processing, tone: "processing" },
       { value: d.available, tone: "available" },
     ];
-    const active = d.requests.find((r) => r.status === "processing") ?? d.requests[0];
+    // Requests waiting for approval are the ones to act on, so they lead
+    // when there are any (#868): "3 waiting", with the first of them. With
+    // auto-approve there usually aren't, and the useful read is what's
+    // being handled now and what was most recently requested.
+    const waiting = d.pending > 0;
+    const active = (waiting ? d.requests.find((r) => r.status === "pending") : d.requests.find((r) => r.status === "processing")) ?? d.requests[0];
     return {
-      center: String(d.processing),
+      center: String(waiting ? d.pending : d.processing),
       // "processing" is Seerr's own term — the request is approved and being
       // handled, which may still be searching, not necessarily downloading yet.
-      caption: "processing",
+      caption: waiting ? "waiting" : "processing",
       lines: [
         active ? line(active.title) : "No recent requests",
         active
           ? line(`${active.requester} · ${active.status}`)
           : `${d.totalRequests} total`,
+        ...(waiting ? [`${d.processing} processing`] : []),
       ],
       visual: { kind: "segments", parts },
     };
@@ -569,10 +573,11 @@ export const PUBLIC_GLANCES: {
   },
   sonarr: arrPublic,
   radarr: arrPublic,
+  // Waiting for approval first, when there are any (#868).
   seerr: (d) => ({
-    center: String(d.processing),
-    caption: "processing",
-    lines: [`${d.pending} pending`, `${d.totalRequests} total`],
+    center: String(d.pending > 0 ? d.pending : d.processing),
+    caption: d.pending > 0 ? "waiting" : "processing",
+    lines: [d.pending > 0 ? `${d.processing} processing` : "None waiting", `${d.totalRequests} total`],
     visual: {
       kind: "segments",
       parts: [
