@@ -16,7 +16,7 @@ import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs } from "@/lib/account-
 import { summarizePrefs } from "@/lib/prefs-summary";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
-import PreferencesSection from "./PreferencesSection";
+import PreferencesSection, { takeSwitched } from "./PreferencesSection";
 import type { AccountSection } from "@/lib/account-page";
 import FavoritesSection, { type AccountApp } from "./FavoritesSection";
 import DashboardSection, { homeCards, type AccountBoard, type AccountGroup, type AccountWidget } from "./DashboardSection";
@@ -176,6 +176,20 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
     }
   }
 
+  // Just switched On this browser (#1020): the page loaded again, and opens
+  // where the switch was made, so focus can come back to the choice, even
+  // for an account that would open on Sign-in (#1031).
+  const [switched, setSwitched] = useState<"account" | "own" | null>(null);
+  useEffect(() => {
+    const to = account ? takeSwitched() : null;
+    if (!to) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
+    setSwitched(to);
+    choose("preferences", null);
+    // Once, as the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const sections: Section[] = [
     ...(account
       ? [
@@ -220,7 +234,9 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: "Preferences",
       blurb: `Your greeting, time zone, units and weather, ${kept}.`,
       saves: true,
-      body: <PreferencesSection signedIn={Boolean(account)} accountId={account?.id} ownHere={ownHere} onProfile={() => choose("profile")} />,
+      body: (
+        <PreferencesSection signedIn={Boolean(account)} accountId={account?.id} ownHere={ownHere} switched={switched} onProfile={() => choose("profile")} />
+      ),
     },
     {
       id: "dashboard",

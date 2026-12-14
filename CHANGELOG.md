@@ -43,6 +43,11 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Switching On this browser brings you back to the choice, wherever the
+  page would open**: an account asked to set up a second factor or change
+  its password first opened on Sign-in after the switch, where the choice
+  isn't, so focus started at the top of the page. The page now opens on
+  Preferences after a switch, with focus on the choice. (#1031)
 - **A new account's greeting has a name to say**: signed in, the greeting uses
   your display name alone, and the welcome never asked for one, so a new
   account was greeted by no name until it found Profile. The welcome's last

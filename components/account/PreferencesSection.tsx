@@ -16,6 +16,18 @@ import { Row } from "./Row";
 // has focus after it.
 const SWITCHED_KEY = "ctrlcenter:switched-here";
 
+// Which way this browser was just switched, read once as the page opens
+// again after it (#1020), or null.
+export function takeSwitched(): "account" | "own" | null {
+  try {
+    const to = window.sessionStorage.getItem(SWITCHED_KEY);
+    window.sessionStorage.removeItem(SWITCHED_KEY);
+    return to === "own" || to === "account" ? to : null;
+  } catch {
+    return null;
+  }
+}
+
 const FIELD =
   "accent-focus w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none transition-colors sm:w-72";
 
@@ -26,12 +38,16 @@ export default function PreferencesSection({
   signedIn,
   accountId,
   ownHere = false,
+  switched = null,
   onProfile,
 }: {
   signedIn: boolean;
   accountId?: string;
   // This browser keeps its own choices for the account (#1020).
   ownHere?: boolean;
+  // The way it was just switched, as the page opens again after it: the
+  // choice takes focus.
+  switched?: "account" | "own" | null;
   onProfile: () => void;
 }) {
   const {
@@ -67,21 +83,16 @@ export default function PreferencesSection({
     } else setZoneDraft(typed);
   };
   // Both ways load the page again, with the other copy on show, and focus
-  // comes back to the choice.
+  // comes back to the choice: the page opens on this section for it
+  // (AccountPage).
   const switchRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let to: string | null;
-    try {
-      to = window.sessionStorage.getItem(SWITCHED_KEY);
-      window.sessionStorage.removeItem(SWITCHED_KEY);
-    } catch {
-      return;
-    }
+    if (!switched) return;
     // The page reads which it is after mount, so the choice is found by
     // place, not by which one is pressed yet.
     const options = switchRef.current?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]");
-    if (to !== null) options?.[to === "own" ? 1 : 0]?.focus();
-  }, []);
+    options?.[switched === "own" ? 1 : 0]?.focus();
+  }, [switched]);
   const switchHere = async (to: "account" | "own") => {
     if ((to === "own") === ownHere || !accountId) return;
     // The switch loads the page again: offline, that's the browser's own

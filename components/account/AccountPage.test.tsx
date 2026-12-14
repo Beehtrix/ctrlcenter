@@ -302,6 +302,22 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
   });
 
+  // #1031: an account held to Sign-in opened there after the switch, where
+  // the choice wasn't shown, and focus started at the top of the page.
+  it("opens on the choice after a switch, though the account would open on Sign-in", async () => {
+    sessionStorage.setItem("ctrlcenter:switched-here", "account");
+    mount({ section: "preferences", mustChangePassword: true });
+    await waitFor(() => expect(panel("Preferences").hidden).toBe(false));
+    expect(panel("Sign-in").hidden).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(within(panel("Preferences")).getByRole("button", { name: "Follow my account" })));
+    expect(sessionStorage.getItem("ctrlcenter:switched-here")).toBeNull();
+  });
+
+  it("opens on Sign-in for an account held there, without a switch", () => {
+    mount({ section: "preferences", mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+  });
+
   // The switch loads the page again; offline, that was the browser's error page.
   it("leaves this browser as it is when switching offline", async () => {
     const user = userEvent.setup();
