@@ -484,7 +484,9 @@ export default function CommandDeck({
     ? [
         offline ? `${offline} offline` : null,
         counts.guard ? "VPN guard" : null,
-        counts.alert ? `${counts.alert} alert${counts.alert === 1 ? "" : "s"}` : null,
+        // TrueNAS's own alerts, the only ones counted here, said as whose
+        // they are: "2 alerts" didn't say (#936).
+        counts.alert ? `${counts.alert} TrueNAS alert${counts.alert === 1 ? "" : "s"}` : null,
         // A red tile for another reason (#743).
         counts.tile ? `${counts.tile} ${counts.tile === 1 ? "problem" : "problems"}` : null,
       ]

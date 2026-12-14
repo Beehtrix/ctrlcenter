@@ -60,3 +60,27 @@ describe("the deck's totals", () => {
     expect(sub.className).not.toMatch(/\btruncate\b/);
   });
 });
+
+// #936: "2 alerts · 11 problems" didn't say whose the alerts were.
+describe("the deck's verdict", () => {
+  it("says whose its alerts are", () => {
+    const truenas = {
+      ...offline(1),
+      id: "truenas",
+      type: "truenas",
+      label: "NAS",
+      error: null,
+      data: {
+        pools: [],
+        apps: [],
+        system: null,
+        alerts: [
+          { level: "critical", message: "Pool tank is DEGRADED" },
+          { level: "critical", message: "Disk sdb has failed" },
+        ],
+      },
+    } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[truenas]} now={0} />);
+    expect(screen.getByText("2 TrueNAS alerts")).toBeTruthy();
+  });
+});

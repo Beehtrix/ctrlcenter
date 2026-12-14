@@ -108,6 +108,8 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **The Integrations deck says whose its alerts are**: "2 TrueNAS alerts",
+  where "2 alerts" beside the other problems didn't say. (#936)
 - **Sonarr's and Radarr's shorter cards end with their lists.** On a
   desktop, "Coming up" and "Disk space" were stretched to the height of the
   card beside them, with a large empty space under their rows. (#918)
