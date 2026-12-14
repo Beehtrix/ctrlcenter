@@ -258,10 +258,10 @@ and CI check, and `npm test` fails when an environment variable, a setting or
 a kind of widget isn't in the site's reference, or a `config.yaml` example
 wouldn't work.
 
-The site is published when `main` moves, so it describes the release people
-run. A correction that shouldn't wait for one is published from `develop`
-(`gh workflow run docs.yml --ref develop`), and again after a release of fixes
-alone, which publishes what `main` has.
+The site is published once a release is out, from its tag (a release of fixes
+alone's too, but not a candidate's), so it describes the release people run
+(#1011). A correction that shouldn't wait for one is published from `develop`
+(`gh workflow run docs.yml --ref develop`).
 
 ## Issues
 
