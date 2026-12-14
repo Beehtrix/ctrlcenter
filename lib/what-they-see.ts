@@ -5,6 +5,7 @@
 // before it's saved.
 import { boardApps, boardName, type Board } from "./schema";
 import { visibleTo, type Viewing } from "./visibility";
+import type { Audience } from "./schema/audience";
 
 type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean };
 type Source = {
@@ -14,21 +15,34 @@ type Source = {
   groups: readonly { id: string; name: string }[];
 };
 
+// Something they don't get, and who it's for instead (#958): "admins only",
+// or "for family, sam", the groups and accounts it names.
+export type Hidden = { name: string; why: string };
 // One group's share: how many of its items they get, of how many.
 // `hidden` names the ones they don't get.
-export type GroupShare = { id: string; name: string; shown: number; total: number; hidden: string[] };
+export type GroupShare = { id: string; name: string; shown: number; total: number; hidden: Hidden[] };
 export type Share = { shown: number; total: number; groups: GroupShare[] };
 export type WhatTheySee =
   | { admin: true }
-  | { admin: false; boards: { id: string; name: string }[]; boardTotal: number; apps: Share; bookmarks: Share };
+  | { admin: false; boards: { id: string; name: string }[]; boardTotal: number; hiddenBoards: Hidden[]; apps: Share; bookmarks: Share };
+
+// Who a private item is for, when it isn't them. Hidden from a member, it
+// names neither every member nor them.
+export function whoFor(audience: Audience | undefined): string {
+  const named = [...(audience?.groups ?? []), ...(audience?.users ?? [])];
+  return named.length ? `for ${named.join(", ")}` : "admins only";
+}
 
 export function whatTheySee(source: Source, account: { id: string; role: "admin" | "member"; groups: readonly string[] }): WhatTheySee {
   if (account.role === "admin") return { admin: true };
   const viewer: Viewing = { account: { id: account.id, groups: account.groups }, isAdmin: false };
+  const boards = new Set(visibleTo(source.boards, viewer));
   return {
     admin: false,
-    boards: visibleTo(source.boards, viewer).map((b) => ({ id: b.id, name: boardName(b) })),
+    boards: source.boards.filter((b) => boards.has(b)).map((b) => ({ id: b.id, name: boardName(b) })),
     boardTotal: source.boards.length,
+    // Named, as hidden apps and bookmarks are (#958).
+    hiddenBoards: source.boards.filter((b) => !boards.has(b)).map((b) => ({ name: boardName(b), why: whoFor(b.audience) })),
     // Apps kept off the boards (#758's count leaves them out too) are
     // nowhere for them to see.
     apps: share(boardApps([...source.apps]), source.groups, viewer),
@@ -45,7 +59,7 @@ function share(items: readonly Item[], groups: Source["groups"], viewer: Viewing
   const rows = order
     .map((id) => {
       const mine = items.filter((i) => i.group === id);
-      const hidden = mine.filter((i) => !seen.has(i)).map((i) => i.name);
+      const hidden = mine.filter((i) => !seen.has(i)).map((i) => ({ name: i.name, why: whoFor(i.audience) }));
       return { id, name: named.get(id) ?? (id || "Ungrouped"), shown: mine.length - hidden.length, total: mine.length, hidden };
     })
     .filter((g) => g.total > 0);

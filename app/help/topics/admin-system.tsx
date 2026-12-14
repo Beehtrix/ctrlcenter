@@ -38,8 +38,8 @@ export function Accounts() {
           account and it opens in place:{" "}
           <strong>Profile</strong> for its name, role and groups;{" "}
           <strong>What they see</strong> for the boards it can open and the
-          apps and bookmarks it gets under each heading, naming the ones
-          hidden from it;{" "}
+          apps and bookmarks it gets under each heading, naming the boards,
+          apps and bookmarks hidden from it and who each is for instead;{" "}
           <strong>Sign-in</strong> to send a reset link, require two-factor,
           turn off a lost authenticator or remove a lost passkey; and{" "}
           <strong>Sessions &amp; tokens</strong> to sign it out or revoke a

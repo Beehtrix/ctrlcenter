@@ -346,6 +346,15 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **What they see names everything hidden from an account, and who it's
+  for**: in **Admin → Accounts & groups**, the boards they can't open were
+  counted but not named; they're named now, as hidden apps and bookmarks
+  are, and each says who it's for instead ("Not Vaultwarden, Paperless
+  (admins only)"). A heading they get nothing under isn't listed among
+  theirs with "none", but said apart ("No Tools heading for them: …"), and
+  the section's line counts their bookmarks with their apps. The role's
+  help and the list's note say an admin runs "the admin portal", not "this
+  admin". (#958)
 - **A phone's bottom bar offers Sign in where it read Settings**: signed
   out, the person tab was labelled Settings, and Sign in was found on a
   second try, under Menu. The tab is **Sign in** now, and a visitor's
