@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **The Help says where a board's name shows**: in its greeting card, and
+  nowhere on screen for a board laid out without one, where it said every
+  board but the first shows its name where the greeting goes. (#1064)
 - **A new install's home page, as the household first meets it**: a visitor
   is no longer offered "Add your first app or bookmark", which only an admin
   can do; a larger screen with nothing pinned leaves out the empty Favorites

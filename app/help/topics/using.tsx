@@ -24,7 +24,9 @@ export function GettingAround() {
           portal, and <strong>Sign out</strong> (a visitor gets Settings,
           Customize and <strong>Sign in</strong>). The page you are on is
           marked. <Kbd>Esc</Kbd> or a click outside it closes it. A board other
-          than the first shows its name where the greeting goes.
+          than the first shows its name in its greeting; one laid out without
+          a greeting card shows no heading, and names itself only to a screen
+          reader.
         </P>
         <P>
           On a phone, the <strong>bottom bar</strong> does the same work
