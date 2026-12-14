@@ -207,6 +207,8 @@ export default function IntegrationsManager({
       return integrations.find((i) => i.id === target.id) ?? null;
     },
     stored: integrationPayload,
+    // Another service chosen, with nothing typed: still a blank form.
+    untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
     save: async (id, d, opts) => {
       const next = integrationPayload(d);
@@ -865,6 +867,12 @@ export default function IntegrationsManager({
         </button>
       </div>
 
+      {/* A new one's form under the button that opened it: Connect a
+          service's here, not under every card, some 2,500px down on a full
+          page (#881); a suggestion's (+ Portainer) under the cards, where
+          it was pressed. */}
+      {target?.kind === "new" && !target.at && editorNode}
+
       <div data-steps-aside>
         <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} />
       </div>
@@ -960,8 +968,9 @@ export default function IntegrationsManager({
               </Fragment>
             );
           })}
-          {/* A new service's editor opens at the end, where its card will be. */}
-          {target?.kind === "new" && <div className="col-span-full">{editorNode}</div>}
+          {/* A suggestion's new service opens at the end, where its card
+              will be, near the suggestion pressed. */}
+          {target?.kind === "new" && target.at && <div className="col-span-full">{editorNode}</div>}
         </div>
         {drag && dragged && (
           <DragGhost

@@ -14,6 +14,13 @@ here.
 
 ### Fixed
 
+- **Connect a service opens by its button, and gives the keyboard back**: its
+  form opened below every card, some 2,500px down on a full page, and closing
+  it left the page down there with focus on nothing. It now opens under the
+  button, Enter in a field connects, choosing another service before typing
+  anything closes without asking about changes, and on a phone Connect stays
+  beside Cancel. Closing any new item's form unsaved (a new app, bookmark or
+  channel too) puts the keyboard back on the button that opened it. (#881)
 - **A group's name says when it's at its limit**: the Groups list's name
   box stopped taking letters at 60 without a word, as the other name fields
   now say. (#928)

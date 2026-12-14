@@ -454,6 +454,29 @@ describe("Integrations: connecting (#586)", () => {
     // Its id is its type's while that is free.
     expect(saves).toEqual([{ upsert: [expect.objectContaining({ id: "portainer", type: "portainer", url: "https://portainer.lan:9443", apiKey: "ptr_123" })] }]);
     expect(cards()).toEqual(["NAS", "Portainer", "Sonarr 4K"]);
+  });
+
+  // #881: Connect a service opened its form under every card, and closing it
+  // left the keyboard nowhere; Enter in its address didn't connect.
+  it("opens Connect a service's form under its button, adds on Enter, and gives the button back the keyboard", async () => {
+    const user = userEvent.setup();
+    mount();
+    const button = screen.getByRole("button", { name: "Connect a service" });
+    await user.click(button);
+    const editor = editorOf("Connect a service");
+    const firstCard = document.querySelector("[data-card]")!;
+    expect(editor.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Another service chosen, with nothing typed: Escape asks nothing.
+    await user.selectOptions(within(editor).getByLabelText<HTMLSelectElement>(/^Service/), "sonarr");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    await user.click(button);
+    const again = editorOf("Connect a service");
+    await user.type(within(again).getByLabelText("URL"), "https://sonarr.lan{Enter}");
+    // Enter tried to connect: the form says what it still needs, or it's added.
+    await waitFor(() => expect(saves.length > 0 || within(again).queryByText(/It needs/) !== null).toBe(true));
     expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
   });
 
