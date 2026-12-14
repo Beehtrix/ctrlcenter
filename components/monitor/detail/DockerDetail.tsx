@@ -5,7 +5,7 @@ import type { DockerContainer, DockerDetail as DockerDetailData } from "@/lib/se
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
 import { BUSY, fetchDockerLogs, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dot, EmptyRow, Section, Stat, StatGrid, UsageBar, type Tone } from "../kit";
+import { Dot, EmptyRow, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
 import { containerTone, LogModal } from "./PortainerDetail";
 
@@ -166,9 +166,12 @@ export default function DockerDetail({
         title="Containers"
         count={t.total}
         description={
-          actionsAllowed
-            ? "Start, stop or restart a container, or read its logs."
-            : "Turn on actions for this integration in Settings to start, stop and restart containers and read their logs."
+          actionsAllowed ? (
+            "Start, stop or restart a container, or read its logs."
+          ) : (
+            // The switch is in its settings, at Page and tile (#988).
+            <TurnOnActions>to start, stop and restart containers and read their logs.</TurnOnActions>
+          )
         }
         flush
       >

@@ -108,6 +108,11 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **An integration's page says where to turn its actions on.** With
+  them off, Docker's and Portainer's pages said to turn them on "in
+  Settings", where they aren't, and qBittorrent's said nothing. Each now
+  links to **Allow actions from the dashboard** in the integration's
+  settings, under **Page and tile**, as Seerr's does. (#988)
 - **An integration's action that doesn't happen says so in words.** When
   qBittorrent, Seerr, Portainer or Docker turned an action down, the page
   showed a bare "HTTP 404" under the list's heading. It now says what didn't

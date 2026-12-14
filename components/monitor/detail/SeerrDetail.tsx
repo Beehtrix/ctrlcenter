@@ -19,6 +19,7 @@ import {
   SegmentBar,
   Stat,
   StatGrid,
+  actionsHref,
   ago,
   useMounted,
   type Tone,
@@ -128,10 +129,7 @@ export default function SeerrDetail({
             ) : (
               // How to approve them here, for the admin this page is for (#800).
               // Short, as a card's hint is one line.
-              <Link
-                href={`/admin/integrations?edit=${encodeURIComponent(integration)}&section=dashboard`}
-                className="underline underline-offset-2 hover:text-fg"
-              >
+              <Link href={actionsHref(integration)} className="underline underline-offset-2 hover:text-fg">
                 Turn on actions to approve here
               </Link>
             )

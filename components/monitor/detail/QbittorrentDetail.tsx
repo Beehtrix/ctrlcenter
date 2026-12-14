@@ -22,6 +22,7 @@ import {
   Section,
   Stat,
   StatGrid,
+  TurnOnActions,
   UsageBar,
   type ChartColor,
   type GlyphName,
@@ -403,6 +404,9 @@ export default function QbittorrentDetail({
             <span role="alert" className="text-status-down">
               {actionError}
             </span>
+          ) : !actionsAllowed && data.torrents.length > 0 ? (
+            // It said nothing of its actions while they were off (#988).
+            <TurnOnActions>to pause, resume, recheck or delete torrents here.</TurnOnActions>
           ) : undefined
         }
         actions={

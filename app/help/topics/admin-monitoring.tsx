@@ -332,7 +332,9 @@ export function Integrations() {
           Connections are read-only by default. For{" "}
           <strong>Portainer</strong>, <strong>Docker</strong>,{" "}
           <strong>Seerr</strong> and <strong>qBittorrent</strong> you can turn on{" "}
-          <strong>Allow actions from the dashboard</strong> per integration
+          <strong>Allow actions from the dashboard</strong> per integration,
+          in its settings under <strong>Page and tile</strong> (its page links
+          there while they&apos;re off),
           to control them from the page — start, stop, or restart containers and
           read their logs; approve or deny requests; pause, resume, recheck or
           delete torrents. Actions stay off until you enable them, need

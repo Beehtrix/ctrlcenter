@@ -3,6 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PortainerContainer, PortainerDetail as PortainerDetailData } from "@/lib/services/portainer";
 import { ConfirmProvider } from "@/components/admin/Confirm";
+import { MonitorIntegrationContext } from "../actions";
 import PortainerDetail from "./PortainerDetail";
 
 // #463: a slow reply landed whenever it arrived, so one environment's late
@@ -84,5 +85,26 @@ describe("PortainerDetail (#514)", () => {
     const modal = screen.getByRole("dialog", { name: "Logs — app-b" });
     expect(within(modal).getByText(/b says hello/)).toBeTruthy();
     expect(within(modal).queryByText(/a says hello/)).toBeNull();
+  });
+});
+
+// #988: read-only, it said to turn actions on "in Settings", where they
+// aren't.
+describe("PortainerDetail with actions off", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("links to the switch that turns them on, by its name", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(
+      <MonitorIntegrationContext.Provider value="portainer">
+        <ConfirmProvider>
+          <PortainerDetail data={data} actionsAllowed={false} />
+        </ConfirmProvider>
+      </MonitorIntegrationContext.Provider>
+    );
+    expect(screen.getByRole("link", { name: "Allow actions from the dashboard" }).getAttribute("href")).toBe(
+      "/admin/integrations?edit=portainer&section=dashboard"
+    );
+    expect(screen.queryByText(/in Settings/)).toBeNull();
   });
 });

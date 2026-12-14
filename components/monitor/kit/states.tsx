@@ -2,7 +2,10 @@
 // (#508): it can't be reached, or it answered with data from before a
 // failed refresh. Each fills the page as a designed state, not a stray line.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
+import { useMonitorIntegration } from "../actions";
 import { Glyph } from "./glyphs";
 import { STATE_DOT, type ServiceState } from "../state";
 import { serviceTrouble } from "@/lib/service-errors";
@@ -61,6 +64,26 @@ export function StaleNotice({ error, since }: { error: string | null; since: str
         {error && <span className="text-ink-55"> {error}</span>}
       </span>
     </p>
+  );
+}
+
+// Where an integration's actions are turned on (#988): its settings, at
+// Page and tile, where "Allow actions from the dashboard" is.
+export const actionsHref = (integration: string) =>
+  `${INTEGRATIONS_PATH}?edit=${encodeURIComponent(integration)}&section=dashboard`;
+
+// What a read-only page says it would do with its actions on, linking to
+// the switch by its name: "Turn on Allow actions from the dashboard to …".
+export function TurnOnActions({ children }: { children: ReactNode }) {
+  const integration = useMonitorIntegration();
+  return (
+    <>
+      Turn on{" "}
+      <Link href={actionsHref(integration)} className="underline underline-offset-2 hover:text-fg">
+        Allow actions from the dashboard
+      </Link>{" "}
+      {children}
+    </>
   );
 }
 

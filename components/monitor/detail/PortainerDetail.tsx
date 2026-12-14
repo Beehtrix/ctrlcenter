@@ -6,7 +6,7 @@ import { formatBytes } from "@/lib/format";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
 import { BUSY, fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dialog, Donut, Dot, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, UsageBar, type Tone } from "../kit";
+import { Dialog, Donut, Dot, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
@@ -366,7 +366,8 @@ export default function PortainerDetail({
           ) : actionsAllowed ? (
             "Open an environment to see its containers."
           ) : (
-            "Turn on actions for Portainer in Settings to see each environment's containers and start, stop or restart them."
+            // The switch is in its settings, at Page and tile (#988).
+            <TurnOnActions>to see each environment&apos;s containers and start, stop or restart them.</TurnOnActions>
           )
         }
         flush

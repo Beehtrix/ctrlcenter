@@ -107,3 +107,17 @@ describe("a refused action", () => {
     expect(document.activeElement).toBe(recheck);
   });
 });
+
+// #988: read-only, the page said nothing of where its actions are turned on.
+describe("QbittorrentDetail with actions off", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("links to the switch that turns them on, by its name", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(false);
+    expect(screen.queryByRole("button", { name: /^Pause/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Allow actions from the dashboard" }).getAttribute("href")).toBe(
+      "/admin/integrations?edit=qbittorrent&section=dashboard"
+    );
+  });
+});
