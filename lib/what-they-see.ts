@@ -6,6 +6,7 @@
 import { boardApps, boardName, type Board } from "./schema";
 import { visibleTo, type Viewing } from "./visibility";
 import type { Audience } from "./schema/audience";
+import { UNGROUPED_LABEL } from "./groups";
 
 type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean };
 type Source = {
@@ -60,7 +61,9 @@ function share(items: readonly Item[], groups: Source["groups"], viewer: Viewing
     .map((id) => {
       const mine = items.filter((i) => i.group === id);
       const hidden = mine.filter((i) => !seen.has(i)).map((i) => ({ name: i.name, why: whoFor(i.audience) }));
-      return { id, name: named.get(id) ?? (id || "Ungrouped"), shown: mine.length - hidden.length, total: mine.length, hidden };
+      // Items in no group are headed as the boards head them: "Other", where
+      // "No Ungrouped heading" named a heading nobody has (#958).
+      return { id, name: named.get(id) ?? (id || UNGROUPED_LABEL), shown: mine.length - hidden.length, total: mine.length, hidden };
     })
     .filter((g) => g.total > 0);
   return { shown: seen.size, total: items.length, groups: rows };

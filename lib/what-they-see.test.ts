@@ -79,6 +79,13 @@ describe("what an account sees (#786)", () => {
     expect(seen.bookmarks.shown).toBe(2);
   });
 
+  // #958: their heading for items in no group is the boards' "Other".
+  it("heads items in no group as the boards do", () => {
+    const seen = whatTheySee({ ...source, apps: [{ name: "loose", group: "", private: true }] }, { id: "sam", role: "member", groups: [] });
+    if (seen.admin) throw new Error("not an admin");
+    expect(seen.apps.groups).toEqual([{ id: "", name: "Other", shown: 0, total: 1, hidden: [{ name: "loose", why: "admins only" }] }]);
+  });
+
   it("says an admin sees everything", () => {
     expect(whatTheySee(source, { id: "kim", role: "admin", groups: [] })).toEqual({ admin: true });
   });
