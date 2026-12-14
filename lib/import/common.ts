@@ -10,8 +10,13 @@ import type { ImportCheck } from "./types";
 // to fit, as they come in, for the preview to say (#900).
 export type ReadContext = { icons: IconIndex | null; cutGroups?: Set<string> };
 
+// A cut that lands inside a character written as two (an emoji) steps
+// back a half, or it shows as "\uFFFD" (#900).
+export const wholeEnd = (s: string) => s.replace(/[\uD800-\uDBFF]$/, "");
+export const wholeStart = (s: string) => s.replace(/^[\uDC00-\uDFFF]/, "");
+
 export const text = (v: unknown, max = 200): string =>
-  typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "";
+  typeof v === "string" ? wholeEnd(v.trim().slice(0, max)) : typeof v === "number" ? String(v) : "";
 
 const CLOSES: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 // What a cut leaves at its end that it shouldn't: a space, a comma, a dash,
@@ -36,7 +41,7 @@ export function cutText(v: unknown, max: number): string {
   const s = text(v, Infinity);
   if (s.length <= max) return s;
   const shorten = (room: number) => {
-    let cut = s.slice(0, room);
+    let cut = wholeEnd(s.slice(0, room));
     const space = cut.lastIndexOf(" ");
     if (!/\s/.test(s[room] ?? "") && space >= room / 2) cut = cut.slice(0, space);
     cut = cut.replace(LOOSE_END, "");
@@ -49,7 +54,7 @@ export function cutText(v: unknown, max: number): string {
     const closes = unclosed(cut).map((b) => b.close).reverse().join("");
     if (cut.length + 1 + closes.length <= max) return `${cut}…${closes}`;
   }
-  return `${s.slice(0, max - 1)}…`;
+  return `${wholeEnd(s.slice(0, max - 1))}…`;
 }
 
 // A group's name, cut to the length a group's name may be (#900): one cut

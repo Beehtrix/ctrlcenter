@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cutText, groupName } from "./common";
+import { cutText, groupName, text } from "./common";
 
 // Names cut to fit (#900, #874): at a word, said with "…", no bracket left
 // open.
@@ -24,6 +24,13 @@ describe("cutText", () => {
     const cut = cutText("Media (things we watch on the big TV in the living room and the den)", 60);
     expect(cut).toBe("Media (things we watch on the big TV in the living room…)");
     expect(cut.length).toBeLessThanOrEqual(60);
+  });
+
+  it("never cuts an emoji in half", () => {
+    const cut = cutText(`${"a".repeat(58)}\u{1F3AC}\u{1F3AC}`, 60);
+    expect(cut).toBe(`${"a".repeat(58)}…`);
+    expect(/[\uD800-\uDFFF]/.test(cut.replace(/\u{1F3AC}/gu, ""))).toBe(false);
+    expect(text(`${"b".repeat(9)}\u{1F3AC}`, 10)).toBe("b".repeat(9));
   });
 
   it("cuts a name without spaces where it must", () => {
