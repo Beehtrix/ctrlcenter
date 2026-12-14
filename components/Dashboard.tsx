@@ -19,7 +19,7 @@ import {
   type WidgetType,
 } from "@/lib/layout";
 import { useEditMode } from "./EditMode";
-import { CardHide, CustomizeBanner, HiddenLine, cardHideable, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
+import { CardHide, CustomizeBanner, HiddenLine, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
 import { reorder } from "./admin/useReorder";
 import { WidgetFrame, EditToolbar } from "./LayoutEditor";
@@ -233,9 +233,9 @@ export default function Dashboard({
     hiddenGroups,
     viewAs: locked === true,
   };
-  // What's hidden, for the line under the page (#643): the apps this member
-  // can see, and this board's groups.
-  const hiddenAppCount = apps.filter((a) => hiddenApps.has(a.id)).length;
+  // What's hidden, for the line under the page (#643): the apps this board
+  // would show this member (#1026), and this board's groups.
+  const hiddenAppCount = hiddenAppsOn(layout.sections, data.instances, apps, hiddenApps);
   const hiddenGroupCount = hiddenGroupsOn(layout.sections, hiddenGroups);
   const hiddenCardCount = ownHome ? hiddenCardsOn(layout.sections, hiddenGroups) : 0;
   // Any other card this account hid from its home board (#716): gone from

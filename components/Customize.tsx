@@ -2,6 +2,9 @@
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { useMyDashboard } from "./PrefsProvider";
+import { appMatches } from "@/lib/groups";
+import type { AppItem } from "@/lib/schema";
+import type { InstanceOf } from "@/lib/schema/instances";
 
 // Customize (#642): your own changes to the dashboard, which only you see.
 // A 44px pin on every app, so favorites can be made by touch (#633), and for
@@ -123,6 +126,23 @@ export function GroupHide({ id, name }: { id: string; name: string }) {
 // not one the admin hid for everyone, which isn't theirs to show (#660).
 export function hiddenGroupsOn(sections: readonly { id: string; type: string; hidden: boolean }[], hidden: ReadonlySet<string>): number {
   return sections.filter((w) => w.type === "apps" && !w.hidden && hidden.has(w.id)).length;
+}
+
+// How many of the hidden apps this board would show (#1026): ones a group
+// of apps on it takes. A board without one hides no apps, whatever was
+// hidden elsewhere.
+export function hiddenAppsOn(
+  sections: readonly { id: string; type: string; hidden: boolean }[],
+  instances: Readonly<Record<string, { type: string } | undefined>>,
+  apps: readonly AppItem[],
+  hidden: ReadonlySet<string>
+): number {
+  const filters = sections
+    .filter((w) => w.type === "apps" && !w.hidden)
+    .map((w) => instances[w.id])
+    .filter((i): i is InstanceOf<"apps"> => i?.type === "apps")
+    .map((i) => i.filter);
+  return apps.filter((a) => hidden.has(a.id) && filters.some((f) => appMatches(a, f))).length;
 }
 
 // Any card but a group of apps, which hides from beside its title, can be

@@ -14,6 +14,9 @@ here.
 
 ### Fixed
 
+- **A board says only what it hides itself**: one with no apps, such as a
+  kitchen's, said "1 app hidden from your dashboard" for an app hidden
+  elsewhere. (#1026)
 - **A favorite's description gets two lines on a phone.** Plex read "Movies
   and s…" beside the three 44px buttons; it now wraps to a second line before it
   is cut. (#984) Thanks, @Beehtrix.
