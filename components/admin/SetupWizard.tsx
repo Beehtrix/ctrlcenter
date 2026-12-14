@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Settings } from "@/lib/schema";
 import { alertChannelSchema, ALERT_TYPES, type AlertType } from "@/lib/schema";
-import { packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { DEFAULT_THEME_NAME, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { SETUP_STEPS, appNameFromUrl, parsePasted } from "@/lib/setup";
@@ -527,17 +527,22 @@ function SecurityStep({
 }
 
 function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[] }) {
-  // By the pack's gallery key, as the admin records it (#446).
-  const [chosen, setChosen] = useState(() => {
-    const pack = packByRef(packs, settings.theme.preset);
+  // By the pack's gallery key, as the admin records it (#446). What the
+  // site wears now is chosen to start with: its pack, or Default on a fresh
+  // install, which names none (#964).
+  const [current] = useState(() => {
+    const pack = packByRef(packs, settings.theme.preset ?? DEFAULT_THEME_NAME);
     return pack ? packKey(pack) : "";
   });
+  const [chosen, setChosen] = useState(current);
   const picked = chosen ? packByRef(packs, chosen) : null;
   return (
     <StepForm
       onSubmit={() => {
         const pack = packByRef(packs, chosen);
-        if (!pack) return void onSave(async () => {});
+        // The one already worn is no change: applying it again would only
+        // undo the admin's own touches to it.
+        if (!pack || chosen === current) return void onSave(async () => {});
         // As the admin's Site look page applies a pack: both modes from it.
         return void onSave(() =>
           saveSettingsPatch(

@@ -93,13 +93,36 @@ describe("SetupWizard", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4, theme: { ...settings.theme, preset: "Gone" } }} packs={packs} twoFactorEnabled={false} />);
     expect(screen.queryAllByTestId("pack-preview")).toHaveLength(0);
     expect(screen.getByText(/Pick one to see it/)).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: packs[1].name }));
     expect(screen.getAllByTestId("pack-preview")).toHaveLength(2);
     expect(screen.getByLabelText("Preview of the dark theme")).toBeTruthy();
     expect(screen.getByLabelText("Preview of the light theme")).toBeTruthy();
+  });
+
+  // #964: a fresh install names no theme, though it wears Default; finishing
+  // without a change still changes nothing.
+  it("starts with Default chosen on a fresh install, and saves no theme unchanged", async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/settings" && init?.method === "PUT") saved.push(JSON.parse(String(init.body)));
+        return Response.json({});
+      })
+    );
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    expect(settings.theme.preset).toBeUndefined();
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByTestId("pack-preview")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    await vi.waitFor(() => expect(saved.some((b) => b.setupComplete === true)).toBe(true));
+    expect(saved.some((b) => "theme" in b)).toBe(false);
   });
 
   // #725: what's previewed is what's stored, the light accent too.

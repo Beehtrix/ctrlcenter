@@ -43,6 +43,10 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Setup's theme step shows the theme you have**: on a new install no theme
+  was marked as chosen, though Default is what the site wears. Default is now
+  chosen and previewed from the start, and finishing without picking another
+  still changes nothing. (#964)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could
