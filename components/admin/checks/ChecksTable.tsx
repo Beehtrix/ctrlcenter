@@ -96,7 +96,9 @@ export default function ChecksTable({
                         rather than cut to a few letters, so two checks of
                         one server read apart (#896). */}
                     <span className="block text-xs font-normal text-ink-50 [overflow-wrap:anywhere] @[46rem]:hidden">
-                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase()}` : "Not checked"}
+                      {/* A number keeps its unit on its line ("every 5" over
+                          "min" read apart). */}
+                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase().replace(/(\d) /g, "$1\u00a0")}` : "Not checked"}
                     </span>
                     {gateway && <span className="block text-xs font-normal text-status-warning @[46rem]:hidden">{gateway}</span>}
                   </th>
