@@ -6900,5 +6900,3 @@ Initial release.
 [0.1.2]: https://github.com/boostctrl/ctrlcenter/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/boostctrl/ctrlcenter/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/boostctrl/ctrlcenter/releases/tag/v0.1.0
-- **The greeting hint in Preferences** now shows the greeting for the time it
-  is in your chosen time zone, instead of always saying "Good evening". 
