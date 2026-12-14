@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **The Help's search narrows as you type** on its front page, where it waited
+  for Enter. (#1039)
 - **A time zone typed but not picked isn't taken as chosen**: "Berlin" showed
   in My account's summary as your zone, though it isn't one. Now it says it
   isn't a time zone yet, suggests the one it may mean (Europe/Berlin), and
