@@ -178,6 +178,14 @@ export default function FoundCard({
     const lead = wasIgnored ? "ghost" : "primary";
     return (
       <>
+        {/* First, at the group's far end from the row's edge: after Edit
+            first it pushed Add and Edit first out of line with the rows
+            above and below (#916). */}
+        {connect && (
+          <Link href={connectHref(f)} className={buttonClasses(app ? lead : "ghost", "sm")}>
+            Connect {SERVICE_META[connect].label}
+          </Link>
+        )}
         {!app && (
           <>
             <button type="button" disabled={busy !== null} onClick={() => void add(f, wasIgnored)} className={buttonClasses(lead, "sm")}>
@@ -192,11 +200,6 @@ export default function FoundCard({
               Edit first
             </button>
           </>
-        )}
-        {connect && (
-          <Link href={connectHref(f)} className={buttonClasses(app ? lead : "ghost", "sm")}>
-            Connect {SERVICE_META[connect].label}
-          </Link>
         )}
         <button type="button" disabled={busy !== null} onClick={() => void ignore(f, !wasIgnored)} className={buttonClasses("ghost", "sm")}>
           {wasIgnored ? "Bring back" : "Ignore"}

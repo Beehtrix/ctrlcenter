@@ -346,6 +346,10 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **Found on your servers keeps its rows' buttons in line**: a row that
+  offers to connect a service had **Connect …** between **Edit first** and
+  **Ignore**, which pushed its **Add** and **Edit first** out of line with
+  the rows around it. It comes first now. (#916)
 - **A chosen chip is ticked**: an account's groups, a channel's events and
   an announcement's apps showed a chosen chip only a shade darker than the
   rest, hard to tell apart in light mode. It has a tick and a firmer edge

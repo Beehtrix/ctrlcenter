@@ -744,6 +744,9 @@ describe("Apps: an integration for a service found (#543)", () => {
     expect(within(sonarr).getByRole("link", { name: "Connect Sonarr" }).getAttribute("href")).toBe(
       "/admin/integrations?connect=sonarr&url=https%3A%2F%2Fsonarr.lan"
     );
+    // First, so Add, Edit first and Ignore line up with the rows without
+    // it (#916).
+    expect([...sonarr.querySelectorAll("a, button")].map((b) => b.textContent)).toEqual(["Connect Sonarr", "Add", "Edit first", "Ignore"]);
     // One already an app is offered its integration alone.
     const plex = within(card).getByText("Plex").closest("li")!;
     expect(plex.textContent).toContain("already an app");
