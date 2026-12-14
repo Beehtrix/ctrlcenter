@@ -464,6 +464,11 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's favorites take turns again after the keyboard leaves them**:
+  once a favorite had the keyboard's focus, its row stayed on show until the
+  focus left, for good on a tablet left alone. The keyboard now holds them
+  as the Hold button does, for two minutes from its last key. A row Tab
+  brings on comes at once, where it faded in over the last one. (#903, #947)
 - **A kiosk's week says which calendar it's still reading**: with two
   calendars on the board and one slow to answer, the week listed the first
   one's events with "Reading the calendar…" under them, as if it had none.

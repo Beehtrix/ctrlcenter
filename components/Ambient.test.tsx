@@ -1066,6 +1066,23 @@ describe("Ambient: favorites", () => {
       act(() => void document.dispatchEvent(new Event("visibilitychange")));
       act(() => void vi.advanceTimersByTime(2 * TICK_MS));
       expect(rows().map(([on]) => on)).toEqual(["off", "on"]);
+      // The review of #892 (#903): a keyboard left alone in them held them
+      // for good. It holds them as the Hold button does, from its last key.
+      fireEvent.keyDown(first, { key: "Tab" });
+      fireEvent.focus(first);
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
+      // Brought on at once, not faded in over the last one (#947).
+      const shownRow = () => document.querySelector<HTMLElement>('[data-ambient-row="on"]')!;
+      expect(shownRow().style.transition).toBe("none");
+      act(() => void vi.advanceTimersByTime(HOLD_MS - TICK_MS));
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
+      act(() => void vi.advanceTimersByTime(2 * TICK_MS));
+      expect(rows().map(([on]) => on)).toEqual(["off", "on"]);
+      // Turned by the clock, it fades as ever.
+      expect(shownRow().style.transition).toBe("");
+      // A key there brings its row back.
+      fireEvent.keyDown(first, { key: "Enter" });
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
     } finally {
       for (const spy of spies) spy.mockRestore();
       vi.unstubAllGlobals();
