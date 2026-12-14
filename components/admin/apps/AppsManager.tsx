@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import type { AppItem, Group, WidgetInstance } from "@/lib/schema";
+import { checkSignature } from "@/lib/status";
 import Icon from "@/components/Icon";
 import { StateDot } from "@/components/StatusTimeline";
 import { buttonClasses } from "@/lib/buttons";
@@ -19,7 +20,7 @@ import type { ItemsState } from "../useAdminData";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
-import { useAppStatuses } from "./useAppStatuses";
+import { useLiveAppStatuses } from "./useAppStatuses";
 import { BulkBar, useBulkSelect } from "../bulk";
 import { VisibilityFields } from "../editor/fields";
 import { visibilityOf, visibilitySummary } from "../editor/visibility";
@@ -78,7 +79,7 @@ export default function AppsManager({
   const confirm = useConfirm();
 
   // Each app's live state, for its row and its editor.
-  const statuses = useAppStatuses(statusChecksEnabled);
+  const { statuses, recheck } = useLiveAppStatuses(statusChecksEnabled);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // The app last opened or added stays in the list whatever the filter says
@@ -124,7 +125,11 @@ export default function AppsManager({
     validate: validateApp,
     save: async (id, d, opts) => {
       const saved = await send(`/api/apps/${id}`, "PUT", d, opts?.keepalive);
+      const before = apps.find((a) => a.id === id);
       setApps((prev) => prev.map((a) => (a.id === id ? saved : a)));
+      // A change to how it's checked: the state shown was the old check's
+      // (#895), so it waits for, and fetches, the new one's.
+      if (before && checkSignature(before) !== checkSignature(saved)) recheck(id);
     },
     add: async (d) => {
       const saved = await send("/api/apps", "POST", d);

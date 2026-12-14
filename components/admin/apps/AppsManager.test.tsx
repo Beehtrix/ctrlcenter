@@ -35,14 +35,14 @@ let integrations: { type: string; url: string }[] = [];
 // them.
 let groupsThere: { id: string; name: string }[] = [];
 let checksOn = false;
-function Harness({ apps, edit, section, add }: { apps: AppItem[]; edit?: string; section?: string; add?: string }) {
+function Harness({ apps, edit, section, add, checks = checksOn }: { apps: AppItem[]; edit?: string; section?: string; add?: string; checks?: boolean }) {
   const items = useItems(apps, []);
   const groupsState = useGroups(groupsThere);
   return (
     <AppsManager
       items={items}
       groupsState={groupsState}
-      statusChecksEnabled={checksOn}
+      statusChecksEnabled={checks}
       statusInterval={5}
       integrations={integrations}
       initialEdit={edit}
@@ -795,5 +795,77 @@ describe("Apps: on boards, or a check alone (#662)", () => {
     await user.click(screen.getByRole("button", { name: "Select Plex" }));
     await user.click(screen.getByRole("button", { name: "Select Wiki" }));
     within(bar).getByRole("button", { name: "Take off boards" });
+  });
+});
+
+// #895: a changed check kept showing the old check's result until the next
+// poll, and the poller's next round, up to its interval.
+describe("Apps: a saved change to how an app is checked", () => {
+  it("drops the old check's state, says it waits for its first check, and asks again at once", async () => {
+    const user = userEvent.setup();
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (url === "/api/groups") return new Promise<Response>(() => {});
+        if (url === "/api/status") {
+          polls += 1;
+          // The new check's answer is on its way.
+          if (polls > 1) return new Promise<Response>(() => {});
+          return Response.json({ checkedAt: Date.now(), results: [{ id: "plex", up: true, status: 200, ms: 203 }] });
+        }
+        if (method === "GET") return Response.json({});
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        sent.push({ url, method, body });
+        return respond(url, method, body);
+      })
+    );
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <Harness apps={[plex, nas]} edit="plex" section="monitoring" checks />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const editor = await screen.findByRole("region", { name: "Edit Plex" });
+    await within(editor).findAllByText(/HTTP 200 · 203 ms/);
+    await user.selectOptions(within(editor).getByLabelText(/^Check method/), "tcp");
+    await waitFor(() => expect(puts()).toHaveLength(1), { timeout: 2000 });
+    await waitFor(() => expect(polls).toBe(2));
+    expect(within(editor).queryByText(/HTTP 200 · 203 ms/)).toBeNull();
+    expect(within(editor).getAllByText(/Waiting for its first check/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the state for a change that leaves the check be", async () => {
+    const user = userEvent.setup();
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (url === "/api/groups") return new Promise<Response>(() => {});
+        if (url === "/api/status") {
+          polls += 1;
+          return Response.json({ checkedAt: Date.now(), results: [{ id: "plex", up: true, status: 200, ms: 203 }] });
+        }
+        if (method === "GET") return Response.json({});
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        sent.push({ url, method, body });
+        return respond(url, method, body);
+      })
+    );
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <Harness apps={[plex, nas]} edit="plex" checks />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const editor = await screen.findByRole("region", { name: "Edit Plex" });
+    await waitFor(() => expect(polls).toBe(1));
+    await user.type(within(editor).getByLabelText("Name"), "!");
+    await waitFor(() => expect(puts()).toHaveLength(1), { timeout: 2000 });
+    expect(polls).toBe(1);
   });
 });

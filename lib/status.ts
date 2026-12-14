@@ -3,6 +3,7 @@
 // dashboard health pill, and the /status page all consume it.
 
 import { formatInZone, formatRangeInZone, withZone } from "./datetime";
+import type { AppItem } from "./schema";
 
 // One app's reachability: `up` is false only on a network error or timeout (a
 // reachable host that answers 401/403/5xx still counts as up). `status` is the
@@ -30,6 +31,27 @@ export type AppStatus = {
   // show it as waiting for its first check.
   pending?: boolean;
 };
+
+// What a check depends on, as a string: equal signatures mean a stored result
+// still describes the app as configured now (#278). Here, not beside the
+// checks, so the admin's pages can tell a saved change to how an app is
+// checked from one that leaves it be (#895).
+export function checkSignature(
+  app: Pick<AppItem, "url" | "expectStatus" | "checkType" | "port" | "keyword"> &
+    Partial<Pick<AppItem, "jsonQuery" | "dnsName" | "certWarnDays">>
+): string {
+  return JSON.stringify([
+    app.url,
+    app.expectStatus,
+    app.checkType,
+    app.port,
+    app.keyword,
+    app.jsonQuery,
+    // Only when set, so a stored result from before #780 still matches.
+    ...(app.dnsName?.trim() ? [app.dnsName.trim()] : []),
+    app.certWarnDays,
+  ]);
+}
 
 // A real outage: down and not under maintenance.
 export function isOutage(s: Pick<AppStatus, "up" | "maintenance">): boolean {

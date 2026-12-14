@@ -50,21 +50,9 @@ function reasonOf(e: unknown, app: CheckInput): { reason?: string } {
 }
 const timedOut = (app: CheckInput): { reason: string } => ({ reason: `Timed out after ${Math.round(timeoutOf(app) / 1000)}s` });
 
-// What a check depends on, as a string: equal signatures mean a stored result
-// still describes the app as configured now (#278).
-export function checkSignature(app: CheckInput): string {
-  return JSON.stringify([
-    app.url,
-    app.expectStatus,
-    app.checkType,
-    app.port,
-    app.keyword,
-    app.jsonQuery,
-    // Only when set, so a stored result from before #780 still matches.
-    ...(app.dnsName?.trim() ? [app.dnsName.trim()] : []),
-    app.certWarnDays,
-  ]);
-}
+// What a check depends on (#278), in lib/status.ts so the admin can tell a
+// changed check too (#895).
+export { checkSignature } from "./status";
 
 // Checks in flight at once when probing every app (the poller, /api/status).
 // Enough to finish a typical homelab list in a few seconds, without opening a

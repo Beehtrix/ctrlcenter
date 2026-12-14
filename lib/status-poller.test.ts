@@ -9,7 +9,7 @@ let settings: {
   alerts: object;
   statusAnnouncements: object[];
 };
-let apps: { id: string; interval?: number; monitor?: boolean }[];
+let apps: { id: string; interval?: number; monitor?: boolean; url?: string }[];
 
 // The open outages the history reports, by app.
 let outageStarts: [string, number][] = [];
@@ -20,7 +20,7 @@ vi.mock("./config", () => ({
 let releaseSlow: () => void = () => {};
 vi.mock("./status-check", () => ({
   CHECK_CONCURRENCY: 4,
-  checkSignature: (app: { id: string }) => `sig:${app.id}`,
+  checkSignature: (app: { id: string; url?: string }) => (app.url ? `sig:${app.id}:${app.url}` : `sig:${app.id}`),
   checkApp: vi.fn(async (app: { id: string }) => {
     calls.push(`check:${app.id}`);
     if (app.id === "boom") throw new Error("socket hang up");
@@ -143,6 +143,22 @@ describe("status poller tick", () => {
     await tick();
     // Only b's 1-minute interval has passed; a waits out the global 5.
     expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:b"]);
+  });
+
+  // #895: a changed check kept its old result until its interval was up.
+  it("checks an app whose check has changed on the next tick, not a whole interval on", async () => {
+    await tick();
+    calls.length = 0;
+    apps = [{ id: "a", url: "https://new.lan" }, { id: "b" }];
+    vi.advanceTimersByTime(60_000);
+    await tick();
+    expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:a"]);
+    expect(latestCheck("a")?.signature).toBe("sig:a:https://new.lan");
+    // Then back on its interval.
+    calls.length = 0;
+    vi.advanceTimersByTime(60_000);
+    await tick();
+    expect(calls).toEqual([]);
   });
 
   it("waits out the configured interval between rounds", async () => {

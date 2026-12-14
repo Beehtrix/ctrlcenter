@@ -247,6 +247,13 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A changed check shows its own result, not the old one's**: switch an app
+  from HTTP to DNS, or change the name a DNS check asks for, and its
+  Monitoring section and the Apps list kept the old check's result ("Up ·
+  HTTP 200 · 203 ms" under DNS) until the next check, up to its interval. The
+  app now reads "Waiting for its first check" until the new check answers,
+  which it does at once, and the background checks run it within a minute,
+  so the status page's figures take it in from then. (#895)
 - **A service's status page leads back to the list**: it had no way back
   but the site bar, which a phone and View as don't always show. A "Status"
   link above its name now returns to the list. (#917)
