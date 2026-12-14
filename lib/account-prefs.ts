@@ -107,9 +107,10 @@ function queue<T>(id: string, task: () => Promise<T>): Promise<T> {
 }
 
 async function store(id: string, values: AccountPrefs): Promise<void> {
-  if (prefsSize(values) > MAX_ACCOUNT_PREFS_BYTES) {
+  const size = prefsSize(values);
+  if (size > MAX_ACCOUNT_PREFS_BYTES) {
     throw new PrefsTooLargeError(
-      `Your choices come to more than ${MAX_ACCOUNT_PREFS_BYTES / 1024} KB, more than an account keeps. Delete a saved theme or two to keep them everywhere.`
+      `Your choices come to ${Math.ceil(size / 1024)} KB, more than the ${MAX_ACCOUNT_PREFS_BYTES / 1024} KB an account keeps. Delete some saved themes to keep them everywhere.`
     );
   }
   await fs.mkdir(prefsDir(), { recursive: true, mode: 0o700 });

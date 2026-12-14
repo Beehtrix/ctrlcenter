@@ -39,10 +39,18 @@ describe("/api/account/prefs", () => {
     expect((await call("PATCH", sam, "nope")).status).toBe(400);
   });
 
+  // #1023: one value past the limit was refused as "Not a set of
+  // preferences", which the page took for a failure to try again.
+  it("says so when one value alone is more than an account keeps", async () => {
+    const res = await call("PUT", sam, { values: { "ctrlcenter:themes": "x".repeat(400_000) } });
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toMatch(/come to 391 KB, more than the 256 KB an account keeps/);
+  });
+
   it("says so when it's more than an account keeps", async () => {
     const res = await call("PATCH", sam, { values: { "ctrlcenter:themes": "x".repeat(200_000), "ctrlcenter:wallpaper": "y".repeat(100_000) } });
     expect(res.status).toBe(413);
-    expect((await res.json()).error).toMatch(/more than an account keeps/);
+    expect((await res.json()).error).toMatch(/come to 294 KB, more than the 256 KB an account keeps/);
     expect(await (await call("GET", sam)).json()).toEqual({ values: { "ctrlcenter:theme": "light" } });
   });
 });

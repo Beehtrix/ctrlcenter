@@ -278,8 +278,8 @@ export function YourSettings() {
           what you change there then stays in that browser, while your
           dashboard, favorites included, still follows your account; and{" "}
           <em>Follow my account</em> brings your account&apos;s back. An
-          account keeps up to 256&nbsp;KB, room for a
-          hundred or so saved themes; past that, a change stays in the
+          account keeps up to 256&nbsp;KB, room for hundreds of saved
+          themes; past that, a change stays in the
           browser it was made in, and the page says so.
         </P>
         <ul className={LIST_CLASS}>

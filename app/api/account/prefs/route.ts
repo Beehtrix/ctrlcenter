@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { viewerOf } from "@/lib/api-auth";
 import { PrefsTooLargeError, PrefsUnreadableError, patchAccountPrefs, readAccountPrefs, replaceAccountPrefs } from "@/lib/account-prefs";
-import { ACCOUNT_PREF_KEYS, MAX_ACCOUNT_PREFS_BYTES } from "@/lib/account-prefs-keys";
+import { ACCOUNT_PREF_KEYS } from "@/lib/account-prefs-keys";
 
 // The signed-in account's own preferences (#637): the look, favorites and
 // locale its browsers keep, so they follow it to every device. Each
@@ -10,7 +10,10 @@ import { ACCOUNT_PREF_KEYS, MAX_ACCOUNT_PREFS_BYTES } from "@/lib/account-prefs-
 // Monitor APIs and nothing personal.
 export const dynamic = "force-dynamic";
 
-const value = z.string().max(MAX_ACCOUNT_PREFS_BYTES);
+// No cap on one value here: what's too much, one value or all of them, is
+// answered 413 with how much it came to, so the page can say so and keep
+// sending the rest (#1023). A 400 read as a failure to try again forever.
+const value = z.string();
 // Only the known keys, each optional (zod 4's record over an enum would
 // want every one).
 const keyed = <T extends z.ZodType>(v: T) => z.partialRecord(z.enum(ACCOUNT_PREF_KEYS), v);

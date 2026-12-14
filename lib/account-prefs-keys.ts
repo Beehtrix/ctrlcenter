@@ -80,7 +80,7 @@ export const OWN_PREFS_KEY = "ctrlcenter:prefs-own";
 export const DASHBOARD_KEYS: readonly AccountPrefKey[] = [FAVORITES_KEY, DASHBOARD_KEY];
 
 // The most one account keeps, measured as the stored values' JSON: room for
-// a hundred or so saved themes. Past it, a change stays in the browser it
+// hundreds of saved themes. Past it, a change stays in the browser it
 // was made in, and the page says so.
 export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 
