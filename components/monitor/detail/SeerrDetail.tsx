@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SeerrDetail as SeerrDetailData, SeerrRequest, SeerrRequestStatus } from "@/lib/services/seerr";
-import { useToast } from "@/components/admin/Toast";
 import { useNow } from "@/components/useNow";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
@@ -29,8 +28,9 @@ import { HistoryCharts } from "../kit/timeline";
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 // Seerr's page (#511), on the page kit (#508): the request counts, what's
-// waiting for approval (with Approve and Deny when actions are on), and the
-// latest requests with where each stands.
+// waiting for approval (with Approve and Decline when actions are on), and the
+// latest requests with where each stands. Its buttons say Decline, as
+// Seerr, its rows ("Declined") and the Help do (#868).
 
 const STATUS: Record<SeerrRequestStatus, { tone: Tone; label: string }> = {
   pending: { tone: "warn", label: "Pending" },
@@ -73,38 +73,37 @@ export default function SeerrDetail({
   const { busy, error, failed, run } = useMonitorAction(onActed);
   const confirm = useConfirm();
 
-  const toast = useToast();
   const integration = useMonitorIntegration();
-  // After an approval (#800): said, and focus on the next waiting row's
+  // After an approval (#800) or a decline (#868): said in the list, where
+  // a toast sat over the next card, and focus on the next waiting row's
   // Approve, or the list when none is left.
   const focusAfter = useRef<number | "list" | null>(null);
   const approveButtons = useRef(new Map<number, HTMLButtonElement>());
   const listHeading = useRef<HTMLDivElement>(null);
-  const [approvals, setApprovals] = useState(0);
+  const [done, setDone] = useState<{ said: string; n: number } | null>(null);
   useEffect(() => {
     const target = focusAfter.current;
     if (target === null) return;
     focusAfter.current = null;
     (target === "list" ? listHeading.current : (approveButtons.current.get(target) ?? listHeading.current))?.focus();
-  }, [approvals, data.waiting]);
-  const approve = async (r: SeerrRequest) => {
+  }, [done, data.waiting]);
+  const decide = async (r: SeerrRequest, action: "approve" | "decline") => {
     const at = data.waiting.findIndex((w) => w.id === r.id);
     const next = data.waiting[at + 1] ?? data.waiting[at - 1];
-    if (await run(String(r.id), { service: "seerr", action: "approve", id: r.id }, `approve ${r.title}`)) {
-      toast(`Approved ${r.title}`);
+    if (await run(String(r.id), { service: "seerr", action, id: r.id }, `${action} ${r.title}`)) {
       focusAfter.current = next ? next.id : "list";
-      setApprovals((n) => n + 1);
+      setDone((d) => ({ said: `${action === "approve" ? "Approved" : "Declined"} ${r.title}`, n: (d?.n ?? 0) + 1 }));
     }
   };
-  const deny = async (r: SeerrRequest) => {
+  const decline = async (r: SeerrRequest) => {
     if (busy === String(r.id)) return;
     const ok = await confirm({
-      title: "Deny request",
-      message: `Deny “${r.title}”, requested by ${r.requester}?`,
-      confirmLabel: "Deny",
+      title: "Decline request",
+      message: `Decline “${r.title}”, requested by ${r.requester}?`,
+      confirmLabel: "Decline",
       danger: true,
     });
-    if (ok) run(String(r.id), { service: "seerr", action: "decline", id: r.id }, `decline ${r.title}`);
+    if (ok) await decide(r, "decline");
   };
   // The latest requests, less those already listed as waiting.
   const waitingIds = new Set(data.waiting.map((r) => r.id));
@@ -125,7 +124,7 @@ export default function SeerrDetail({
             data.pending === 0 ? (
               "Nothing to review"
             ) : actionsAllowed ? (
-              "Approve or deny below"
+              "Approve or decline below"
             ) : (
               // How to approve them here, for the admin this page is for (#800).
               // Short, as a card's hint is one line.
@@ -179,6 +178,11 @@ export default function SeerrDetail({
         }
         flush
       >
+        {/* What the last approval or decline did: always here, so a screen
+            reader hears it change. */}
+        <p role="status" className={done ? "border-b border-fg/[0.07] px-5 py-2.5 text-xs text-ink-70" : "sr-only"}>
+          {done?.said}
+        </p>
         {data.waiting.length > 0 ? (
           <List>
             {data.waiting.map((r) => (
@@ -209,19 +213,19 @@ export default function SeerrDetail({
                         size="sm"
                         className={BUSY}
                         aria-disabled={busy === String(r.id) || undefined}
-                        onClick={() => approve(r)}
+                        onClick={() => decide(r, "approve")}
                       >
                         Approve
                       </Button>
                       <Button
-                        aria-label={`Deny ${r.title}`}
+                        aria-label={`Decline ${r.title}`}
                         variant="danger"
                         size="sm"
                         className={BUSY}
                         aria-disabled={busy === String(r.id) || undefined}
-                        onClick={() => deny(r)}
+                        onClick={() => decline(r)}
                       >
-                        Deny
+                        Decline
                       </Button>
                     </span>
                   ) : (

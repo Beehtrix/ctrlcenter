@@ -336,7 +336,7 @@ export function Integrations() {
           in its settings under <strong>Page and tile</strong> (its page links
           there while they&apos;re off),
           to control them from the page — start, stop, or restart containers and
-          read their logs; approve or deny requests; pause, resume, recheck or
+          read their logs; approve or decline requests; pause, resume, recheck or
           delete torrents. Actions stay off until you enable them, need
           two-factor sign-in turned on, ask before anything destructive, and
           are logged on the server. Leave the switch off and the dashboard

@@ -108,6 +108,12 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **Seerr's page says what a decline did.** Approving a request said so
+  in a message that sat over the next card, and declining one said nothing;
+  both are said in the list now, under its heading, and a screen reader
+  hears them. After declining the last one with the keyboard, the focus
+  goes to the list rather than the top of the page. The button reads
+  **Decline**, as Seerr, the request's status and the Help say. (#868)
 - **An integration's page says where to turn its actions on.** With
   them off, Docker's and Portainer's pages said to turn them on "in
   Settings", where they aren't, and qBittorrent's said nothing. Each now
