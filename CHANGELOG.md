@@ -247,6 +247,10 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **A new check's 90-day timeline names only days it was checked**: the worst
+  stretch a screen reader hears covered the three days of its bar, so a check
+  added today was "worst Dec 6 – 8". It now starts on the day the check did,
+  and ends today. (#875)
 - **A failed ping says what to do next**: "No ping command here", "Ping isn't
   allowed here (NET_RAW)" and "No reply" came with no next step, and neither
   the Help nor the documentation named them. The app's Monitoring section now

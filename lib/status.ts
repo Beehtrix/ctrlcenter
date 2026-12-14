@@ -324,15 +324,27 @@ export function formatBarLabel(
   const day = new Date(`${at}T00:00:00Z`);
   const dateOpts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   const days = spanMs && spanMs > 0 ? Math.round(spanMs / STATUS_RANGE_MS.d1) : 1;
-  if (days > 1) {
-    return formatRangeInZone(
-      day,
-      new Date(day.getTime() + (days - 1) * STATUS_RANGE_MS.d1),
-      "UTC",
-      dateOpts
-    );
+  let first = day.getTime();
+  let last = first + (days - 1) * STATUS_RANGE_MS.d1;
+  // A bar of several days narrowed to the days there's data for (#875): a
+  // 90d bar for a check added today said "Dec 6 – 8".
+  if (within?.from != null) {
+    const from = calendarDay(within.from, timeZone);
+    if (from > first && from <= last) first = from;
   }
-  return formatInZone(day, "UTC", dateOpts);
+  if (within?.to != null) {
+    const to = calendarDay(within.to, timeZone);
+    if (to < last && to >= first) last = to;
+  }
+  if (last > first) return formatRangeInZone(new Date(first), new Date(last), "UTC", dateOpts);
+  return formatInZone(new Date(first), "UTC", dateOpts);
+}
+
+// An instant's calendar day in a zone, as a UTC midnight, to compare with a
+// daily bar's date.
+function calendarDay(ms: number, timeZone: string): number {
+  const [m, d, y] = formatInZone(new Date(ms), timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).split("/");
+  return Date.UTC(Number(y), Number(m) - 1, Number(d));
 }
 
 // Build the timeline strip's screen-reader summary from its bars, so the whole

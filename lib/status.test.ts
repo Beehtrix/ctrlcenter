@@ -218,6 +218,19 @@ describe("timelineSummary", () => {
     expect(timelineSummary(triples, "America/Chicago", "d90")).toBe(
       "90d uptime timeline: 96.7% up, worst Oct 10 – 12 at 0.0% up"
     );
+    // #875: a check added on Oct 11, in the visitor's zone, says the days
+    // it has been checked, and none after today.
+    const within = { from: Date.UTC(2026, 9, 11, 15), to: Date.UTC(2026, 9, 12, 15) };
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", within)).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 – 12 at 0.0% up"
+    );
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", { from: within.from, to: within.from })).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 at 0.0% up"
+    );
+    // 2 AM on Oct 12 in UTC is still Oct 11 in Chicago.
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", { from: Date.UTC(2026, 9, 12, 2) })).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 – 12 at 0.0% up"
+    );
   });
 
   // #769: the worst window began before the first check, and on the 30d
