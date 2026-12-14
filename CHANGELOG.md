@@ -173,6 +173,15 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **Admin → Apps says each thing once, and whole.** An app that isn't
+  checked showed a "Not monitored" badge beside "Not checked" in its status
+  column; the badge now shows only where the column doesn't, on a narrow
+  screen. An app in no group reads "No group", as the filter does, not
+  "None". "Waiting for a check" wraps rather than being cut to "Waiting for
+  a c…". In **Select**, the group field's "Group (empty for none)" fits,
+  and after **Apply** under **Who sees them**, or any change that clears
+  what's ticked, the focus stays on the bar, where it fell to the top of
+  the page; **Cancel** gives it back to **Who sees them**. (#934)
 - **What the importer says before and after fits what happens.** The note
   after **Add** stays when a large import's page takes a while to come
   back, where it was gone, and with integrations among what came in, it

@@ -31,14 +31,18 @@ const wiki = app({ id: "wiki", name: "Wiki" });
 
 // The integrations set up, for the services found (#543).
 let integrations: { type: string; url: string }[] = [];
+// The groups there, and whether status checks are on, for a test that needs
+// them.
+let groupsThere: { id: string; name: string }[] = [];
+let checksOn = false;
 function Harness({ apps, edit, section, add }: { apps: AppItem[]; edit?: string; section?: string; add?: string }) {
   const items = useItems(apps, []);
-  const groupsState = useGroups([]);
+  const groupsState = useGroups(groupsThere);
   return (
     <AppsManager
       items={items}
       groupsState={groupsState}
-      statusChecksEnabled={false}
+      statusChecksEnabled={checksOn}
       statusInterval={5}
       integrations={integrations}
       initialEdit={edit}
@@ -106,6 +110,30 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// #934: the group column said "None" where the filter says "No group", and
+// an app not checked was said twice.
+describe("Apps: the list's words", () => {
+  afterEach(() => {
+    groupsThere = [];
+    checksOn = false;
+  });
+
+  it("names an app in no group as the filter does", () => {
+    groupsThere = [{ id: "media", name: "Media" }];
+    mount([app({ id: "plex", name: "Plex", group: "media" }), nas]);
+    expect(rowOf("NAS").textContent).toContain("No group");
+    expect(rowOf("NAS").textContent).not.toContain("None");
+  });
+
+  it("says an app isn't checked once where the status column says it", () => {
+    checksOn = true;
+    mount([app({ id: "nas", name: "NAS", monitor: false })]);
+    // The chip shows only where the column's words don't.
+    expect(within(rowOf("NAS")).getByText("Not monitored").parentElement?.className).toContain("@[30rem]:hidden");
+    expect(within(rowOf("NAS")).getByText("Not checked")).toBeTruthy();
+  });
 });
 
 describe("Apps: editing in place (#585)", () => {

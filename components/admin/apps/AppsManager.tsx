@@ -559,7 +559,13 @@ export default function AppsManager({
                         <PrivateChip />
                       </span>
                     )}
-                    {statusChecksEnabled && app.monitor === false && <UnmonitoredChip />}
+                    {/* Where the status column says "Not checked", the chip
+                        would say it twice (#934). */}
+                    {statusChecksEnabled && app.monitor === false && (
+                      <span className="@[30rem]:hidden">
+                        <UnmonitoredChip />
+                      </span>
+                    )}
                     {app.onBoards === false && <OffBoardsChip />}
                     {editor.flashId === app.id && (
                       <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
@@ -575,7 +581,8 @@ export default function AppsManager({
               </div>
               {usedGroups.length > 0 && (
                 <span className="hidden w-32 shrink-0 text-xs @[46rem]:block">
-                  {app.group ? <GroupChip group={group} name={groupName(groups, app.group)} /> : <span className="text-ink-45">None</span>}
+                  {/* As the filter's chip names it (#934). */}
+                  {app.group ? <GroupChip group={group} name={groupName(groups, app.group)} /> : <span className="text-ink-45">No group</span>}
                 </span>
               )}
               <span className="hidden w-36 shrink-0 truncate text-xs text-ink-70 @[46rem]:block">
@@ -588,7 +595,8 @@ export default function AppsManager({
                   ) : (
                     <>
                       <StateDot status={status} />
-                      <span className="hidden truncate @[30rem]:inline">{stateWord(status, app.checkType)}</span>
+                      {/* Wraps: "Waiting for a check" was cut short (#934). */}
+                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status, app.checkType)}</span>
                       <span className="sr-only @[30rem]:hidden">{stateWord(status, app.checkType)}</span>
                     </>
                   )}
