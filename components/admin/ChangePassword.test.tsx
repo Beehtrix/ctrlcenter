@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "./Toast";
@@ -52,5 +52,37 @@ describe("ChangePassword", () => {
     // Nothing reads as one shared portal password any more.
     expect(screen.queryByText("Admin password")).toBeNull();
     expect(screen.queryByRole("button", { name: "Reset password" })).toBeNull();
+  });
+
+  // #909: the dialog was titled "Set a password", with "Change password"
+  // on its button and as its name; and once set, the card still spoke of
+  // ADMIN_PASSWORD until the page loaded again.
+  describe("setting the first one", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("is named one way, says ADMIN_PASSWORD then stops working, and is a change once set", async () => {
+      const user = userEvent.setup();
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+      const changed = vi.fn();
+      render(
+        <ToastProvider>
+          <ChangePassword envPassword onChanged={changed} />
+        </ToastProvider>
+      );
+      expect(screen.getByText(/no longer signs you in/)).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Set a password" }));
+      const dialog = screen.getByRole("dialog", { name: "Set a password" });
+      expect(dialog.querySelector('button[type="submit"]')?.textContent).toBe("Set password");
+      await user.type(screen.getByLabelText("Current password"), "from-the-env-file");
+      await user.type(screen.getByLabelText("New password (min 12 characters)"), "my-own-password-1");
+      await user.type(screen.getByLabelText("Confirm new password"), "my-own-password-1");
+      await user.click(screen.getByRole("button", { name: "Set password" }));
+      expect(await screen.findByText("Password set. ADMIN_PASSWORD no longer signs you in")).toBeTruthy();
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByText(/environment variable for now/)).toBeNull();
+      expect(screen.getByText("Change the password you sign in with.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Change password" })).toBeTruthy();
+    });
   });
 });

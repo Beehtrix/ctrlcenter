@@ -552,6 +552,23 @@ describe("My account: sign-in (#449, #578)", () => {
     expect(screen.getByText("ADMIN_PASSWORD")).toBeDefined();
   });
 
+  // #909: after "Password changed" the section still spoke of
+  // ADMIN_PASSWORD, or of a password set for you, until a reload.
+  it("updates in place once a password is set", async () => {
+    const user = userEvent.setup();
+    mount({ section: "sign-in", envPassword: true, mustChangePassword: true });
+    const signIn = within(panel("Sign-in"));
+    signIn.getByText(/was set for you/);
+    await user.click(signIn.getByRole("button", { name: "Set a password" }));
+    await user.type(screen.getByLabelText("Current password"), "from-the-env-file");
+    await user.type(screen.getByLabelText("New password (min 12 characters)"), "my-own-password-1");
+    await user.type(screen.getByLabelText("Confirm new password"), "my-own-password-1");
+    await user.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(signIn.queryByText(/environment variable for now/)).toBeNull());
+    expect(signIn.queryByText(/was set for you/)).toBeNull();
+    signIn.getByRole("button", { name: "Change password" });
+  });
+
   it("welcomes someone who just chose a password from an invite, and nudges them to a second factor (#579)", () => {
     const { unmount } = mount({ welcome: true });
     expect(screen.getByText(/Your password is set, and you're signed in\. Add an authenticator app below/)).toBeDefined();

@@ -43,6 +43,14 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Setting your own password says what it does, and shows at once**: on My
+  account, Sign-in, the section still said you sign in with `ADMIN_PASSWORD`,
+  and still offered **Set a password**, until the page was loaded again;
+  nothing said that `ADMIN_PASSWORD` stops signing you in once you have your
+  own; and the dialog titled "Set a password" had a "Change password"
+  button, the name a screen reader gave it too. The section now updates in
+  place, says the variable no longer signs you in, and the dialog is "Set a
+  password" throughout. (#909)
 - **The sign-in page says when you're signed in already**: opened while signed
   in, it showed the form alone, as if nobody were. It now says who you're
   signed in as, with **Go to your dashboard** and **Sign out**, and keeps the
