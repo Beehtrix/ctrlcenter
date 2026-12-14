@@ -17,6 +17,7 @@ import { serviceState, type ServiceState } from "@/lib/monitor-state";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
+import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -68,6 +69,29 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // Every stream transcoding: the CPU-cost red of a media server's tile.
 const allTranscoding = (streams: number) => (streams === 1 ? "Its one stream is transcoding" : `All ${streams} streams are transcoding`);
+
+// A media server's lines under the top stream's title (#986): whose it is
+// and how it plays (Direct Play, Direct Stream or Transcode, as its page
+// says), then how many of all the streams are transcoding, so a transcode
+// isn't pinned on the top stream's viewer. A long name is cut, never the
+// words after it.
+type Stream = { user: string; playback: "direct" | "transcode"; method?: StreamMethod };
+function streamLines(d: { streamCount: number; transcodeCount: number }, top: Stream | undefined): string[] {
+  let own: string | null = null;
+  if (top) {
+    const how = METHOD_LABELS[top.method ?? (top.playback === "transcode" ? "transcode" : "direct-play")];
+    const room = 34 - how.length - 3;
+    const name = top.user.length > room ? `${top.user.slice(0, Math.max(1, room - 1))}…` : top.user;
+    own = name ? `${name} · ${how}` : how;
+  }
+  const all =
+    d.streamCount > 1 || !top ? (d.transcodeCount > 0 ? `${d.transcodeCount} of ${d.streamCount} transcoding` : "None transcoding") : null;
+  return [own, all].filter((l): l is string => Boolean(l));
+}
+
+// The lines with `extra` added to the last of two, or as a line of its own.
+const withLast = (lines: string[], extra: string | null): string[] =>
+  !extra ? lines : lines.length < 2 ? [...lines, extra] : [lines[0], line(`${lines[1]} · ${extra}`)];
 
 const DAY = 86_400_000;
 
@@ -200,12 +224,8 @@ export const GLANCES: {
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
         top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
-        line(
-          [top?.user, d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : null]
-            .filter(Boolean)
-            .join(" · ")
-        ) || "Direct play",
-        ...(bandwidth ? [bandwidth] : []),
+        // Three lines at most: the bandwidth joins the count when there is one.
+        ...withLast(streamLines(d, top), bandwidth),
       ].filter(Boolean),
     };
   },
@@ -244,8 +264,7 @@ export const GLANCES: {
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
         top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
-        line([top?.user, d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : null].filter(Boolean).join(" · ")) ||
-          "Direct play",
+        ...streamLines(d, top),
       ].filter(Boolean),
     };
   },
@@ -262,8 +281,7 @@ export const GLANCES: {
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
         top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
-        line([top?.user, d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : null].filter(Boolean).join(" · ")) ||
-          "Direct play",
+        ...streamLines(d, top),
       ].filter(Boolean),
     };
   },

@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **Plex, Jellyfin and Tautulli cards say whose stream is transcoding**: they
+  put the count beside the first stream's viewer ("Alex · 1 transcode"), so it
+  read as Alex's when Alex was on direct play. They now say how that stream
+  plays, and how many of all the streams are transcoding ("1 of 3
+  transcoding"). (#986)
 - **A board's first row sits evenly**: the greeting and the time and weather
   card started half a gap low and left only half a gap under them, and a
   Favorites card with nothing pinned took a gap of its own on a larger

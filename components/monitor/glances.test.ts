@@ -182,3 +182,51 @@ describe("a lighter integration's tile", () => {
     expect(g.calm).toBeUndefined();
   });
 });
+
+// #986: the transcode count was put beside the top stream's viewer, so
+// "Alex · 1 transcode" read as Alex's, though Alex was on direct play.
+describe("a media server's streams", () => {
+  const session = (user: string, playback: "direct" | "transcode", method?: "direct-stream") => ({ user, title: "Severance", playback, ...(method ? { method } : {}) });
+  const snapshot = (sessions: ReturnType<typeof session>[]) => ({
+    version: "",
+    server: "",
+    streamCount: sessions.length,
+    transcodeCount: sessions.filter((s) => s.playback === "transcode").length,
+    sessions,
+  });
+  const streams = [session("Alex", "direct"), session("Priya", "transcode"), session("Sam", "direct")];
+
+  for (const kind of ["plex", "jellyfin"] as const) {
+    it(`keeps ${kind}'s top viewer apart from the count`, () => {
+      const g = GLANCES[kind](snapshot(streams) as never, NOW);
+      expect(g.lines).toEqual(["Severance", "Alex · Direct Play", "1 of 3 transcoding"]);
+    });
+  }
+
+  it("says how one stream plays, and nothing more", () => {
+    expect(GLANCES.plex(snapshot([session("Priya", "transcode")]) as never, NOW).lines).toEqual(["Severance", "Priya · Transcode"]);
+  });
+
+  it("says when none transcode", () => {
+    expect(GLANCES.jellyfin(snapshot([session("Alex", "direct", "direct-stream"), session("Sam", "direct")]) as never, NOW).lines).toEqual([
+      "Severance",
+      // As its page says it: remuxed, not direct play.
+      "Alex · Direct Stream",
+      "None transcoding",
+    ]);
+  });
+
+  it("cuts a long name, never how it plays", () => {
+    const [, own] = GLANCES.plex(snapshot([session("Christopher Montgomery-Smith", "transcode")]) as never, NOW).lines;
+    expect(own).toMatch(/^Christopher Montgo.*… · Transcode$/);
+    expect(own.length).toBeLessThanOrEqual(34);
+  });
+
+  it("keeps Tautulli to three lines, the bandwidth beside the count", () => {
+    const d = { ...snapshot(streams), totalBandwidthKbps: 80_000 };
+    const lines = GLANCES.tautulli(d as never, NOW).lines;
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe("Alex · Direct Play");
+    expect(lines[2]).toBe("1 of 3 transcoding · 9.5 MB/s");
+  });
+});
