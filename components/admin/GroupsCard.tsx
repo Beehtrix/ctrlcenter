@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { WidgetInstance } from "@/lib/schema";
 import { GROUP_COLORS, MAX_GROUP_NAME, type GroupColor } from "@/lib/schema";
 import { findGroupByName, groupUsage } from "@/lib/groups";
@@ -36,6 +36,8 @@ export default function GroupsCard({
   const { groups, save } = groupsState;
   // Names being typed, by group id, until committed on blur or Enter.
   const [names, setNames] = useState<Record<string, string>>({});
+  // Each row's limit note, which describes its name's box.
+  const noteId = useId();
   const dropName = (id: string) =>
     setNames((n) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== id)));
   const confirm = useConfirm();
@@ -134,9 +136,10 @@ export default function GroupsCard({
                       if (e.key === "Escape") dropName(g.id);
                     }}
                     aria-label={`Name of the ${g.name} group`}
+                    aria-describedby={`${noteId}-${g.id}`}
                     className={`${controlClasses} min-w-0`}
                   />
-                  <MaxLengthNote value={names[g.id] ?? g.name} max={MAX_GROUP_NAME} />
+                  <MaxLengthNote id={`${noteId}-${g.id}`} value={names[g.id] ?? g.name} max={MAX_GROUP_NAME} />
                 </span>
                 <select
                   value={g.color ?? ""}
