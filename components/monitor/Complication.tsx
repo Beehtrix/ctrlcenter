@@ -74,8 +74,11 @@ export default function Complication({
     : dim
       ? "grow-0 basis-60"
       : "grow basis-full sm:basis-[calc(50%-0.375rem)] lg:basis-[calc(33.333%-0.5rem)]";
+  // Bare, it fills the card's height, so the card's Open and Configure sit
+  // at its foot and line up across a row whatever the cards beside it hold
+  // (#878).
   const className = bare
-    ? "flex min-h-[6.5rem] w-full items-center gap-4 p-4"
+    ? "flex min-h-[6.5rem] w-full flex-1 items-center gap-4 p-4"
     : `glass-card flex min-h-[7rem] items-center gap-4 p-4 ${sizing} ${
         dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""
       }`;

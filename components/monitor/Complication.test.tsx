@@ -52,6 +52,13 @@ describe("Complication", () => {
     expect(caption.className).toContain("max-w-full");
   });
 
+  // #878: on the Integrations page a shorter card's Open and Configure sat
+  // higher than its neighbour's, over an empty strip.
+  it("fills its card's height when bare, so the card's buttons sit at its foot", () => {
+    const { container } = render(<Complication bare label="Sonarr" state="live" center="14" caption="this week" lines={["Severance"]} />);
+    expect((container.firstElementChild as HTMLElement).className).toMatch(/\bflex-1\b/);
+  });
+
   // #916: a lighter integration reporting a problem kept a green dot; its
   // headline stays its own colour.
   it("draws a calm red tile's dot red, and leaves its number alone", () => {

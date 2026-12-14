@@ -108,6 +108,9 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **The Integrations page's Open and Configure line up across a row.**
+  Beside a taller card, such as one with a chart, a card's buttons sat
+  higher, over an empty strip. (#878)
 - **An integration's card shows its whole caption.** The word under a
   ring was set inside it, where qBittorrent's read "DOWNLOADIN", clipped;
   it sits under the ring now. The words under a plain number, such as
