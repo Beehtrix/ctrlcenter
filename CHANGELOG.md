@@ -108,6 +108,12 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **An integration's page says in its status when something's wrong.**
+  Sonarr's page read "Live" with a green dot while its Health card warned
+  that an indexer was unavailable, so nothing could be fetched. The status
+  says **Worth a look** in amber, or **Needs fixing** in red, as the
+  Integrations deck does, and the dot beside an integration's name in its
+  settings is red when its card is. (#936)
 - **Seerr's card leads with the requests waiting for you.** Its number
   was how many were processing, "2 processing", while three waited for
   approval, which are the ones to act on. When some are waiting it shows how

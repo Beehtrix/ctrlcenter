@@ -89,15 +89,19 @@ export function TurnOnActions({ children }: { children: ReactNode }) {
 
 // The status dot, pulsing while data is flowing so the page reads as live
 // (stilled with the rest of the app's motion).
-// `warn`: live, but worth a look (#804): amber, and still.
-export function LiveDot({ state, warn = false }: { state: ServiceState; warn?: boolean }) {
-  const amber = warn && state === "live";
+// `warn`: live, but worth a look (#804): amber, and still. `alert`: live,
+// but with something that needs fixing (#936): red, and still.
+export function LiveDot({ state, warn = false, alert = false }: { state: ServiceState; warn?: boolean; alert?: boolean }) {
+  const red = alert && state === "live";
+  const amber = warn && !red && state === "live";
   return (
     <span aria-hidden className="relative flex h-2 w-2">
-      {state === "live" && !amber && (
+      {state === "live" && !amber && !red && (
         <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 motion-safe:animate-ping ${STATE_DOT[state]}`} />
       )}
-      <span className={`relative inline-flex h-2 w-2 rounded-full ${amber ? "bg-status-warning-mark" : STATE_DOT[state]}`} />
+      <span
+        className={`relative inline-flex h-2 w-2 rounded-full ${red ? "bg-status-down" : amber ? "bg-status-warning-mark" : STATE_DOT[state]}`}
+      />
     </span>
   );
 }

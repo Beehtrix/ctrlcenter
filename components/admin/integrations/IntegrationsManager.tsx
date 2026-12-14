@@ -764,6 +764,8 @@ export default function IntegrationsManager({
                 <LiveDot
                   state={content.state === "stale" ? "stale" : content.state === "live" ? "live" : "unreachable"}
                   warn={!!entry && worthALook(entry, now)}
+                  // Red as its card's dot is (#936).
+                  alert={content.alert === true}
                 />
               )}
               <span className="truncate">

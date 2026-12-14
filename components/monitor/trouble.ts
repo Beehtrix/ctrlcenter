@@ -5,6 +5,7 @@
 //
 // No "use client": the Overview gathers it on the server.
 import type { MonitorEntry } from "@/lib/monitor";
+import type { DetailResult } from "@/lib/monitor-detail";
 import { serviceState } from "@/lib/monitor-state";
 import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
@@ -66,6 +67,38 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   const tile = tileContent(e, now, "admin");
   if (tile.alert && tile.trouble) out.push({ kind: "tile", tone: "down", message: tile.trouble });
   return out;
+}
+
+// The same judgement for an integration's own page (#936), whose status
+// read "Live" in green while its Health card warned that nothing could be
+// fetched: red, amber, or neither. A page's detail is its snapshot and
+// more, except qBittorrent's, which lists its torrents rather than naming
+// the errored ones; they're named from the list.
+export function detailLevel(result: DetailResult, now: number | null): "down" | "warn" | null {
+  if (result.data === null) return null;
+  const data =
+    result.service === "qbittorrent"
+      ? {
+          ...result.data,
+          errored: result.data.torrents.filter((t) => t.state === "error").map(({ hash, name }) => ({ hash, name })),
+          stalled: result.data.torrents.filter((t) => t.state === "stalled").map(({ hash, name }) => ({ hash, name })),
+          external: null,
+        }
+      : result.data;
+  const entry = {
+    id: result.id,
+    type: result.service,
+    label: result.label,
+    configured: true,
+    enabled: true,
+    urlSet: true,
+    actionsAllowed: result.actionsAllowed,
+    data,
+    error: result.error,
+    at: null,
+  } as MonitorEntry;
+  const trouble = integrationTrouble(entry, now);
+  return trouble.some((t) => t.tone === "down") ? "down" : trouble.length > 0 ? "warn" : null;
 }
 
 // Amber, worth a look (#804): an integration whose every trouble is amber,

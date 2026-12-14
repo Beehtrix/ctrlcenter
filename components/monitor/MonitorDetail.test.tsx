@@ -54,6 +54,25 @@ describe("MonitorDetail", () => {
     expect(crumbs.querySelector('a[href="/admin/integrations"]')?.textContent).toBe("Integrations");
   });
 
+  // #936: a green "Live" sat beside a Health card warning that nothing could
+  // be fetched.
+  it("says in its status what's worth a look, or needs fixing, as the deck does", () => {
+    const health = (type: "warning" | "error", message: string) =>
+      sonarr({ data: { ...(sonarr().data as object), health: [{ type, message }] } } as Partial<DetailResult>);
+    const pill = () => screen.getByText(/^(Live|Worth a look|Needs fixing)$/);
+    const { unmount } = render(<MonitorDetail initial={health("warning", "Indexer Nyaa is unavailable due to failures for more than 6 hours")} />);
+    expect(pill().textContent).toBe("Worth a look");
+    expect(pill().parentElement!.querySelector(".bg-status-warning-mark")).not.toBeNull();
+    unmount();
+    const red = render(<MonitorDetail initial={health("error", "All download clients are unavailable due to failures")} />);
+    expect(pill().textContent).toBe("Needs fixing");
+    expect(pill().parentElement!.querySelector(".bg-status-down")).not.toBeNull();
+    red.unmount();
+    // A routine warning, an update, stays off the alarms (#491).
+    render(<MonitorDetail initial={health("warning", "New update is available")} />);
+    expect(pill().textContent).toBe("Live");
+  });
+
   // #704: the button named the type, "Open Sonarr", on Sonarr 4K's page.
   it("names the integration on its Open button", () => {
     render(<MonitorDetail initial={sonarr()} />);

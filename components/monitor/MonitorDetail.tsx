@@ -9,6 +9,7 @@ import Icon from "@/components/Icon";
 import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { SERVICE_META } from "@/lib/services/ids";
 import { LiveDot, OfflineState, StaleNotice } from "./kit";
+import { detailLevel } from "./trouble";
 import { usePolling } from "@/components/usePolling";
 import { useNow } from "@/components/useNow";
 import {
@@ -45,27 +46,39 @@ import GluetunDetail from "./detail/GluetunDetail";
 const CLOCK_MS = 5_000;
 
 // The masthead's live status pill: the same dot vocabulary the cockpit tiles
-// use, a one-word health read, and — while data is flowing — how long ago it
+// use, a short health read, and — while data is flowing — how long ago it
 // last refreshed. `now`/`updatedAt` are null until mount so the relative label
-// can't mismatch on hydration.
+// can't mismatch on hydration. Live but in trouble, it says so as the deck
+// does, in red or amber (#936): a green "Live" sat beside a Health card
+// warning that nothing could be fetched.
 function StatusPill({
   state,
+  level,
   updatedAt,
   now,
 }: {
   state: ServiceState;
+  level: "down" | "warn" | null;
   updatedAt: number | null;
   now: number | null;
 }) {
   const label =
-    state === "live" ? "Live" : state === "stale" ? "Stale" : "Offline";
+    state === "live"
+      ? level === "down"
+        ? "Needs fixing"
+        : level === "warn"
+          ? "Worth a look"
+          : "Live"
+      : state === "stale"
+        ? "Stale"
+        : "Offline";
   const since =
     state !== "unreachable" && updatedAt !== null && now !== null
       ? sinceLabel(now - updatedAt)
       : null;
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3.5 py-1.5 text-xs">
-      <LiveDot state={state} />
+      <LiveDot state={state} alert={level === "down"} warn={level === "warn"} />
       <span className="font-medium text-ink-80">{label}</span>
       {since && <span className="text-ink-40">· updated {since}</span>}
     </span>
@@ -206,7 +219,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
                 <span className="sr-only"> in a new tab</span>
               </a>
             )}
-            <StatusPill state={state} updatedAt={updatedAt} now={now} />
+            <StatusPill state={state} level={detailLevel(result, now)} updatedAt={updatedAt} now={now} />
           </div>
         </div>
       </div>
