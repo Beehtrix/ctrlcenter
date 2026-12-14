@@ -4,9 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 
 // A new account's first steps (#644).
+// The router's calls, in order: a refresh of /welcome once it's over sends
+// the page home (#1062).
+const routed = vi.hoisted(() => [] as string[]);
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  useRouter: () => ({ push: (href: string) => routed.push(`push ${href}`), refresh: () => routed.push("refresh"), replace: () => {} }),
 }));
 // The theme builder and the passkey list have their own tests.
 vi.mock("@/components/ThemeBuilder", () => ({ default: () => <p>The site&apos;s themes</p> }));
@@ -37,6 +40,7 @@ let sent: { url: string; body: unknown }[];
 beforeEach(() => {
   localStorage.clear();
   sent = [];
+  routed.length = 0;
   webAuthn = false;
   passkeyHost = "dash.test";
   window.matchMedia = ((query: string) =>
@@ -59,8 +63,7 @@ afterEach(() => {
   Object.defineProperty(window, "isSecureContext", { value: undefined, configurable: true });
 });
 
-const mount = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "none"; displayName?: string } = {}) =>
-  render(
+const tree = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "none"; displayName?: string } = {}) => (
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={THEME} account={{ id: "sam", name: "Sam" }}>
       <WelcomeFlow
         name={over.displayName === "" ? "sam" : "Sam"}
@@ -72,6 +75,7 @@ const mount = (over: { choosePassword?: boolean; policy?: "all" | "packs" | "non
       />
     </PrefsProvider>
   );
+const mount = (over: Parameters<typeof tree>[0] = {}) => render(tree(over));
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 
 // The welcome's step line, as read: its name and its step (#1034).
@@ -142,6 +146,33 @@ describe("the welcome (#644)", () => {
     await user.type(screen.getByRole("textbox", { name: /^Your name, if you like/ }), "Sam");
     await waitFor(() => expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", body: { name: "Sam" } }]), { timeout: 2000 });
     await screen.findByText("Saved to your account · follows you to every device");
+  });
+
+  // #1062: a saved name refreshed /welcome, over by then, which sent the
+  // page home mid-name; and the page rendered again with the name took the
+  // field away.
+  it("keeps the welcome where it is as the name saves, and renders the next page again for it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = mount({ displayName: "" });
+    await user.click(screen.getByRole("button", { name: "Skip the rest" }));
+    await user.type(screen.getByRole("textbox", { name: /^Your name, if you like/ }), "Sam");
+    await screen.findByText("Saved to your account · follows you to every device", undefined, { timeout: 2000 });
+    expect(routed).toEqual([]);
+    // As a render of the page with the account's new name would give it.
+    rerender(tree({ displayName: "Sam" }));
+    expect((screen.getByRole("textbox", { name: /^Your name, if you like/ }) as HTMLInputElement).value).toBe("Sam");
+    await user.click(screen.getByRole("link", { name: "Go to your dashboard" }));
+    await waitFor(() => expect(routed).toEqual(["push /", "refresh"]));
+  });
+
+  it("sends a name still waiting out its pause before leaving", async () => {
+    const user = userEvent.setup();
+    mount({ displayName: "" });
+    await user.click(screen.getByRole("button", { name: "Skip the rest" }));
+    await user.type(screen.getByRole("textbox", { name: /^Your name, if you like/ }), "Sam");
+    await user.click(screen.getByRole("link", { name: "Open My account" }));
+    await waitFor(() => expect(routed).toEqual(["push /account", "refresh"]));
+    expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", body: { name: "Sam" } }]);
   });
 
   it("doesn't ask an account that has a display name", async () => {

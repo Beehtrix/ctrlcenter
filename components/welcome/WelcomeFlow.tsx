@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { useFavorites, useLookPrefs } from "@/components/PrefsProvider";
 import { ToastProvider } from "@/components/admin/Toast";
@@ -105,6 +106,9 @@ function Flow({
   // Shown once it's known whether a passkey is one of them, so it doesn't
   // change as you read it.
   const counted: StepId[] = steps.filter((s) => s !== "password" && s !== "done");
+  // Asked as the welcome opens, of an account with no display name
+  // (#1062), and kept: one saved here mustn't take the field away.
+  const [askName] = useState(() => (displayName === "" && id ? id : null));
   const place = counted.indexOf(at);
   const known = passkeysHere !== null;
 
@@ -138,7 +142,7 @@ function Flow({
     heading.current?.focus();
   }, [at]);
 
-  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} askName={displayName === "" && id ? id : null} />;
+  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} askName={askName} />;
 
   const frame = (title: string, blurb: ReactNode, body: ReactNode, footer: ReactNode) => (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
@@ -354,6 +358,7 @@ function Done({
   askName: string | null;
 }) {
   const { favorites } = useFavorites();
+  const router = useRouter();
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
@@ -361,6 +366,20 @@ function Done({
     void fetch("/api/account/welcome", { method: "POST" }).catch(() => undefined);
     heading.current?.focus();
   }, [heading]);
+  // With a name given here, leaving waits for it to reach the account,
+  // then renders the next page again for it: the greeting's name comes
+  // with the page's frame, which a move within the page keeps (#1062).
+  const nameGivenRef = useRef<(() => Promise<boolean>) | null>(null);
+  function leave(e: React.MouseEvent<HTMLAnchorElement>) {
+    const settle = nameGivenRef.current;
+    if (!settle || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    const href = e.currentTarget.getAttribute("href") ?? "/";
+    void settle().then(() => {
+      router.push(href);
+      router.refresh();
+    });
+  }
   return (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-xl flex-col gap-6 p-6 text-center sm:p-10">
       <span aria-hidden className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--accent-from)_18%,transparent)] text-[color:var(--accent-from)]">
@@ -378,14 +397,14 @@ function Done({
           Everything you chose here, and more, is on the My account page.
         </p>
       </div>
-      {askName && <NameField id={askName} />}
+      {askName && <NameField id={askName} givenRef={nameGivenRef} />}
       <div className="flex flex-wrap justify-center gap-3">
         {/* Moves within the page, not loads: what was just chosen is in this
             browser, on its way to the account (#637). */}
-        <Link href="/account" className={buttonClasses("ghost", "md")}>
+        <Link href="/account" onClick={leave} className={buttonClasses("ghost", "md")}>
           Open My account
         </Link>
-        <Link href="/" className={buttonClasses("primary", "md")}>
+        <Link href="/" onClick={leave} className={buttonClasses("primary", "md")}>
           Go to your dashboard
         </Link>
       </div>
@@ -394,9 +413,14 @@ function Done({
 }
 
 // The name the greeting uses, saved to the account as it's typed, as on My
-// account's Profile.
-function NameField({ id }: { id: string }) {
-  const { name, setName, line, trouble } = useDisplayName(id, "");
+// account's Profile, without rendering the page again: /welcome, over by
+// now, would send it home (#1062). Once one is given, `givenRef` holds what
+// waits for it.
+function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(() => Promise<boolean>) | null> }) {
+  const { name, setName, line, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
+  useEffect(() => {
+    givenRef.current = status === "idle" ? null : settle;
+  }, [givenRef, status, settle]);
   return (
     <div className="flex flex-col gap-1.5 text-left">
       <TextField

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { apiErrorMessage } from "@/components/admin/apiError";
 import { TextField, fieldLabelClasses } from "@/components/admin/ui";
@@ -41,8 +41,11 @@ function keepPending(id: string, pending: Pending | null): void {
 // that stands. One that can't reach the account is kept and sent once it
 // can be: when the browser is back online, every half minute, or with Save
 // now (#1052). Trying again in the background keeps the line as it is, so a
-// screen reader isn't told "Saving…" each time.
-export function useDisplayName(id: string, initial: string) {
+// screen reader isn't told "Saving…" each time. Saved, the page is rendered
+// again for the name, unless `refresh` is false: the welcome, which is over
+// by then and would send the page home mid-name (#1062), refreshes as it's
+// left instead, once `settle` says the name is in.
+export function useDisplayName(id: string, initial: string, { refresh = true }: { refresh?: boolean } = {}) {
   const router = useRouter();
   const [name, setName] = useState(initial);
   const stored = useRef(initial);
@@ -64,7 +67,7 @@ export function useDisplayName(id: string, initial: string) {
     if (!res.ok) throw new Error(apiErrorMessage(await res.json().catch(() => null), "Couldn't save your name"));
     stored.current = next.trim();
     // The page's "Signed in as" line, and the menus, are rendered on the server.
-    router.refresh();
+    if (refresh) router.refresh();
   });
 
   // A name left unsent by an earlier visit goes now, unless the account's
@@ -122,7 +125,23 @@ export function useDisplayName(id: string, initial: string) {
     setQuiet(null);
     setName(next);
   };
-  return { name, setName: edit, line, trouble, unsent: unsent ?? (status === "saving" ? quiet : null), saveNow, canSaveNow };
+
+  // Sends a name still waiting out the pause now, and resolves once nothing
+  // is on its way, to whether the account has it.
+  const statusRef = useRef(status);
+  const settled = useRef<((saved: boolean) => void)[]>([]);
+  useEffect(() => {
+    statusRef.current = status;
+    if (status !== "saving") for (const done of settled.current.splice(0)) done(status === "saved");
+  }, [status]);
+  const settle = useCallback((): Promise<boolean> => {
+    if (statusRef.current !== "saving") return Promise.resolve(statusRef.current === "saved");
+    const done = new Promise<boolean>((resolve) => settled.current.push(resolve));
+    saveNowRef.current();
+    return done;
+  }, []);
+
+  return { name, setName: edit, line, trouble, status, settle, unsent: unsent ?? (status === "saving" ? quiet : null), saveNow, canSaveNow };
 }
 
 // An account's own profile (#581): the name it is shown by, which is its own
