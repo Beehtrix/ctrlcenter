@@ -403,14 +403,6 @@ export default function StatusPage({
                           {figures}
                         </div>
                       </div>
-                      <div className="mt-3 flex items-end gap-4 sm:hidden">
-                        {/* Same `relative` lift as the desktop strip mount. The
-                            figures stay under the overlay on purpose: they're
-                            display text, and a tap there should open the detail
-                            page like the rest of the card. */}
-                        <div className="relative min-w-0 flex-1">{timeline}</div>
-                        <div className="shrink-0 text-right">{figures}</div>
-                      </div>
                     </div>
                   );
                 })}
