@@ -64,7 +64,10 @@ describe("readImport (#657)", () => {
     }));
     const p = readImport(files, { icons: null }, nothing);
     expect(p.bookmarks).toHaveLength(MAX_IMPORT_BOOKMARKS);
-    expect(p.skipped).toContainEqual({ what: "1000 more bookmarks", why: `One import brings in ${MAX_IMPORT_BOOKMARKS} at most.` });
+    expect(p.skipped).toContainEqual({
+      what: "1000 more bookmarks",
+      why: `One import brings in ${MAX_IMPORT_BOOKMARKS.toLocaleString("en-US")} at most, the first in the file: to bring in the rest, read them from a file of their own.`,
+    });
   });
 
   it("keeps the groups it adds within the config's, the rest under one, saying so", () => {

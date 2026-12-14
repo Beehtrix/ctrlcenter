@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { adminPage } from "@/lib/admin-nav";
@@ -151,14 +151,41 @@ function PageLink({ page }: { page: NonNullable<ImportPreview["skipped"][number]
   );
 }
 
+// A long list shows its first rows, and the rest when asked (#934): a large
+// file's preview listed every row, a page some 185,000px tall with Add at
+// its foot.
+const FIRST_ROWS = 30;
+
+// Shows the rest of a list, then puts the focus on the first row it shows,
+// so the keyboard carries on from where it was.
+function ShowRest({ left, firstId, onShow }: { left: number; firstId: string; onShow: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      type="button"
+      className="self-start"
+      onClick={() => {
+        onShow();
+        requestAnimationFrame(() => document.getElementById(firstId)?.focus());
+      }}
+    >
+      Show the other {left}
+    </Button>
+  );
+}
+
 // What wasn't brought in, and why: in the preview, and after the reload.
 function Skipped({ list, more = 0, open }: { list: ImportPreview["skipped"]; more?: number; open: boolean }) {
+  const id = useId();
+  const [whole, setWhole] = useState(false);
+  const shown = whole ? list : list.slice(0, FIRST_ROWS);
   return (
     <details className="text-sm" open={open}>
       <summary className="cursor-pointer text-ink-70">Not brought in: {list.length + more}</summary>
       <ul className="mt-2 flex flex-col gap-1">
-        {list.map((s, i) => (
-          <li key={i} className="text-ink-60 [overflow-wrap:anywhere]">
+        {shown.map((s, i) => (
+          <li key={i} id={`${id}-${i}`} tabIndex={-1} className="text-ink-60 outline-none [overflow-wrap:anywhere]">
             <span className="font-medium text-ink-80">{s.what}</span>: {s.why}
             {s.page && (
               <>
@@ -170,6 +197,11 @@ function Skipped({ list, more = 0, open }: { list: ImportPreview["skipped"]; mor
         ))}
         {more > 0 && <li className="text-ink-60">And {plural(more, "more thing")}.</li>}
       </ul>
+      {shown.length < list.length && (
+        <div className="mt-2">
+          <ShowRest left={list.length - shown.length} firstId={`${id}-${shown.length}`} onShow={() => setWhole(true)} />
+        </div>
+      )}
     </details>
   );
 }
@@ -305,6 +337,9 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // showed to everyone so.
   const [card, setCard] = useState(true);
   const [everyone, setEveryone] = useState(false);
+  // The kinds whose every row shows, past the first (#934).
+  const [whole, setWhole] = useState<Set<Kind>>(new Set());
+  const rowId = useId();
 
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const chosen = [...(e.target.files ?? [])];
@@ -353,6 +388,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       setLayout(false);
       setCard(true);
       setEveryone(false);
+      setWhole(new Set());
       setPicked(firstPicks(p));
     } catch {
       toast("Couldn't read those files", "error");
@@ -568,10 +604,11 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                   </p>
                 )}
                 <ul className={`${subCardClasses} flex flex-col p-1`}>
-                  {items.map((item) => (
+                  {(whole.has(kind) ? items : items.slice(0, FIRST_ROWS)).map((item) => (
                     <li key={item.ref}>
                       <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-fg/[0.04]">
                         <input
+                          id={`${rowId}-${item.ref}`}
                           type="checkbox"
                           className="accent-focus mt-1 h-4 w-4 shrink-0"
                           checked={picked.has(item.ref)}
@@ -590,6 +627,13 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                     </li>
                   ))}
                 </ul>
+                {!whole.has(kind) && items.length > FIRST_ROWS && (
+                  <ShowRest
+                    left={items.length - FIRST_ROWS}
+                    firstId={`${rowId}-${items[FIRST_ROWS].ref}`}
+                    onShow={() => setWhole((now) => new Set(now).add(kind))}
+                  />
+                )}
               </fieldset>
             );
           })}

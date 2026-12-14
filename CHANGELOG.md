@@ -173,6 +173,12 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **A large import's preview fits on a page.** Each kind of item, and the
+  list of what isn't brought in, shows its first 30 rows and a button for
+  the rest, where 1,000 apps and 2,000 bookmarks, or 250 Uptime Kuma
+  monitors, made a page tens of thousands of pixels tall with **Add** at
+  its foot. A kind's box still picks all of them. What's past one import's
+  limit says how to bring the rest in. (#934, #874)
 - **The Status card's settings point to Monitors**, the page's name in the
   menu, where they said status checks are switched on "under Checks".
   (#874)

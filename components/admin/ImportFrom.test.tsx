@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "./Toast";
 import type { ImportPreview } from "@/lib/import/types";
@@ -254,6 +254,31 @@ describe("Bring in from another dashboard (#544)", () => {
     await user.click(kind);
     expect((within(apps).getByRole("checkbox", { name: /Plex/ }) as HTMLInputElement).checked).toBe(true);
     expect(wiki.checked).toBe(false);
+  });
+
+  // #934, #874: a large file's preview listed every row.
+  it("shows a long kind's first rows, and the rest when asked, the focus on the first of them", async () => {
+    const user = userEvent.setup();
+    const app = (i: number) => ({ ...PREVIEW.apps[0], ref: `app:${i}`, name: `App ${i}`, url: `https://app${i}.lan` });
+    const skipped = Array.from({ length: 45 }, (_, i) => ({ what: `Thing ${i}`, why: "Why." }));
+    previewed = { ...PREVIEW, apps: Array.from({ length: 75 }, (_, i) => app(i)), integrations: [], skipped };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    expect(within(apps).getAllByRole("checkbox")).toHaveLength(31);
+    // The kind's box and the count still take them all.
+    expect(within(apps).getByText("75 of 75")).toBeTruthy();
+    await user.click(within(apps).getByRole("button", { name: "Show the other 45" }));
+    expect(within(apps).getAllByRole("checkbox")).toHaveLength(76);
+    await waitFor(() => expect(document.activeElement).toBe(within(apps).getByRole("checkbox", { name: /App 30/ })));
+    expect(screen.getAllByText(/^Thing \d+$/)).toHaveLength(30);
+    await user.click(screen.getByRole("button", { name: "Show the other 15" }));
+    expect(screen.getAllByText(/^Thing \d+$/)).toHaveLength(45);
   });
 
   it("counts pasted text as one of the files it reads (#657)", async () => {

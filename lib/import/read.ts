@@ -223,7 +223,13 @@ function capped(items: ImportItems): ImportItems {
   const skipped = [...items.skipped];
   const cap = <T,>(list: T[], max: number, noun: string): T[] => {
     const over = list.length - max;
-    if (over > 0) skipped.push({ what: `${over} more ${noun}${over === 1 ? "" : "s"}`, why: `One import brings in ${max} at most.` });
+    if (over > 0) {
+      skipped.push({
+        what: `${over} more ${noun}${over === 1 ? "" : "s"}`,
+        // How to bring the rest, too (#934).
+        why: `One import brings in ${max.toLocaleString("en-US")} at most, the first in the file: to bring in the rest, read them from a file of their own.`,
+      });
+    }
     return list.slice(0, max);
   };
   return {
