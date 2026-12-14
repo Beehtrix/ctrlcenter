@@ -148,7 +148,7 @@ describe("My account: one page for your own settings (#638)", () => {
     await waitFor(() => expect(tab(/^Sessions/).textContent).toBe("Sessions1 signed in"));
     expect(tab(/^Profile/).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("heading", { name: "Sam", level: 1 })).toBeDefined();
-    screen.getByText("Synced to your account");
+    screen.getByText("Saved to your account");
 
     await user.click(tab(/^Preferences/));
     expect(panel("Preferences").hidden).toBe(false);
@@ -253,7 +253,7 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(prefs.getByRole("button", { name: "Follow my account" }).getAttribute("aria-pressed")).toBe("true");
     prefs.getByText(/as on every device you sign in on/);
     within(document.getElementById("you-panel-preferences")!).getByText("Saved to your account · follows you to every device");
-    screen.getByText("Synced to your account");
+    screen.getByText("Saved to your account");
 
     await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's own" }));
@@ -273,7 +273,7 @@ describe("My account: one page for your own settings (#638)", () => {
     own.getByText(/What you change here stays here/);
     within(document.getElementById("you-panel-preferences")!).getByText("Saved in this browser only · it keeps its own settings");
     screen.getByText("This browser's own settings");
-    expect(screen.queryByText("Synced to your account")).toBeNull();
+    expect(screen.queryByText("Saved to your account")).toBeNull();
     expect(own.queryByRole("button", { name: "Save now" })).toBeNull();
     // The dashboard still follows the account.
     within(document.getElementById("you-panel-dashboard")!).getByText("Saved to your account · follows you to every device");
@@ -303,11 +303,19 @@ describe("My account: one page for your own settings (#638)", () => {
     mount({ section: "preferences" });
     const bar = within(document.getElementById("you-panel-preferences")!);
     bar.getByText("Saved to your account · follows you to every device");
-    screen.getByText("Synced to your account");
+    screen.getByText("Saved to your account");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
     await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    // On its way, the badge says so too.
+    await waitFor(() => screen.getByText("Saving…"));
     await waitFor(() => bar.getByText(/Not saved to your account yet: kept in this browser/), { timeout: 3000 });
-    screen.getByText("Not synced right now");
+    screen.getByText("Not saved to your account yet");
+    // Offline, that's said plainly, not as a fault.
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "x");
+    await waitFor(() => bar.getByText("You're offline: kept in this browser, and sent when you're back"), { timeout: 3000 });
+    screen.getByText("Offline · kept here for now");
+    onLine.mockRestore();
   });
 
   it("orders, unpins and adds favorites", async () => {

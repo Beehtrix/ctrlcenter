@@ -320,9 +320,13 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <span>
                   <span className="font-mono">{account.id}</span> · {account.role}
                 </span>
-                {synced && SYNC_TROUBLE.includes(syncState) ? (
-                  <span className="inline-flex items-center rounded-full border border-status-down/45 px-2.5 py-0.5 text-xs text-status-down">
-                    {syncState === "too-large" ? "Partly kept in this browser" : "Not synced right now"}
+                {synced && syncState !== "saved" ? (
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${
+                      troubled(syncState) ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
+                    }`}
+                  >
+                    {SYNC_BADGE[syncState === "unsent" && offline() ? "offline" : syncState]}
                   </span>
                 ) : synced ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
@@ -330,7 +334,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                       <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
                       <path d="M9 14l2 2 4-4" />
                     </svg>
-                    Synced to your account
+                    Saved to your account
                   </span>
                 ) : (
                   <span className="inline-flex items-center rounded-full border border-fg/20 px-2.5 py-0.5 text-xs text-ink-60">
@@ -462,7 +466,18 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
   off: "Not syncing with your account on this page: load it again to try once more",
 };
-const SYNC_TROUBLE: readonly AccountSyncState[] = ["unsent", "too-large", "off"];
+// The badge by the name says the same, shorter.
+const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved"> | "offline", string> = {
+  saving: "Saving…",
+  unsent: "Not saved to your account yet",
+  offline: "Offline · kept here for now",
+  "too-large": "Partly kept in this browser",
+  off: "Not syncing on this page",
+};
+// Offline, a change waiting is no trouble: it goes once the browser's back.
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const troubled = (state: AccountSyncState) =>
+  (state === "unsent" && !offline()) || state === "too-large" || state === "off";
 
 function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
   const state = useAccountSyncState();
@@ -470,7 +485,7 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
   const [justSaved, setJustSaved] = useState(false);
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
-  const trouble = signedIn && !ownHere && SYNC_TROUBLE.includes(state);
+  const trouble = signedIn && !ownHere && troubled(state);
   return (
     <div className="-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7">
       <span className={trouble ? "text-status-down" : "text-ink-60"} role="status">
@@ -479,7 +494,9 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
           : signedIn
             ? justSaved && state === "saved"
               ? "Saved to your account just now"
-              : SYNC_SAID[state]
+              : state === "unsent" && offline()
+                ? "You're offline: kept in this browser, and sent when you're back"
+                : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>
       {signedIn && !ownHere && (
