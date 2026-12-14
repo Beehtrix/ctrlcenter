@@ -223,7 +223,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: account ? "Your dashboard" : "Favorites",
       blurb: account
         ? "What your dashboard shows you. Only you see these changes."
-        : "Apps you pin show first on every board. Saved in this browser.",
+        : "Apps you pin show in each board's Favorites card. Saved in this browser.",
       saves: true,
       body: account ? <DashboardSection apps={apps} boards={boards} groups={groups} widgets={widgets} /> : <FavoritesSection apps={apps} />,
     },

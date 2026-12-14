@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Favorites are said to show where they do**: My account and the welcome
+  said your favorites come first on every board, though a board laid out by
+  hand shows them wherever its Favorites card is. They now say each board's
+  Favorites card. (#1041)
 - **Small words on My account**: the role under your name reads Admin or
   Member, as its chip does, where it said "admin · admin"; and the weather's
   place reads "The site's location", where "The site's" looked cut off.

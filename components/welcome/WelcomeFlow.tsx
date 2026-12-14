@@ -161,7 +161,7 @@ function Flow({
   if (at === "pins") {
     return frame(
       "Pin what you use",
-      "Your favorites come first on every board. Pin the apps you open most; you can reorder them later.",
+      "Your favorites show in each board's Favorites card. Pin the apps you open most; you can reorder them later.",
       <Pins apps={apps} />,
       onward(apps.some((a) => favorites.includes(a.id)))
     );
@@ -311,7 +311,7 @@ function Done({ name, heading, passkeys }: { name: string; heading: React.RefObj
           You&apos;re set, {name}
         </h1>
         <p className="text-sm leading-relaxed text-ink-70">
-          {favorites.length > 0 ? `${favorites.length === 1 ? "1 favorite" : `${favorites.length} favorites`} first on every board. ` : ""}
+          {favorites.length > 0 ? `${favorites.length === 1 ? "1 favorite" : `${favorites.length} favorites`} pinned. ` : ""}
           {passkeys > 0 ? "Your passkey signs you in. " : ""}
           Everything you chose here, and more, is on the My account page.
         </p>

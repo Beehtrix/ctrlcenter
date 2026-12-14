@@ -109,7 +109,7 @@ describe("the welcome (#644)", () => {
     expect(JSON.parse(localStorage.getItem("ctrlcenter:favorites")!)).toEqual(["plex", "wiki"]);
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(heading()).toBe("You're set, Sam");
-    screen.getByText(/2 favorites first on every board/);
+    screen.getByText(/2 favorites pinned\./);
     expect(sent.some((s) => s.url === "/api/account/welcome")).toBe(true);
     expect(screen.getByRole("link", { name: "Go to your dashboard" }).getAttribute("href")).toBe("/");
   });
