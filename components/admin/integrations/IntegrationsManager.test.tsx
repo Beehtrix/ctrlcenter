@@ -481,6 +481,18 @@ describe("Integrations: connecting (#586)", () => {
     expect(sent.filter((s) => s.url === "/api/widgets" && s.method === "POST")).toHaveLength(1);
   });
 
+  // #916: a lighter one has no page, and Immich nothing to alert on, which
+  // nothing said.
+  it("names a lighter one's tab Tile, and says when it has no alerts to set", async () => {
+    const user = userEvent.setup();
+    mount([integrationSchema.parse({ id: "immich", type: "immich", url: "http://photos.lan" })], <IntegrationsPage snapshot={[]} />);
+    await user.click(screen.getByRole("button", { name: "Configure Immich" }));
+    const editor = editorOf("Configure Immich");
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Connectionphotos.lan", "AlertsNone to set", "TileOn no board"]);
+    await user.click(within(editor).getByRole("tab", { name: /^Alerts/ }));
+    expect(within(editor).getByText(/Immich reports nothing here to alert on/)).toBeTruthy();
+  });
+
   it("lists services by kind, downloads last, and opens on the first not connected (#876)", async () => {
     const user = userEvent.setup();
     mount([integrationSchema.parse({ id: "adguard", type: "adguard", url: "http://adguard.lan" })], <IntegrationsPage snapshot={[]} />);
@@ -496,7 +508,9 @@ describe("Integrations: connecting (#586)", () => {
     );
     // The row of the rest is in the same order.
     const listed = [...select.querySelectorAll("option")].map((o) => `+ ${o.textContent}`);
-    expect(rest.map((b) => b.textContent)).toEqual(listed.filter((l) => !l.includes("(another)")));
+    expect(rest.map((b) => b.textContent)).toEqual(listed.filter((l) => !l.includes("connected)")));
+    // One connected says how many are (#916).
+    expect([...select.querySelectorAll("option")].find((o) => o.value === "adguard")?.textContent).toBe("AdGuard Home (1 connected)");
   });
 
   it("gives a second one of a type an id of its own", async () => {

@@ -346,6 +346,17 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **A lighter integration's editor says what it has**: its tab read **Page
+  and tile**, though it has no page, and its tile's editor in **Boards &
+  widgets** said the tile opens the integration's page; the tab is **Tile**
+  and the tile opens the service itself, as it says. Immich, Audiobookshelf
+  and Transmission had no **Alerts** tab and nothing said why; it says
+  there's nothing to alert on, and how to hear when one can't be reached.
+  Speedtest Tracker's alert says its thresholds are set in Speedtest
+  Tracker. **Connect a service** says how many of each are connected, where
+  every one read "(another)"; a long `${…}` name in the editor's note wraps
+  on a phone; and the security log names adding one too, as "Integration
+  connected, or its address or credentials changed". (#916)
 - **Found on your servers keeps its rows' buttons in line**: a row that
   offers to connect a service had **Connect …** between **Edit first** and
   **Ignore**, which pushed its **Add** and **Edit first** out of line with

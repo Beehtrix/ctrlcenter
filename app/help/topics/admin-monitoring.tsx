@@ -174,7 +174,8 @@ export function Integrations() {
           drag one by the grip at the bottom left of its card to put it
           anywhere, or use <strong>Move earlier</strong> and{" "}
           <strong>Move later</strong> in its settings&apos;{" "}
-          <strong>Page and tile</strong> section.
+          <strong>Page and tile</strong> section (<strong>Tile</strong> for a
+          lighter one, which has no page).
           Services you haven&apos;t connected wait in one row below the cards.
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
