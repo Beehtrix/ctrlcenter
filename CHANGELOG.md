@@ -247,6 +247,9 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **Security's Stored credentials leads to where an API key is changed**: it
+  said a service's key is changed "on its integration" as plain text. Those
+  words now go to Integrations. (#875)
 - **Send test keeps your place and shows what it did**: pressing it dropped
   the keyboard's focus to the top of the page, and the channel's Recent
   deliveries kept reading "Trying again since…" until the page was reloaded,
