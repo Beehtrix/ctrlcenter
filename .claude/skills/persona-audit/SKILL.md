@@ -144,7 +144,8 @@ Write `$RUN/drafts.md` first, as the run's record. It holds:
    persona by goal (done or abandoned, time, actions).
 2. **One draft per verified finding**, ready to file as written: title,
    label (`bug`, `enhancement`, …, as CLAUDE.md asks), a proposed
-   milestone, a body (what happens, what's expected, the cause with
+   milestone, a body (what happens, exactly what's expected, numbers
+   included, the cause with
    `file:line`, which personas hit it and how badly), the
    duplicate search and its result, and the screenshot paths.
 3. **Dropped**: what the personas reported that didn't survive
@@ -157,6 +158,10 @@ Then file every draft as CLAUDE.md asks, adding the `persona-audit` label
 so later reviews can count what audits find.
 - Bugs for the release under audit go on its milestone and are fixed
   before it ships.
+- A small, self-contained finding nothing this week needs goes to Backlog
+  with `later: good first issue`, never `good first issue` itself: triage
+  turns it into one a day later, never on a release day, so it isn't
+  taken before anyone has read it (#1015).
 - A full run also gets one tracker issue in the style of #806: the themes,
   with each finding a line under its theme beside its issue, so a release
   can be planned around it.

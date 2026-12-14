@@ -11,6 +11,8 @@ CtrlCenter locally, and what a pull request needs before it can be merged.
   can't get to it, so someone else can. If a week goes by with no pull
   request or word from you, we'll ask whether you're still on it; after two
   weeks it's freed for someone else, and you can always `/assign` it again.
+  If you close your pull request without it being merged, its issue is
+  freed too.
   Claim an issue with `/assign` before you start on it: when two pull
   requests take on the same issue, the one whose author claimed it first
   goes in, and the other is closed with thanks. Opening a pull request that
@@ -21,6 +23,12 @@ CtrlCenter locally, and what a pull request needs before it can be merged.
   are good places to start, and
   [these](https://github.com/boostctrl/ctrlcenter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)
   are the good first issues nobody has claimed yet.
+- **How many at once:** you can hold up to five issues at a time, assigned
+  to you or closed by your open pull requests, and up to ten once two of
+  your pull requests have shipped in a release. Past that, `/assign` says
+  so, and a new pull request waits its turn under the `claim limit` label
+  until one of yours is merged or closed. It isn't lost, and it's reviewed
+  once you're under the limit.
 - **Something new:** open an issue first (a bug report or a feature request)
   and say how you'd go about it, so we can agree on the approach before you
   spend time on it.
@@ -75,7 +83,9 @@ the code fits together.
   only #12.
 
 The git hook that `npm install` turns on checks the last three rules as you
-commit, and CI checks them again on the pull request.
+commit, and CI checks them again on the pull request as a whole, as it
+would land: a commit that misses one along the way is fine if a later one,
+or the pull request's description, makes up for it.
 
 ## Checking it
 
@@ -102,11 +112,20 @@ how work flows here.
 
 ## Pull requests
 
-Fill in the template's checklist, and tick **Allow edits by maintainers** so
-we can keep it up to date. You'll get a first reply within a couple of
-hours, and a thorough review, which runs your change, within about a day.
-On your first pull request here, GitHub holds its CI until we start it,
-which we do once we've read the change. Like most of
+Start each pull request from `develop`, not from another of yours: a branch
+stacked on another carries its commits too, and each pull request is
+reviewed and merged by itself. Say in it that you ran the change, and for a
+change people can see, add screenshots (light and dark, and at a phone's
+width if phones open the page). The template's checklist helps if you see
+it; opened from the command line, a pull request doesn't show it, and CI
+checks those rules anyway. Tick **Allow edits by maintainers** so we can
+keep it up to date. You'll get a first reply within a couple of
+hours, and a thorough review, which runs your change, within about a day:
+each afternoon (New York time), the four that have waited longest get
+theirs.
+Until a pull request of yours has been merged here, GitHub holds the CI of
+each push until we start it, which we do once we've read the change, usually
+within two hours. Like most of
 CtrlCenter's development, reviews are done with AI coding tools. Once CI
 passes and the review is happy, it's merged. A change that touches security,
 the workflows, the Dockerfile or the dependencies also waits for the
