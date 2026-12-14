@@ -3001,16 +3001,26 @@ async function webkitSizedCells() {
         throw new Error(`the arrow keys didn't scroll the card, or scrolled the page: ${JSON.stringify(down.state)}`);
       // WebKit's keyboard scroll animates on after the key comes up. A Home
       // pressed while it still runs can be cut short by it and leave the card
-      // part-way, for good (#674), so wait until it holds still for a frame.
+      // part-way, for good (#674), so wait until it holds still. One frame
+      // still wasn't enough (#749): its animation can skip a frame, so ten.
       let last = down.state.scrollTop;
+      let stillFor = 0;
       const still = await eventually(page, scrolled, (s) => {
-        const same = s.scrollTop === last;
+        stillFor = s.scrollTop === last ? stillFor + 1 : 0;
         last = s.scrollTop;
-        return same;
+        return stillFor >= 10;
       });
       if (!still.ok) throw new Error(`the card never came to rest after the arrow keys: ${JSON.stringify(still.state)}`);
       await page.keyboard.press("Home");
-      const home = await eventually(page, scrolled, (s) => s.scrollTop === 0);
+      let home = await eventually(page, scrolled, (s) => s.scrollTop === 0, 3_000);
+      // Cut short all the same, by WebKit's own animation rather than the
+      // card (it moved towards the top): a second Home, as a person would.
+      let homes = 1;
+      if (!home.ok && home.state.scrollTop < last) {
+        await page.keyboard.press("Home");
+        homes = 2;
+        home = await eventually(page, scrolled, (s) => s.scrollTop === 0);
+      }
       if (!home.ok || home.state.pageY !== 0) throw new Error(`Home didn't take the card back to its top: ${JSON.stringify(home.state)}`);
       await page.keyboard.press("End");
       const end = await eventually(page, scrolled, (s) => Math.abs(s.scrollTop - s.max) <= 1);
@@ -3070,7 +3080,10 @@ async function webkitSizedCells() {
       await untilFrame(page);
       const unclipped = await shot("unclipped");
       await tag.evaluate((el) => el.remove());
-      tag = await page.addStyleTag({ content: ".widget-centered .glass-card { box-shadow: none !important; }" });
+      // Without its transition: a card eases its shadow over 0.3 s, so a
+      // frame later the shadow was only part gone, and the difference came
+      // out near nothing in the dark, where it's faint (#989).
+      tag = await page.addStyleTag({ content: ".widget-centered .glass-card { box-shadow: none !important; transition: none !important; }" });
       await untilFrame(page);
       const noShadow = await shot("noshadow");
       await tag.evaluate((el) => el.remove());
@@ -3082,6 +3095,7 @@ async function webkitSizedCells() {
         throw new Error(`the header card's shadow is cut at the cell edge: mean pixel difference ${vsUnclipped.toFixed(3)} with the clip lifted`);
       console.log(
         `ok    WebKit (${scheme}): the cut-off card is a named Tab stop (press ${presses}) that scrolls from the keyboard, ` +
+          `${homes > 1 ? "Home took a second press, after WebKit's scroll cut the first short; " : ""}` +
           `drops the stop grown to fit (${grown.ms} ms) and takes it back cut short (${shrunk.ms} ms; sweep of ${sweep} presses); ` +
           `the header card's shadow survives its clip box (pixel difference ${vsNoShadow.toFixed(2)} without it, ${vsUnclipped.toFixed(3)} unclipped); ` +
           `${Math.round((Date.now() - t0) / 1000)} s`
