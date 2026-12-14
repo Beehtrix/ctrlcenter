@@ -501,6 +501,8 @@ export default function Dashboard({
           deterministic and the editor previews exactly what ships. */}
       <div
         ref={gridRef}
+        // The grid's first layout sets its rows before React (#957).
+        suppressHydrationWarning
         className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-24 lg:items-start"
         // How far a sized cell may let its cards' shadows (and a cut-off row's
         // fade) reach past its edge: the row gap, capped (#353).
@@ -529,7 +531,7 @@ export default function Dashboard({
             // hidden, as a hidden app is.
             if (customizing && cardHideable(widget.type, ownHome)) {
               return (
-                <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space}>
+                <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space} suppressHydrationWarning>
                   <CardHide id={widget.id} name={labelFor(widget)} />
                   <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
                     {content}
@@ -538,7 +540,9 @@ export default function Dashboard({
               );
             }
             return (
-              <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={heightStyle} {...space}>
+              // Its span and margins may come from the grid's first layout,
+              // before React (#957): their style isn't React's to compare.
+              <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={heightStyle} {...space} suppressHydrationWarning>
                 {content}
               </Cell>
             );
