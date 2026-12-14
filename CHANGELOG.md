@@ -346,6 +346,10 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **Renaming an integration leaves the others' names alone**: with two
+  unnamed Audiobookshelfs, renaming the first made "Audiobookshelf 2"
+  become "Audiobookshelf", so a second rename meant for it changed the
+  other. The second keeps "Audiobookshelf 2", stored as its name. (#916)
 - **An integration that can't be reached says why**: **Test connection**,
   its card and its alert said only "Couldn't connect" where an app's check
   at the same address says "Connection refused", "Name not found" or "Port

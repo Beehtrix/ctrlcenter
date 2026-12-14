@@ -246,6 +246,23 @@ describe("Integrations: configuring (#586)", () => {
     expect(saves[1].upsert![0].apiKey).toBe(SECRET_PLACEHOLDER);
   });
 
+  // #916: renaming the first of two Audiobookshelfs made the second
+  // "Audiobookshelf", and a second rename meant for it hit the first.
+  it("keeps another's numbered name when a rename would shift it", async () => {
+    const user = userEvent.setup();
+    const abs = (id: string) => integrationSchema.parse({ id, type: "audiobookshelf", url: `http://${id}.lan`, apiKey: SECRET_PLACEHOLDER });
+    mount([abs("abs-a"), abs("abs-b")], <IntegrationsPage snapshot={[]} />);
+    expect(cards()).toEqual(["Audiobookshelf", "Audiobookshelf 2"]);
+    await user.click(screen.getByRole("button", { name: "Configure Audiobookshelf" }));
+    await user.type(within(editorOf("Configure Audiobookshelf")).getByLabelText("Name"), "Books");
+    await waitFor(() => expect(saves.length).toBeGreaterThan(0), { timeout: 2000 });
+    expect(saves[0].upsert).toEqual([
+      expect.objectContaining({ id: "abs-a", name: "Books" }),
+      expect.objectContaining({ id: "abs-b", name: "Audiobookshelf 2", apiKey: SECRET_PLACEHOLDER }),
+    ]);
+    expect(cards()).toEqual(["Books", "Audiobookshelf 2"]);
+  });
+
   it("saves a change by itself, and doesn't send an address that isn't one", async () => {
     const user = userEvent.setup();
     mount();
