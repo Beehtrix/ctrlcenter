@@ -56,7 +56,10 @@ function identity(old: unknown[], value: unknown[], prev: unknown[]): "id" | "ke
 
 // The rows of `raw` the read leaves out though a valid row shares their id
 // (#890), by where each starts in the text: a row whose removal leaves the
-// read as it was. Only rows whose id is repeated are tried.
+// read as it was. Only rows whose id (or, in a list matched by key, key) is
+// repeated are tried. Of rows alike, each of which could go, the first is
+// the one read, so it isn't left out: else a save would write it again
+// beside them, one more at every save.
 function unreadRepeats(raw: string, read: (text: string) => unknown): Set<number> {
   const out = new Set<number>();
   const seqs = (doc: Document) => {
@@ -67,15 +70,23 @@ function unreadRepeats(raw: string, read: (text: string) => unknown): Set<number
   const base = parseDocument(raw);
   let whole: string | undefined;
   seqs(base).forEach((seq, s) => {
-    const ids = seq.items.map((n) => (isMap(n) ? n.get("id") : undefined));
+    const field = seq.items.some((n) => isMap(n) && n.get("id") !== undefined) ? "id" : "key";
+    const ids = seq.items.map((n) => (isMap(n) ? n.get(field) : undefined));
+    const marked = new Map<string, number[]>();
     seq.items.forEach((item, i) => {
       const id = ids[i];
       if (typeof id !== "string" || ids.indexOf(id) === ids.lastIndexOf(id) || !isMap(item) || !item.range) return;
       whole ??= JSON.stringify(read(raw));
       const without = parseDocument(raw);
       seqs(without)[s].items.splice(i, 1);
-      if (JSON.stringify(read(without.toString({ lineWidth: 0 }))) === whole) out.add(item.range[0]);
+      if (JSON.stringify(read(without.toString({ lineWidth: 0 }))) === whole) marked.set(id, [...(marked.get(id) ?? []), i]);
     });
+    for (const [id, at] of marked) {
+      const all = ids.flatMap((x, i) => (x === id ? [i] : []));
+      // Every row of the id could go: they're alike, and the first is read.
+      const kept = at.length === all.length ? at.slice(1) : at;
+      for (const i of kept) out.add((seq.items[i] as YAMLMap).range![0]);
+    }
   });
   return out;
 }
@@ -106,6 +117,11 @@ function apply(
     if (isScalar(node)) return node;
     // Likewise a list or a section that wasn't one (`apps: {}`).
     if (node != null && (Array.isArray(value) ? !isSeq(node) : isPlainObject(value) && !isMap(node))) return node;
+    // And a list the edit left as it read, whole: a row in it the read left
+    // out stays, in lists matched by position too (a status announcement
+    // with no id, a card's item that isn't one), which the pass below can't
+    // tell from a row removed (#890).
+    if (Array.isArray(value) && isSeq(node)) return node;
   }
   if (isPlainObject(value)) {
     if (!isMap(node)) {

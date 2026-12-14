@@ -381,6 +381,33 @@ describe("what the read can't take (#885)", () => {
     expect(after).toContain("builtin: Terminal\n  - { key: mine, name: Mine, hidden: no }\n");
   });
 
+  it("keeps rows alike sharing an id as they are, and a nested list's unread rows, through saves (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      YAML.dump({
+        schemaVersion: 3,
+        settings: { title: "Home", statusAnnouncements: [{ title: "No id" }] },
+        groups: [
+          { id: "g", name: "G" },
+          { id: "g", name: "G" },
+          { id: "h", name: "H" },
+        ],
+        widgets: [{ id: "trips", type: "countdown", items: [{ label: "Trip", date: "2027-01-02" }, 7] }],
+      }),
+      "utf8"
+    );
+    for (const title of ["One", "Two", "Three"]) await config.updateSettings(settingsInput({ title }));
+    const raw = YAML.load(await fs.readFile(configPath, "utf8")) as {
+      settings: { title: string; statusAnnouncements: unknown[] };
+      groups: { id: string }[];
+      widgets: { items: unknown[] }[];
+    };
+    expect(raw.settings.title).toBe("Three");
+    expect(raw.groups.map((g) => g.id)).toEqual(["g", "g", "h"]);
+    expect(raw.settings.statusAnnouncements).toEqual([{ title: "No id" }]);
+    expect(raw.widgets[0].items).toHaveLength(2);
+  });
+
   it("keeps a row that isn't a record, and a list that isn't a list", async () => {
     await fs.writeFile(configPath, `${file}bookmarks: {}\n`.replace('  - { id: three', "  - oops\n  - { id: three"), "utf8");
     await config.readConfigInternal();
