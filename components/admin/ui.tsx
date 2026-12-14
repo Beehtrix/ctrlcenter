@@ -37,6 +37,19 @@ export function Hint({ children }: { children: ReactNode }) {
   return <p className="text-xs text-ink-40">{children}</p>;
 }
 
+// What a field with a limit says once it's reached (#916, #928, #940): it
+// stopped taking what was typed, and cut a pasted name short mid-word,
+// without a word why. Empty, and out of the layout, below the limit; a
+// status, so it's said as it appears.
+export function MaxLengthNote({ value, max }: { value: unknown; max: number | undefined }) {
+  const at = typeof value === "string" && !!max && value.length >= max;
+  return (
+    <span role="status" className="text-xs text-ink-60 empty:hidden">
+      {at ? `It takes up to ${max} characters.` : ""}
+    </span>
+  );
+}
+
 // `ref` reaches the input (React 19 passes it as a prop), for a form that
 // decides where focus starts.
 export function TextField({
@@ -53,6 +66,7 @@ export function TextField({
       <span className={fieldLabelClasses}>{label}</span>
       <input {...props} className={controlClasses} />
       {hint && <span className="text-xs text-ink-40">{hint}</span>}
+      {props.maxLength !== undefined && <MaxLengthNote value={props.value} max={props.maxLength} />}
     </label>
   );
 }

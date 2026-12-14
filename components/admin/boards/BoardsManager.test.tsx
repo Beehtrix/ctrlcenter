@@ -323,6 +323,18 @@ describe("Boards & widgets: the boards (#588)", () => {
     expect(editorOf("Edit Rules")).toBeTruthy();
   });
 
+  it("says when a new board's name reaches its limit (#940)", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "New board" }));
+    const field = screen.getByRole("textbox", { name: "New board's name" });
+    await user.type(field, "x".repeat(59));
+    expect(screen.queryByText(/It takes up to/)).toBeNull();
+    await user.type(field, "yz");
+    expect((field as HTMLInputElement).value).toHaveLength(60);
+    expect(screen.getByText("It takes up to 60 characters.").getAttribute("role")).toBe("status");
+  });
+
   it("makes a new board, which starts empty, and names it in its settings", async () => {
     const user = userEvent.setup();
     mount();
@@ -330,6 +342,8 @@ describe("Boards & widgets: the boards (#588)", () => {
     await user.type(screen.getByRole("textbox", { name: "New board's name" }), "Infra");
     await user.click(screen.getByRole("button", { name: "Add board" }));
     expect(screen.getByRole("tab", { name: "Infra" }).getAttribute("aria-selected")).toBe("true");
+    // Its tab has the focus, which fell to the page with the form (#940).
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Infra" }));
     expect(blocks()).toEqual([]);
     expect(screen.getByText("Nothing is shown on this board yet.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Board settings" }));

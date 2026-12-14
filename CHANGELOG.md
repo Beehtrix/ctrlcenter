@@ -346,6 +346,12 @@ here.
   reason; and "Waiting for the first ping" ran past the card's edge. The rule
   now wraps, and each row gives what its last check got, as it does on a wider
   screen. (#896, #873, #875)
+- **A name that reaches its limit says so**: a board's name, an
+  integration's and an inbound webhook button's stopped at 60 characters,
+  and cut a pasted one short mid-word, without a word why. They say "It
+  takes up to 60 characters." once it's reached. After **Add board** in
+  **Admin → Boards & widgets**, the new board's tab has the keyboard's
+  focus, which fell to the page with the form. (#916, #928, #940)
 - **An animated GIF stays animated when it's uploaded as an icon**: one
   that wasn't square became a still picture of its first frame, without a
   word. In the icon picker, every tile under **Your icons** is square, where

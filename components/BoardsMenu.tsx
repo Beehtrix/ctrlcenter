@@ -12,6 +12,7 @@ import { slugId } from "@/lib/slug";
 import { saveBoards } from "./admin/settingsApi";
 import { useConfirm } from "./admin/Confirm";
 import { useFocusTrap } from "./admin/useFocusTrap";
+import { MaxLengthNote } from "./admin/ui";
 import { diffList } from "@/lib/list-patch";
 import { buttonClasses } from "@/lib/buttons";
 
@@ -278,6 +279,7 @@ export default function BoardsMenu({
                   Rename
                 </button>
               </div>
+              <MaxLengthNote value={rename} max={MAX_NAME} />
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -379,6 +381,7 @@ export default function BoardsMenu({
                     Create
                   </button>
                 </div>
+                <MaxLengthNote value={newName} max={MAX_NAME} />
               </form>
             )}
             {boards.length > 1 && (

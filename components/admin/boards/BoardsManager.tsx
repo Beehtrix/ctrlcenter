@@ -19,7 +19,7 @@ import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
 import { useFeedHealth } from "../FeedHealth";
 import { createWidget, deleteWidget, saveWidget } from "../settingsApi";
-import { DragGrip, Hint, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
+import { DragGrip, Hint, MaxLengthNote, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { useReorder, dropIndicatorClass } from "../useReorder";
 import { INSTANCE_GROUPS } from "../settings/widgets";
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
@@ -176,6 +176,15 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newName, setNewName] = useState<string | null>(null);
+  // A board just added: its tab takes the focus, which fell to the page as
+  // Add board went with its form (#940).
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const focusTab = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusTab.current !== board.id) return;
+    focusTab.current = null;
+    tabsRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
+  }, [board.id]);
   function createBoard() {
     const typed = (newName ?? "").trim();
     if (!typed) return;
@@ -186,6 +195,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     addBoard(typed);
     setNewName(null);
     wanted.current = null;
+    focusTab.current = id;
     setBoardId(id);
   }
 
@@ -329,7 +339,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   return (
     <div className="flex flex-col gap-4">
       <div data-steps-aside className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Boards" className="flex min-w-0 flex-wrap gap-1">
+        <div ref={tabsRef} role="tablist" aria-label="Boards" className="flex min-w-0 flex-wrap gap-1">
           {boards.map((b) => (
             <button
               key={b.id}
@@ -392,6 +402,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               placeholder="Media, Infra, Family…"
               className={controlClasses}
             />
+            <MaxLengthNote value={newName} max={MAX_BOARD_NAME} />
           </label>
           <button type="submit" disabled={!newName.trim()} className={buttonClasses("primary", "sm")}>
             Add board
@@ -426,6 +437,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 placeholder={board.id}
                 className={controlClasses}
               />
+              <MaxLengthNote value={board.name} max={MAX_BOARD_NAME} />
             </label>
             <label className="flex min-w-0 flex-col gap-1.5 text-sm">
               <span className={fieldLabelClasses}>Who can open it</span>
