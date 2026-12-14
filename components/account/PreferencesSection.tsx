@@ -6,7 +6,7 @@ import { ChipGroup } from "@/components/ChipGroup";
 import CitySearch from "@/components/admin/CitySearch";
 import { useConfirm } from "@/components/admin/Confirm";
 import { supportedTimezones } from "@/lib/prefs";
-import { isValidTimeZone } from "@/lib/datetime";
+import { greetingFor, hourIn, isValidTimeZone } from "@/lib/datetime";
 import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
 import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
@@ -157,7 +157,7 @@ export default function PreferencesSection({
           label="Greeting"
           hint={
             <>
-              {accountName ? `Uses your display name: “Good evening, ${accountName}!”. ` : "Uses your display name, once you set one. "}
+              {accountName ? `Uses your display name: “${greetingExample(accountName, timezone, new Date())}”. ` : "Uses your display name, once you set one. "}
               Change it under{" "}
               <button type="button" onClick={onProfile} className="underline underline-offset-2 hover:text-ink-80">
                 Profile
@@ -167,7 +167,7 @@ export default function PreferencesSection({
           }
         />
       ) : (
-        <Row label="Greeting name" hint={`Shown as “Good evening, ${greetingName || "…"}!”`}>
+        <Row label="Greeting name" hint={`Shown as “${greetingExample(greetingName || "…", timezone, new Date())}”`}>
           {/* Trim on blur: the field shows the stored value, so trimming as
               it's typed would eat the space in a two-word name. */}
           <input
@@ -332,4 +332,10 @@ export function zoneHint({ chosen, browser, site, signedIn }: { chosen: string; 
   return signedIn
     ? `${what} None chosen, so this browser's, ${browser}, is used here, and the site's, ${site}, for anything sent to you.`
     : `${what} None chosen, so this browser's, ${browser}, is used.`;
+}
+
+// The greeting as the home page shows it at `now` in the chosen time zone
+// (#1037), so the hints never promise the wrong time of day.
+export function greetingExample(name: string, timezone: string, now: Date): string {
+  return `${greetingFor(hourIn(now, timezone))}, ${name}!`;
 }
