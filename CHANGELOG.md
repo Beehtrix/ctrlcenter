@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Choosing who sees something says when nobody is chosen**: "Admins and the
+  people you choose" with nobody ticked kept it to admins without a word, so
+  applying it to several apps hid them from everyone else. It now says
+  "Nobody chosen yet, so only admins will see it." (#972)
 - **A channel's Quiet hours say outages still come through**: the editor's
   summary read "11:00 PM–7:00 AM for warnings and inbound webhooks", as if the
   channel were quiet then, though a down alert still arrives. It now says so,
