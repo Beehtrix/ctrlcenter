@@ -82,7 +82,7 @@ describe("matchesStatus", () => {
 describe("statusMessage", () => {
   it("names maintenance when nothing is actually down (#293)", () => {
     expect(statusMessage([], 3, ["NAS"])).toBe("NAS is under maintenance");
-    expect(statusMessage([], 3, ["NAS", "Plex"])).toBe("Maintenance in progress");
+    expect(statusMessage([], 3, ["NAS", "Plex"])).toBe("NAS and Plex are under maintenance");
     expect(statusMessage(["Plex"], 3, ["NAS"])).toBe("Plex is down");
   });
   it("reports nothing to check yet", () => {
@@ -103,8 +103,11 @@ describe("statusMessage", () => {
   it("names the single down service", () => {
     expect(statusMessage(["Plex"], 4)).toBe("Plex is down");
   });
-  it("collapses to 'Multiple services down' beyond one", () => {
-    expect(statusMessage(["Plex", "Grafana"], 5)).toBe("Multiple services down");
+  // #917: "Multiple services down" named none.
+  it("names several down, the first two of more than three", () => {
+    expect(statusMessage(["Plex", "Grafana"], 5)).toBe("Plex and Grafana are down");
+    expect(statusMessage(["Plex", "Grafana", "NAS"], 5)).toBe("Plex, Grafana and NAS are down");
+    expect(statusMessage(["Plex", "Grafana", "NAS", "Wiki"], 5)).toBe("Plex, Grafana and 2 more are down");
   });
 });
 

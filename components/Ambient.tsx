@@ -461,16 +461,9 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
         )}
       </div>
       <p className="max-w-[12.5em] text-[length:clamp(0.95rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
-        {/* The names take the second line; without them the words may. */}
-        <span className={down.length > 1 ? "block truncate" : "line-clamp-2"}>{message}</span>
-        {down.length > 1 && <span className="block truncate text-[0.85em] font-normal text-ink-60">{listNames(down)}</span>}
+        {/* The words name what's down (#917), in two lines at most. */}
+        <span className="line-clamp-2">{message}</span>
       </p>
     </div>
   );
-}
-
-// "Plex, Old NAS and 2 more".
-function listNames(names: string[]): string {
-  if (names.length <= 3) return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }

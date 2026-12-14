@@ -438,8 +438,16 @@ export type OutageEntry = {
 export type AppDetail = AppHistory & { outages: OutageEntry[] };
 export type StatusDetailResponse = { generatedAt: number; app: AppDetail };
 
-// The summary line for the status banner / dashboard pill. Names the single down
-// service; collapses to "Multiple services down" beyond one. An incident
+// Names in a line (#917): "Plex", "Plex and Old NAS", "Plex, Old NAS and
+// Grafana", and past three "Plex, Old NAS and 2 more".
+export function listNames(names: string[]): string {
+  if (names.length > 3) return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+// The summary line for the status banner / dashboard pill. Names what's
+// down, the first few of several (#917: "Multiple services down" named
+// none), and what's under maintenance the same way. An incident
 // announcement in force (#767) is the headline while nothing shown is
 // down: it told of an outage under "All systems operational".
 export function statusMessage(
@@ -453,11 +461,11 @@ export function statusMessage(
     if (incidents.length === 1) return incidents[0] || "Incident in progress";
     if (incidents.length > 1) return "Incidents in progress";
     if (maintenanceNames.length === 1) return `${maintenanceNames[0]} is under maintenance`;
-    if (maintenanceNames.length > 1) return "Maintenance in progress";
+    if (maintenanceNames.length > 1) return `${listNames(maintenanceNames)} are under maintenance`;
     return "All systems operational";
   }
   if (downNames.length === 1) return `${downNames[0]} is down`;
-  return "Multiple services down";
+  return `${listNames(downNames)} are down`;
 }
 
 // The one name for an app with no reading yet (#873, #917): a push app

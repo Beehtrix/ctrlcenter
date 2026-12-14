@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **The status line names what's down**: with two or more down, the status
+  page, the home page's status row and the ambient view said "Multiple
+  services down" without saying which. They now say "Plex and Grafana are
+  down", or "Plex, Grafana and 2 more are down", and name what's under
+  maintenance the same way. (#917)
 - **An app waiting for its first check says so, in the same words
   everywhere**: a push app nothing had pinged yet read "Waiting for a check"
   in its editor, "Waiting for the first ping" on Admin → Monitors, "Checking"

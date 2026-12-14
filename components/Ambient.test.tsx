@@ -90,8 +90,7 @@ describe("Ambient", () => {
     expect(screen.getByText("Old NAS is down")).toBeTruthy();
     statuses.map.set("plex", down);
     render(<Ambient data={data()} apps={APPS} />);
-    expect(screen.getByText("Multiple services down")).toBeTruthy();
-    expect(screen.getByText("Plex and Old NAS")).toBeTruthy();
+    expect(screen.getByText("Plex and Old NAS are down")).toBeTruthy();
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -125,10 +124,8 @@ describe("Ambient", () => {
     statuses.map.set("plex", down);
     statuses.map.set("ha", down);
     render(<Ambient data={data()} apps={APPS} />);
-    const words = screen.getByText("Multiple services down");
-    // One line each, where the names take the second.
-    expect(words.className).toContain("truncate");
-    expect(screen.getByText("Plex, Old NAS and Home Assistant").className).toContain("truncate");
+    // The names in the words (#917), kept to two lines.
+    expect(screen.getByText("Plex, Old NAS and Home Assistant are down").className).toContain("line-clamp-2");
   });
 
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {
