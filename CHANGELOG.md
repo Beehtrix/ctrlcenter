@@ -108,6 +108,10 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **The Integrations deck's totals say their second line whole.** At a
+  desktop's width, Library's "grabbed or imported this week" was cut short
+  to "grabbed or imported this …"; it runs to a second line now, as it does
+  on a phone. (#878, #936)
 - **The Integrations page's Open and Configure line up across a row.**
   Beside a taller card, such as one with a chart, a card's buttons sat
   higher, over an empty strip. (#878)

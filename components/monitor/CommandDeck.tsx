@@ -565,10 +565,11 @@ export default function CommandDeck({
                     <span className="mt-0.5 block text-lg font-semibold tracking-tight tabular-nums text-ink-90 max-sm:line-clamp-2 sm:truncate">
                       {v.value}
                     </span>
+                    {/* Two lines at any width: Library's "grabbed or
+                        imported this week" was cut short on a desktop's
+                        four across (#878, #936). */}
                     {v.sub && (
-                      <span
-                        className={`block text-xs max-sm:line-clamp-2 sm:truncate ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}
-                      >
+                      <span className={`line-clamp-2 text-xs ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}
