@@ -169,3 +169,15 @@ describe("ArrDetail", () => {
     expect(within(screen.getByRole("region", { name: /Disk space/ })).getByRole("listitem").textContent).toBe("/tv2.0 TB free of 20 TB90% used");
   });
 });
+
+// #918: "Coming up" and "Disk space" were stretched to their neighbours'
+// height, with a large empty space under their lists.
+describe("ArrDetail's paired cards", () => {
+  it("are each as tall as their own rows", () => {
+    render(<ArrDetail kind="sonarr" data={data} />);
+    for (const name of ["Coming up", "Disk space"]) {
+      const grid = screen.getByRole("region", { name: new RegExp(`^${name}`) }).parentElement!;
+      expect(grid.className, name).toContain("lg:items-start");
+    }
+  });
+});

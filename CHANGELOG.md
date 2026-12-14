@@ -108,6 +108,9 @@ here.
   was marked as chosen, though Default is what the site wears. Default is now
   chosen and previewed from the start, and finishing without picking another
   still changes nothing. (#964)
+- **Sonarr's and Radarr's shorter cards end with their lists.** On a
+  desktop, "Coming up" and "Disk space" were stretched to the height of the
+  card beside them, with a large empty space under their rows. (#918)
 - **An integration's page says in its status when something's wrong.**
   Sonarr's page read "Live" with a green dot while its Health card warned
   that an indexer was unavailable, so nothing could be fetched. The status

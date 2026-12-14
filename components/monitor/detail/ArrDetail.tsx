@@ -251,7 +251,10 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         </Section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Each card as tall as its own rows: stretched to its neighbour's,
+          "Coming up" and "Disk space" ran on with a large empty space under
+          their lists (#918). */}
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Section title="Coming up" description="The next two weeks of the calendar." flush>
           {data.upcoming.length > 0 ? (
             <List>
@@ -307,7 +310,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         </Section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Section
           title="Missing"
           count={data.missingTotal}
