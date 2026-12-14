@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { zoneHint } from "./PreferencesSection";
+import { greetingExample, zoneHint } from "./PreferencesSection";
 
 // What a time zone left unchosen falls back to (#727): the browser's on its
 // own screen, the site's for anything sent.
@@ -19,5 +19,16 @@ describe("zoneHint", () => {
   it("names the site's when the browser's is the same, or unknown", () => {
     expect(zoneHint({ chosen: "", browser: "UTC", site: "UTC", signedIn: true })).toBe(`${what} None chosen, so the site's, UTC, is used.`);
     expect(zoneHint({ chosen: "", browser: "", site: "UTC", signedIn: false })).toBe(`${what} None chosen, so the site's, UTC, is used.`);
+  });
+});
+
+// The greeting hint says the greeting for the chosen time zone (#1037), not
+// always "Good evening".
+describe("greetingExample", () => {
+  it("greets by the hour in the chosen time zone", () => {
+    const now = new Date("2026-12-14T20:00:00Z");
+    expect(greetingExample("Sam", "America/Chicago", now)).toBe("Good afternoon, Sam!");
+    expect(greetingExample("Sam", "Asia/Karachi", now)).toBe("Good night, Sam!");
+    expect(greetingExample("Sam", "UTC", now)).toBe("Good evening, Sam!");
   });
 });
