@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
+import { inPlainWords, isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
@@ -68,30 +68,27 @@ export function useStatuses(): Map<string, AppStatus> | null {
   return useContext(StatusContext);
 }
 
-// Renders a small online/offline dot for an app. Renders nothing when status
-// checks are disabled (no provider) or before the first poll resolves.
+// Renders a small up/down dot for an app. Renders nothing when status
+// checks are disabled (no provider) or before the first poll resolves. It
+// says the state in the status page's words (#917), where it said "Online"
+// and "Offline".
 export function StatusDot({ id }: { id: string }) {
   const statuses = useContext(StatusContext);
   const status = statuses?.get(id);
   if (!status) return null;
 
+  const words = inPlainWords(status);
   const title = status.up
     ? status.warning
-      ? `Online · ${status.warning}`
-      : `Online${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
+      ? `${words} · ${status.warning}`
+      : `${words}${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
     : status.maintenance
-      ? "Under maintenance"
-      : `Offline${status.status ? ` · HTTP ${status.status}` : status.reason ? ` · ${status.reason}` : ""}`;
+      ? words
+      : `${words}${status.status ? ` · HTTP ${status.status}` : status.reason ? ` · ${status.reason}` : ""}`;
   // Up with a warning (a certificate near expiry, #294) shows amber; down for
   // maintenance (#293) a sky ring.
   const warn = status.up && Boolean(status.warning);
-  const label = status.up
-    ? warn
-      ? `Online, ${status.warning}`
-      : "Online"
-    : status.maintenance
-      ? "Under maintenance"
-      : "Offline";
+  const label = warn ? `${words}, ${status.warning}` : words;
 
   return (
     <span

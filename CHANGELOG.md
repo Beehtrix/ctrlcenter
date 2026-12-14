@@ -247,6 +247,10 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **An app's dot on the home page says what the status page says**: pointed
+  at or read aloud, it said "Online" or "Offline", where the status page says
+  "Working", "Working, behind a sign-in", "Not responding", "Unreachable" or
+  "Not working". It now uses those words. (#917)
 - **The status line names what's down**: with two or more down, the status
   page, the home page's status row and the ambient view said "Multiple
   services down" without saying which. They now say "Plex and Grafana are
