@@ -370,6 +370,15 @@ jobs:
             exit 0
           fi
           for issue in $issues; do
+            # Claimed again since the pull request closed (with /assign, as
+            # the comment below invites): theirs again, not freed at the
+            # next pass. The events come oldest first.
+            again=$(gh api --paginate "repos/$GH_REPO/issues/$issue/events?per_page=100" \
+              --jq '.[] | select(.event == "assigned" and .assignee.login == env.AUTHOR) | .created_at' | tail -n 1)
+            if [ -n "$again" ] && [[ "$again" > "$CLOSED_AT" ]]; then
+              echo "#$issue: claimed again since #$PR was closed."
+              continue
+            fi
             gh api -X DELETE "repos/$GH_REPO/issues/$issue/assignees" -f "assignees[]=$AUTHOR" > /dev/null
             gh issue comment "$issue" --body "@$AUTHOR, your pull request #$PR was closed without merging, so this issue is free for anyone again. Comment \`/assign\` if you're still on it."
             echo "#$issue: freed, since #$PR was closed."
@@ -379,8 +388,8 @@ jobs:
             | select(.merged_at == null and .user.type != "Bot"
                 and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
                 and (.closed_at | fromdateiso8601) > (now - 21600))
-            | "\(.number) \(.user.login)"' |
-            while read -r pr author; do
-              PR="$pr" AUTHOR="$author" bash -euo pipefail "$RUNNER_TEMP/free.sh" < /dev/null ||
+            | "\(.number) \(.user.login) \(.closed_at)"' |
+            while read -r pr author closed; do
+              PR="$pr" AUTHOR="$author" CLOSED_AT="$closed" bash -euo pipefail "$RUNNER_TEMP/free.sh" < /dev/null ||
                 echo "::warning::Couldn't look at #$pr's claims to free"
             done
