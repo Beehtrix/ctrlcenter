@@ -299,54 +299,58 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
     counts.channels > 0 && adminPage("alerts"),
   ].filter((p): p is ReturnType<typeof adminPage> => !!p);
   return (
-    <div ref={ref} tabIndex={-1} role="status" className={`${subCardClasses} flex flex-col gap-2 p-4 text-sm outline-none`}>
-      <p className="font-medium text-ink-90">Added {addedLine(counts)}.</p>
-      {counts.layoutNote && <p className="text-ink-70">{counts.layoutNote}</p>}
-      {counts.iconNote && <p className="text-ink-70">{counts.iconNote}</p>}
-      {(places.length > 0 || !!counts.cards) && (
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          {!!counts.cards && (
-            <Link href="/" className="underline underline-offset-2 hover:text-ink-90">
-              Open the home page
+    // What was left behind sits in the box, outside the status: showing
+    // more of it would have a screen reader read the whole note again.
+    <div className={`${subCardClasses} flex flex-col gap-2 p-4 text-sm`}>
+      <div ref={ref} tabIndex={-1} role="status" className="flex flex-col gap-2 outline-none">
+        <p className="font-medium text-ink-90">Added {addedLine(counts)}.</p>
+        {counts.layoutNote && <p className="text-ink-70">{counts.layoutNote}</p>}
+        {counts.iconNote && <p className="text-ink-70">{counts.iconNote}</p>}
+        {(places.length > 0 || !!counts.cards) && (
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            {!!counts.cards && (
+              <Link href="/" className="underline underline-offset-2 hover:text-ink-90">
+                Open the home page
+              </Link>
+            )}
+            {places.map((p) => (
+              <Link key={p.id} href={p.href} className="underline underline-offset-2 hover:text-ink-90">
+                Open {p.label}
+              </Link>
+            ))}
+          </p>
+        )}
+        {/* Where an integration's numbers go on a board (#934): Homepage
+            showed them on each service's card, and nothing said how to get
+            them back. */}
+        {counts.integrations > 0 && (
+          <p className="text-ink-60">
+            To show an integration&apos;s numbers on the home page, add an Integration card for it to a board under{" "}
+            <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("boards").label}
             </Link>
-          )}
-          {places.map((p) => (
-            <Link key={p.id} href={p.href} className="underline underline-offset-2 hover:text-ink-90">
-              Open {p.label}
+            .
+          </p>
+        )}
+        {counts.apps > 0 && !checksOn && (
+          <p className="text-ink-60">
+            Status checks are off, so the apps aren&apos;t checked yet. Turn them on under{" "}
+            <Link href={adminPage("checks").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("checks").label}
             </Link>
-          ))}
-        </p>
-      )}
-      {/* Where an integration's numbers go on a board (#934): Homepage
-          showed them on each service's card, and nothing said how to get
-          them back. */}
-      {counts.integrations > 0 && (
-        <p className="text-ink-60">
-          To show an integration&apos;s numbers on the home page, add an Integration card for it to a board under{" "}
-          <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
-            {adminPage("boards").label}
-          </Link>
-          .
-        </p>
-      )}
-      {counts.apps > 0 && !checksOn && (
-        <p className="text-ink-60">
-          Status checks are off, so the apps aren&apos;t checked yet. Turn them on under{" "}
-          <Link href={adminPage("checks").href} className="underline underline-offset-2 hover:text-ink-90">
-            {adminPage("checks").label}
-          </Link>
-          .
-        </p>
-      )}
-      {counts.channels > 0 && !alertsOn && (
-        <p className="text-ink-60">
-          Alerts are off, so the channels don&apos;t send anything yet. Turn them on under{" "}
-          <Link href={adminPage("alerts").href} className="underline underline-offset-2 hover:text-ink-90">
-            {adminPage("alerts").label}
-          </Link>
-          .
-        </p>
-      )}
+            .
+          </p>
+        )}
+        {counts.channels > 0 && !alertsOn && (
+          <p className="text-ink-60">
+            Alerts are off, so the channels don&apos;t send anything yet. Turn them on under{" "}
+            <Link href={adminPage("alerts").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("alerts").label}
+            </Link>
+            .
+          </p>
+        )}
+      </div>
       {/* What was left behind, such as a Docker socket, said again: the
           reload took the preview's list with it (#914). */}
       {!!counts.left?.length && <Skipped list={counts.left} more={counts.leftMore} open={counts.left.length <= 5} />}

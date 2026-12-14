@@ -221,10 +221,14 @@ describe("Bring in from another dashboard (#544)", () => {
       </ToastProvider>
     );
     const note = await screen.findByRole("status");
-    expect(within(note).getByText(/Not brought in: 1/).closest("details")?.open).toBe(true);
-    expect(note.textContent).toContain("The Docker host local: It's a socket.");
+    // Beside the status, not in it: showing more of it would have a screen
+    // reader read the whole note again.
+    expect(note.textContent).not.toContain("Not brought in");
+    const left = screen.getByText(/Not brought in: 1/).closest("details")!;
+    expect(left.open).toBe(true);
+    expect(left.textContent).toContain("The Docker host local: It's a socket.");
     // Nothing to lose after the reload: the link is the page's own.
-    expect(within(note).getAllByRole("link", { name: "Open Integrations" }).map((l) => l.getAttribute("target"))).toEqual([null, null]);
+    expect(within(left).getByRole("link", { name: "Open Integrations" }).getAttribute("target")).toBeNull();
     sessionStorage.clear();
   });
 
