@@ -14,6 +14,11 @@ here.
 
 ### Fixed
 
+- **A save keeps more of what `config.yaml` couldn't read**: a theme with a
+  mistake in it, and a group, board or integration row with a mistake that
+  shares its id with a valid one, were removed from the file at the next save
+  in the admin. They now stay as written, as an app with a mistake does, so
+  fixing them in the file brings them back. (#890)
 - **Every row `config.yaml` can't read is named**: a theme with a mistake in
   it, and a row of a list inside the settings or inside another entry (an
   alert channel, a status announcement, a search shortcut, a webhook button,

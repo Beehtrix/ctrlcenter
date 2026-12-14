@@ -345,6 +345,42 @@ describe("what the read can't take (#885)", () => {
     ]);
   });
 
+  it("keeps a theme with a mistake, and a row sharing a valid row's id, through a save (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "settings:",
+        "  title: Home",
+        "groups:",
+        "  - { id: g, name: 5 } # the typo",
+        "  - { id: g, name: G }",
+        "  - { id: g, name: G again }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).groups.map((g) => g.name)).toEqual(["G"]);
+    await config.updateSettings(settingsInput({ title: "Renamed" }));
+    let after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Renamed");
+    expect(after).toContain("- { id: g, name: 5 } # the typo");
+    expect(after).toContain("- { id: g, name: G }");
+    expect(after).toContain("- { id: g, name: G again }");
+    // A theme of one's own, the gallery as a save writes it, then a theme
+    // with a mistake in it.
+    await fs.writeFile(configPath, `${after}themes:\n  - { key: dusk, name: Dusk }\n`, "utf8");
+    await config.updateSettings(settingsInput({ title: "Gallery" }));
+    after = await fs.readFile(configPath, "utf8");
+    expect(after.trimEnd().endsWith("builtin: Terminal")).toBe(true);
+    await fs.writeFile(configPath, `${after}  - { key: mine, name: Mine, hidden: no }\n`, "utf8");
+    expect((await config.unreadConfigEntries()).map((e) => e.what)).toContain('themes "mine"');
+    await config.updateSettings(settingsInput({ title: "Again" }));
+    after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Again");
+    expect(after).toContain("builtin: Terminal\n  - { key: mine, name: Mine, hidden: no }\n");
+  });
+
   it("keeps a row that isn't a record, and a list that isn't a list", async () => {
     await fs.writeFile(configPath, `${file}bookmarks: {}\n`.replace('  - { id: three', "  - oops\n  - { id: three"), "utf8");
     await config.readConfigInternal();
