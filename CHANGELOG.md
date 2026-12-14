@@ -43,6 +43,11 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **A setup step in `config.yaml` that isn't one no longer loses the setup**:
+  with `setupStep` set to 9, -1 or a word, the home page's "Setup isn't
+  finished" line went and the guided setup couldn't be opened, with only
+  the server's log saying why. It's now read as the nearest step, or the
+  first, and the setup carries on from there. (#910)
 - **Setup reads a name written after an address, and says what it added
   once**: in the apps step, "http://10.0.0.7 NAS" was skipped as "not an
   address", and an address pasted twice was left out without a word, so

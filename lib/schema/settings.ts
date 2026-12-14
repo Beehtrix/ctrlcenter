@@ -27,6 +27,14 @@ export const mcpSchema = z.object({ enabled: z.boolean().catch(false).default(fa
 
 export const MAX_SITE_URL = 2000;
 
+// A stored setup step that isn't one, as the nearest one that is (#910):
+// 9 is the last, -1 or "abc" the first. An empty value is none.
+function setupStepOf(value: unknown): number | undefined {
+  if (value === null) return undefined;
+  if (typeof value !== "number" || Number.isNaN(value)) return 0;
+  return Math.min(4, Math.max(0, Math.trunc(value)));
+}
+
 export const settingsSchema = z.object({
   title: z.string().default("Home"),
   favicon: z.string().default(""),
@@ -89,8 +97,16 @@ export const settingsSchema = z.object({
   setupComplete: z.boolean().default(false),
   // How far the setup got, while it's under way (#681): the step it resumes
   // at after a reload, and the mark that it was started, so an app it added
-  // doesn't end it. Dropped once the setup is finished or skipped.
-  setupStep: z.number().int().min(0).max(4).optional(),
+  // doesn't end it. Dropped once the setup is finished or skipped. One that
+  // isn't a step (9, -1, "abc") still marks a setup started: read as the
+  // nearest step, or the first, where leaving it out lost the setup (#910).
+  setupStep: z
+    .number()
+    .int()
+    .min(0)
+    .max(4)
+    .optional()
+    .catch(({ value }) => setupStepOf(value)),
   // Signing in through a provider (#504). Private wholesale from a visitor;
   // edited through /api/sign-in only, never the settings save, so it is
   // left out of the input below.

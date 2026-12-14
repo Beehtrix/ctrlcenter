@@ -23,6 +23,19 @@ describe("needsSetup", () => {
     expect(needsSetup({ ...started, settings: { ...started.settings, setupComplete: true } })).toBe(false);
   });
 
+  // #910: a step that isn't one was left out of the read, and the setup,
+  // which had added apps, could no longer be reached.
+  it("stays reachable with a stored step that isn't one", () => {
+    const apps = [{ id: "a", name: "A", url: "https://a.test" }];
+    for (const [stored, read] of [[9, 4], [-1, 0], ["abc", 0], [2.5, 2]] as const) {
+      const config = configSchema.parse({ settings: { setupStep: stored }, apps });
+      expect(config.settings.setupStep).toBe(read);
+      expect(needsSetup(config)).toBe(true);
+    }
+    // An empty value is no step: with apps, a config written by hand.
+    expect(needsSetup(configSchema.parse({ settings: { setupStep: null }, apps }))).toBe(false);
+  });
+
   it("never shows to an upgraded 2.x install, apps or none", () => {
     for (const apps of [[], [{ id: "a", name: "A", url: "https://a.test" }]]) {
       const upgraded = configSchema.parse(migrateV2toV3({ schemaVersion: 2, settings: {}, apps }).value);
