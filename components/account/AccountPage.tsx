@@ -318,7 +318,8 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
               <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl">{account.name || account.id}</h1>
               <div className="flex flex-wrap items-center gap-2.5 text-sm text-ink-60">
                 <span>
-                  <span className="font-mono">{account.id}</span> · {account.role}
+                  {/* The role as its chip says it (#1054). */}
+                  <span className="font-mono">{account.id}</span> · {account.role === "admin" ? "Admin" : "Member"}
                 </span>
                 {synced && syncState !== "saved" ? (
                   <span

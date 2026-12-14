@@ -135,7 +135,7 @@ export default function PreferencesSection({
   const place = location.isDefault
     ? location.label
       ? `The site's: ${location.label}`
-      : "The site's"
+      : "The site's location"
     : placeLine(location) || `${location.latitude.toFixed(2)}, ${location.longitude.toFixed(2)}`;
 
   return (
