@@ -38,7 +38,14 @@ describe("Uptime Kuma's backup (#544)", () => {
   const p = readImport([{ name: "Uptime_Kuma_Backup.json", text: BACKUP }], { icons }, nothing);
 
   it("is recognised", () => {
-    expect(p.files).toEqual([{ name: "Uptime_Kuma_Backup.json", as: "Uptime Kuma backup" }]);
+    // What its ping checks need is said once, not on each (#874).
+    expect(p.files).toEqual([
+      {
+        name: "Uptime_Kuma_Backup.json",
+        as: "Uptime Kuma backup",
+        notes: ["Its ping check needs CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add."],
+      },
+    ]);
   });
 
   it("makes each monitor an app checked the same way, in its group", () => {
@@ -51,7 +58,10 @@ describe("Uptime Kuma's backup (#544)", () => {
       // check doesn't, so a redirect counts as up too (#657).
       check: { monitor: true, checkType: "http", expectStatus: "200-299, 401, 300-399", interval: 1, timeout: 48, retries: 2 },
     });
-    expect(by.get("Plex")?.note).toBeUndefined();
+    // Said, on an HTTP check too (#874).
+    expect(by.get("Plex")?.note).toBe(
+      "Uptime Kuma followed redirects to the page they lead to; CtrlCenter reads the address itself, so a redirect (300-399) counts as up too."
+    );
     expect(by.get("No redirects")?.check.expectStatus).toBe("200-299");
     expect(by.get("Wiki")).toMatchObject({ group: "Uptime Kuma", check: { checkType: "keyword", keyword: "Welcome", interval: 5 } });
     expect(by.get("Wiki")?.note).toMatch(/followed redirects/);
@@ -64,7 +74,7 @@ describe("Uptime Kuma's backup (#544)", () => {
     expect(by.get("Odd API")?.note).toMatch(/beyond CtrlCenter's.*paused/);
     expect(by.get("SSH")).toMatchObject({ url: "http://10.0.0.5", check: { checkType: "tcp", port: 22 } });
     expect(by.get("Router")).toMatchObject({ url: "http://192.168.1.1", check: { checkType: "icmp" } });
-    expect(by.get("Router")!.note).toMatch(/NET_RAW/);
+    expect(by.get("Router")!.note).toBeUndefined();
     expect(p.skipped.map((s) => s.what)).toEqual(["Backups", "Database", "Down is up", "Matrix"]);
     // Each a check, on no board (#662).
     expect(p.apps.every((a) => a.onBoards === false)).toBe(true);
@@ -242,5 +252,65 @@ describe("Uptime Kuma's certificate expiry and long intervals", () => {
   it("says when an interval is cut to an hour", () => {
     expect(p.apps[2].check.interval).toBe(60);
     expect(p.apps[2].note).toMatch(/every 120 minutes.*every 60/);
+  });
+});
+
+// #874: what the preview changed without saying.
+describe("Uptime Kuma's monitors, said as they come in", () => {
+  const read = (monitors: Record<string, unknown>[], files: { name: string; text: string }[] = []) =>
+    readImport([...files, { name: "kuma.json", text: JSON.stringify({ version: "1.23.16", notificationList: [], monitorList: monitors }) }], { icons }, nothing);
+
+  it("says when an interval under a minute, or between minutes, is rounded", () => {
+    const [fast, odd, even] = read([
+      { id: 1, name: "Fast", type: "http", url: "https://f.lan", interval: 20, active: 1 },
+      { id: 2, name: "Odd", type: "http", url: "https://o.lan", interval: 150, active: 1 },
+      { id: 3, name: "Even", type: "http", url: "https://e.lan", interval: 120, active: 1 },
+    ]).apps;
+    expect(fast.check.interval).toBe(1);
+    expect(fast.note).toBe("Uptime Kuma checked it every 20 seconds; CtrlCenter counts in minutes, so it's every minute.");
+    expect(odd.note).toBe("Uptime Kuma checked it every 2 min 30 s; CtrlCenter counts in minutes, so it's every 3 min.");
+    expect(even.note).toBeUndefined();
+  });
+
+  it("says when a timeout or retries are more than a check takes", () => {
+    const [long] = read([{ id: 1, name: "Long", type: "port", hostname: "10.0.0.1", port: 22, timeout: 120, maxretries: 9, active: 1 }]).apps;
+    expect(long.check).toMatchObject({ timeout: 60, retries: 5 });
+    expect(long.note).toBe("Uptime Kuma gave it 120 seconds to answer; CtrlCenter gives a check 60 at most. Uptime Kuma retried it 9 times; CtrlCenter retries 5 at most.");
+  });
+
+  it("checks a JSON query with no expected value for its field, not for an empty one", () => {
+    const [watts] = read([{ id: 1, name: "Power", type: "json-query", url: "https://p.lan/api", jsonPath: "watts", expectedValue: "", active: 1 }]).apps;
+    expect(watts.check).toMatchObject({ checkType: "json", jsonQuery: "$.watts" });
+    expect(watts.note).toMatch(/expected no value, so it's up while the field is there/);
+  });
+
+  it("names CtrlCenter's own DNS probe once", () => {
+    const [dns] = read([{ id: 1, name: "Resolver", type: "dns", hostname: "example.com", dns_resolve_type: "MX", dns_resolve_server: "1.1.1.1", active: 1 }]).apps;
+    expect(dns.note).toBe("Uptime Kuma asked this server for example.com's MX record; CtrlCenter asks for its addresses instead, and shows whether the server answers.");
+  });
+
+  it("cuts a long name at a word, with an ellipsis", () => {
+    const long = "The reverse proxy in front of every internal service we run at home, watched closely";
+    const [app] = read([{ id: 1, name: long, type: "http", url: "https://rp.lan", active: 1 }]).apps;
+    expect(app.name).toBe("The reverse proxy in front of every internal service we run at home, watched…");
+    expect(app.name.length).toBeLessThanOrEqual(80);
+  });
+
+  it("says each of many ping checks' need once", () => {
+    const pings = Array.from({ length: 3 }, (_, i) => ({ id: i + 1, name: `Host ${i}`, type: "ping", hostname: `10.0.0.${i + 1}`, active: 1 }));
+    const p = read(pings);
+    expect(p.files[0].notes).toEqual(["Its 3 ping checks need CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add."]);
+    expect(p.apps.every((a) => a.note === undefined)).toBe(true);
+  });
+
+  // The persona audit (#874): Kuma's check took the place of Homepage's
+  // ping, and only where it came from was said.
+  it("says when Kuma's check takes the place of another file's", () => {
+    const services = "- Media:\n    - Jellyfin:\n        href: http://192.168.1.20:8096\n        ping: 192.168.1.21\n";
+    const p = read([{ id: 1, name: "Jellyfin", type: "http", url: "http://192.168.1.20:8096", active: 1 }], [{ name: "services.yaml", text: services }]);
+    expect(p.apps).toHaveLength(1);
+    expect(p.apps[0].check.checkType).toBe("http");
+    expect(p.apps[0].note).toMatch(/^Its HTTP check comes from Jellyfin, in place of the Ping \(ICMP\) check the other file gave it\./);
+    expect(p.apps[0].note).not.toMatch(/pinged/);
   });
 });

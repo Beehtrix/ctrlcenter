@@ -173,6 +173,19 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **Importing an Uptime Kuma backup says what changes on the way in.** The
+  preview says why accepted codes gain 300-399 on every kind of check, not
+  only keyword and JSON ones; shows the codes a check starts with when
+  Kuma named none, how long a check waits before giving up, and a JSON
+  query's path; and says when an interval under a minute (or between
+  minutes) is rounded, and when a timeout or retries are more than a check
+  takes. A JSON query with no expected value checks that its field is
+  there, where it came in as `== ""` and down. A DNS monitor for
+  `example.com` no longer names it twice. That ping checks need NET_RAW is
+  said once under the file, not on every ping row. Long names from any
+  dashboard are cut at a word with "…", not mid-word. When a Kuma check
+  takes the place of another file's (Homepage's ping, say), the preview
+  says the other check is dropped. (#874)
 - **Bringing in Homepage's Docker hosts picks only what can come in, and
   remembers what didn't.** No more integrations start picked than fit,
   where all of them were and each had to be unpicked by hand; a host

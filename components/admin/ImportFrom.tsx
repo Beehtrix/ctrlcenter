@@ -8,7 +8,7 @@ import { SERVICE_META } from "@/lib/services/ids";
 import { CHANNEL_LABELS } from "@/lib/alert-channels";
 import type { CheckType } from "@/lib/status";
 import type { AlertType } from "@/lib/schema/alerts";
-import { BINARY_IMPORT, IMPORTED_ICON, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
+import { BINARY_IMPORT, IMPORTED_ICON, IMPORT_UP_OK, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
 import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import { Button, Card, TextArea, subCardClasses } from "./ui";
 import { useToast } from "./Toast";
@@ -45,6 +45,8 @@ const CHECK_WORDS: Record<CheckType, string> = {
   push: "push",
   tls: "certificate check",
 };
+// The checks whose answer has a status code to be up on.
+const CODED = new Set<CheckType>(["http", "keyword", "json"]);
 const FORMAT_WORDS: Record<AlertType, string> = { generic: "Webhook", discord: "Discord", slack: "Slack", ntfy: "ntfy" };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -61,13 +63,17 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
         ? `port ${c.port} checked`
         : c.checkType === "dns" && c.dnsName
           ? `DNS check for ${c.dnsName}`
-          : CHECK_WORDS[c.checkType];
-    // What the check brings with it (#779): its codes, how often, retries,
-    // and a certificate watch.
+          : c.checkType === "json" && c.jsonQuery
+            ? `JSON query ${c.jsonQuery}`
+            : CHECK_WORDS[c.checkType];
+    // What the check brings with it (#779): its codes, how often, how long
+    // it waits, retries, and a certificate watch. Codes the source didn't
+    // name are the ones it starts with, said too (#874).
     const settings = c.monitor
       ? [
-          c.expectStatus ? `up on ${c.expectStatus}` : "",
+          c.expectStatus ? `up on ${c.expectStatus}` : CODED.has(c.checkType) ? `up on ${IMPORT_UP_OK}` : "",
           c.interval ? `every ${plural(c.interval, "min", "min")}` : "",
+          c.timeout ? `gives up after ${c.timeout} s` : "",
           c.retries ? plural(c.retries, "retry", "retries") : "",
           c.certWarnDays ? "certificate watched" : "",
         ]

@@ -301,6 +301,40 @@ describe("Bring in Uptime Kuma's checks (#662)", () => {
     expect(within(apps).getByText("router.lan · Uptime Kuma · ping · not on boards")).toBeTruthy();
   });
 
+  // #874: the codes a check starts with when the source named none, a
+  // check's timeout and a JSON query's path weren't shown.
+  it("shows the codes a check starts with, its timeout, and a JSON query", async () => {
+    const check = (ref: string, name: string, c: ImportPreview["apps"][number]["check"]) => ({
+      ref,
+      name,
+      subtitle: "",
+      url: `http://${name.toLowerCase()}.lan`,
+      icon: "",
+      group: "Uptime Kuma",
+      check: c,
+      onBoards: false,
+    });
+    previewed = {
+      ...PREVIEW,
+      apps: [
+        check("app:0", "Site", { monitor: true, checkType: "http", timeout: 48 }),
+        check("app:1", "Power", { monitor: true, checkType: "json", jsonQuery: "$.watts" }),
+      ],
+      integrations: [],
+    };
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "kuma");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    expect(within(apps).getByText("site.lan · Uptime Kuma · HTTP check · up on 200-399 · gives up after 48 s · not on boards")).toBeTruthy();
+    expect(within(apps).getByText("power.lan · Uptime Kuma · JSON query $.watts · up on 200-399 · not on boards")).toBeTruthy();
+  });
+
   it("says nothing of boards for apps that are tiles", async () => {
     const user = userEvent.setup();
     render(

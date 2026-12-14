@@ -303,8 +303,14 @@ function foldApps(apps: ImportedApp[]): ImportedApp[] {
   // A DNS check for a name of its own (#780) watches that name, not the
   // server at the address, so it doesn't go onto the server's tile.
   const folds = (a: ImportedApp) => !(a.check.checkType === "dns" && a.check.dnsName);
-  const takeCheck = (board: ImportedApp, mon: ImportedApp) =>
-    withNote({ ...board, check: mon.check }, `Its ${checkLabel(mon.check)} comes from ${mon.name}.${mon.note ? ` ${mon.note}` : ""}`);
+  // A check the board's app had is replaced, and said (#874): Kuma's took
+  // the place of Homepage's ping without a word. The app's note was about
+  // that check, so it goes with it.
+  const takeCheck = (board: ImportedApp, mon: ImportedApp) => {
+    const instead = board.check.monitor ? `, in place of the ${checkLabel(board.check)} the other file gave it` : "";
+    const kept = instead ? { ...board, note: undefined } : board;
+    return withNote({ ...kept, check: mon.check }, `Its ${checkLabel(mon.check)} comes from ${mon.name}${instead}.${mon.note ? ` ${mon.note}` : ""}`);
+  };
   for (const app of apps) {
     if (app.onBoards !== false) {
       if (out.some((k) => k.onBoards !== false && sameName(k.name, app.name) && sameAddress(at(k), at(app)))) continue;

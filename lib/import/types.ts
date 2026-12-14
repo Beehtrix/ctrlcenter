@@ -124,6 +124,11 @@ export const MAX_IMPORT_BOOKMARKS = 2000;
 export const MAX_IMPORT_INTEGRATIONS = 50;
 export const MAX_IMPORT_CHANNELS = 50;
 
+// The codes an imported app is up on when its source named none: a success
+// or a redirect, as one added by hand starts (#710). The preview says so
+// (#874).
+export const IMPORT_UP_OK = "200-399";
+
 export const emptyItems = (): ImportItems => ({ apps: [], bookmarks: [], integrations: [], channels: [], skipped: [] });
 
 // The groups the board apps are in, in the order they came (#778): a card

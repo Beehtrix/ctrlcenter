@@ -5,10 +5,10 @@
 import { parseJsonQuery } from "../json-query";
 import { DNS_PROBE_NAME, isDnsName, type CheckType } from "../status";
 import { CHECK_MAX_MINUTES } from "../schema/apps-bookmarks";
-import { iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
+import { cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems, type ImportedChannel } from "./types";
 
-type Read = { as: string; items: ImportItems };
+type Read = { as: string; items: ImportItems; notes: string[] };
 
 const int = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -21,10 +21,14 @@ const hostAddress = (host: string): string | null => webAddress(`http://${host.i
 // path carries over; anything cleverer doesn't. Kuma compares the answer
 // as text, so an expected true, null or number is written bare, to match
 // the JSON value (#657): quoted, "true" never equals a JSON true.
+// With no expected value, the path alone, which holds while the field is
+// there and not empty (#874): `== ""` held only for an empty one, and came
+// in down.
 function jsonQueryOf(path: string, expected: string): string | null {
   if (!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*|\[\d+\])*$/.test(path)) return null;
+  const at = path.startsWith("$") ? path : `$.${path}`;
   const bare = /^(true|false|null|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?)$/.test(expected);
-  const query = `${path.startsWith("$") ? path : `$.${path}`} == ${bare ? expected : JSON.stringify(expected)}`;
+  const query = expected === "" ? at : `${at} == ${bare ? expected : JSON.stringify(expected)}`;
   return "error" in parseJsonQuery(query) ? null : query;
 }
 
@@ -32,17 +36,24 @@ export function readUptimeKuma(doc: unknown, ctx: ReadContext): Read | null {
   if (!isObject(doc) || !Array.isArray(doc.monitorList)) return null;
   const out = emptyItems();
   const monitors = doc.monitorList.filter(isObject);
-  const groups = new Map(monitors.filter((m) => m.type === "group").map((m) => [m.id, text(m.name, 60)]));
+  const groups = new Map(monitors.filter((m) => m.type === "group").map((m) => [m.id, groupName(m.name, ctx)]));
   for (const m of monitors) {
     if (m.type === "group") continue;
     monitor(m, groups, out, ctx);
   }
   for (const n of Array.isArray(doc.notificationList) ? doc.notificationList.filter(isObject) : []) notification(n, out);
-  return { as: "Uptime Kuma backup", items: out };
+  // What every ping check needs, said once rather than on each of them
+  // (#874).
+  const pings = out.apps.filter((a) => a.check.checkType === "icmp").length;
+  const notes =
+    pings > 0
+      ? [`${pings === 1 ? "Its ping check needs" : `Its ${pings} ping checks need`} CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add.`]
+      : [];
+  return { as: "Uptime Kuma backup", items: out, notes };
 }
 
 function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: ImportItems, ctx: ReadContext) {
-  const name = text(m.name, 80);
+  const name = cutText(m.name, 80);
   if (!name) return;
   const type = text(m.type, 40);
   const skip = (why: string) => out.skipped.push({ what: name, why });
@@ -65,21 +76,32 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
       if (codes.length > 0) extra.expectStatus = follows ? withRedirects(codes.join(", ")) : codes.join(", ");
       // Kuma's certificate expiry warning, at CtrlCenter's 14 days (#779).
       if (m.expiryNotification === true && url && /^https:/i.test(url)) extra.certWarnDays = 14;
-      if (follows && type !== "http") {
-        notes.push("Uptime Kuma followed redirects; CtrlCenter reads the address itself, so if it redirects, check the address it lands on.");
-      }
       if (type === "keyword") {
         if (m.invertKeyword === true) return skip("It's up when its keyword is missing, and CtrlCenter's keyword check is up when it's there.");
         extra.keyword = text(m.keyword, 500);
       }
+      let queryNote = "";
       if (type === "json-query") {
-        const query = jsonQueryOf(text(m.jsonPath, 500), text(m.expectedValue, 200));
+        const expected = text(m.expectedValue, 200);
+        const query = jsonQueryOf(text(m.jsonPath, 500), expected);
         if (query) {
           checkType = "json";
           extra.jsonQuery = query;
           delete extra.expectStatus;
-        } else notes.push("Its JSON query is beyond CtrlCenter's, so it's checked over HTTP: write the query on its Monitoring section.");
+          if (expected === "") queryNote = "Uptime Kuma expected no value, so it's up while the field is there and not empty.";
+        } else queryNote = "Its JSON query is beyond CtrlCenter's, so it's checked over HTTP: write the query on its Monitoring section.";
       }
+      // Why the codes gained 300-399, on every kind of check that has them
+      // (#874), and for a page's words or a JSON answer, where to point it.
+      const redirects = follows && extra.expectStatus !== undefined && extra.expectStatus !== codes.join(", ");
+      if (follows && type !== "http") {
+        notes.push(
+          `Uptime Kuma followed redirects; CtrlCenter reads the address itself, so${redirects ? " a redirect (300-399) counts as up too, and" : ""} if it redirects, check the address it lands on.`
+        );
+      } else if (redirects) {
+        notes.push("Uptime Kuma followed redirects to the page they lead to; CtrlCenter reads the address itself, so a redirect (300-399) counts as up too.");
+      }
+      if (queryNote) notes.push(queryNote);
       if (m.ignoreTls === true) notes.push("Uptime Kuma ignored its certificate's errors; CtrlCenter doesn't.");
       break;
     }
@@ -91,9 +113,9 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
       break;
     }
     case "ping":
+      // What ping needs is said once, under the file (#874).
       url = host ? hostAddress(host) : null;
       checkType = "icmp";
-      notes.push("A ping check needs CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add.");
       break;
     case "dns": {
       // Kuma asks a resolver (the first it lists) for the monitor's name;
@@ -112,7 +134,12 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
       const address = kind === "A" || kind === "AAAA" || kind === "CNAME";
       if (host && isDnsName(host) && address) extra.dnsName = host;
       else if (host && !address) {
-        notes.push(`Uptime Kuma asked this server for ${host}'s ${kind} record; CtrlCenter asks for addresses, so it asks for ${DNS_PROBE_NAME} and shows whether the server answers.`);
+        notes.push(
+          // CtrlCenter's own probe name is named once (#874).
+          host.toLowerCase() === DNS_PROBE_NAME
+            ? `Uptime Kuma asked this server for ${host}'s ${kind} record; CtrlCenter asks for its addresses instead, and shows whether the server answers.`
+            : `Uptime Kuma asked this server for ${host}'s ${kind} record; CtrlCenter asks for addresses, so it asks for ${DNS_PROBE_NAME} and shows whether the server answers.`
+        );
       } else if (host) {
         notes.push(`Uptime Kuma asked this server for ${host}, which isn't a name CtrlCenter can look up, so it asks for ${DNS_PROBE_NAME} and shows whether the server answers.`);
       } else notes.push(`CtrlCenter asks this server for ${DNS_PROBE_NAME}, so it shows whether the server answers.`);
@@ -133,6 +160,16 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
   if (minutes && minutes > CHECK_MAX_MINUTES) {
     notes.push(`Uptime Kuma checked it every ${minutes} minutes; CtrlCenter checks at least hourly, so it's every ${CHECK_MAX_MINUTES}.`);
   }
+  // Rounded to a minute as a long one is cut, and said as that is (#874).
+  if (interval && interval > 0 && interval % 60 !== 0 && (!minutes || minutes <= CHECK_MAX_MINUTES)) {
+    const every = Math.max(1, Math.min(CHECK_MAX_MINUTES, Math.round(interval / 60)));
+    notes.push(
+      `Uptime Kuma checked it every ${interval < 120 ? `${interval} seconds` : `${Math.floor(interval / 60)} min ${interval % 60} s`}; CtrlCenter counts in minutes, so it's every ${every === 1 ? "minute" : `${every} min`}.`
+    );
+  }
+  // What CtrlCenter can't take as it was, said (#874).
+  if (timeout && timeout > 60) notes.push(`Uptime Kuma gave it ${timeout} seconds to answer; CtrlCenter gives a check 60 at most.`);
+  if (retries !== null && retries > 5) notes.push(`Uptime Kuma retried it ${retries} times; CtrlCenter retries 5 at most.`);
   const check: ImportCheck = {
     monitor: m.active !== 0 && m.active !== false,
     checkType,
@@ -173,7 +210,7 @@ function notification(n: Record<string, unknown>, out: ImportItems) {
   } catch {
     // An unreadable config is skipped below.
   }
-  const name = text(n.name, 80) || text(c.name, 80) || "Notification";
+  const name = cutText(n.name, 80) || cutText(c.name, 80) || "Notification";
   const type = text(c.type, 40).toLowerCase();
   const channel = (ch: Omit<ImportedChannel, "ref" | "name">) => out.channels.push({ ref: "", name, ...ch });
   switch (type) {

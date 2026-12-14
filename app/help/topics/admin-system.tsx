@@ -365,8 +365,10 @@ export function Backup() {
             exports. HTTP, keyword, JSON query, port, ping and DNS monitors
             become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
-            shown in the preview, in the group Kuma had them in (or{" "}
-            <em>Uptime Kuma</em>). They come in as checks alone, with{" "}
+            shown in the preview, which says where one can&apos;t come as it
+            was: a redirect Kuma followed counts as up, and an interval under
+            a minute is a minute. They come in the group Kuma had them in (or{" "}
+            <em>Uptime Kuma</em>), as checks alone, with{" "}
             <strong>On boards</strong> off, so a router&apos;s ping doesn&apos;t
             become a tile; turn it on for any you want on a board. A monitor
             for an app you already have, or one another file brings, by its

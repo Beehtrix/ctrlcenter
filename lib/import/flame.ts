@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { iconFor, text, webAddress, type ReadContext } from "./common";
+import { cutText, groupName, iconFor, text, webAddress, type ReadContext } from "./common";
 import { isZip, readZip, ZipError } from "./zip";
 import { IMPORTED_ICON, MAX_ICON_BYTES, MAX_IMPORT_ICONS, MAX_IMPORT_ICON_TOTAL, dataAddress, iconKey, sniffImage } from "./icons";
 import { MAX_IMPORT_APPS, MAX_IMPORT_BOOKMARKS, emptyItems, type ImportItems } from "./types";
@@ -195,7 +195,7 @@ export function readFlame(data: FlameData, ctx: ReadContext): FlameRead {
   };
 
   for (const app of data.apps) {
-    const name = text(app.name, 80);
+    const name = cutText(app.name, 80);
     if (!name) continue;
     const url = flameAddress(app.url);
     if (!url) {
@@ -221,7 +221,7 @@ export function readFlame(data: FlameData, ctx: ReadContext): FlameRead {
   // "Bookmarks".
   const categories = new Map<string, { name: string; public: boolean }>();
   for (const c of data.categories) {
-    const name = text(c.name, 60);
+    const name = text(c.name, Infinity) ? groupName(c.name, ctx) : "";
     if (name) categories.set(String(c.id), { name, public: isPublic(c.isPublic) });
   }
   const order = [...categories.keys()];
@@ -229,7 +229,7 @@ export function readFlame(data: FlameData, ctx: ReadContext): FlameRead {
     (a, b) => (order.indexOf(String(a.categoryId)) + 1 || Infinity) - (order.indexOf(String(b.categoryId)) + 1 || Infinity)
   );
   for (const b of sorted) {
-    const name = text(b.name, 80);
+    const name = cutText(b.name, 80);
     if (!name) continue;
     const url = flameAddress(b.url);
     if (!url) {
