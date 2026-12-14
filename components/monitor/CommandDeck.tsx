@@ -594,7 +594,7 @@ export default function CommandDeck({
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block text-sm text-ink-85" title={p.message}>
+                  <span className="line-clamp-2 text-sm text-ink-85" title={p.message}>
                     {/* The icon's color says how bad; a screen reader hears it (#518). */}
                     <span className="sr-only">{p.tone === "down" ? "Critical: " : "Warning: "}</span>
                     {p.message}
