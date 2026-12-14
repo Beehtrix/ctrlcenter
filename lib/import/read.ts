@@ -8,7 +8,7 @@ import { readDashy, readHeimdall, readHomer } from "./dashboards";
 import { readBookmarksHtml } from "./bookmarks-html";
 import { readUptimeKuma } from "./uptime-kuma";
 import { FLAME_APPS, openFlame, readFlame } from "./flame";
-import { MAX_GROUPS } from "../schema/groups";
+import { MAX_GROUPS, MAX_GROUP_NAME } from "../schema/groups";
 import { MAX_INTEGRATIONS } from "../schema/integrations";
 import { hostOf, sameAddress, type ReadContext } from "./common";
 import { SERVICE_META } from "../services/ids";
@@ -32,8 +32,9 @@ import {
 
 // A reader: what the parsed file is and holds, or null when it isn't its
 // source's. `raw` is the file's text, for the formats that aren't JSON or
-// YAML.
-type Reader = (doc: unknown, ctx: ReadContext, raw: string) => { as: string; items: ImportItems } | null;
+// YAML. `notes`: what the admin should know about the file as a whole, said
+// once rather than on every row.
+type Reader = (doc: unknown, ctx: ReadContext, raw: string) => { as: string; items: ImportItems; notes?: string[] } | null;
 // Each recognises its own by a shape the others don't share.
 const READERS: Reader[] = [
   (doc, ctx) => readUptimeKuma(doc, ctx),
@@ -49,21 +50,67 @@ const READERS: Reader[] = [
 // starts out: YAML reads it as nothing at all.
 const EMPTY = Symbol("empty");
 
+// A file that's JSON or YAML but breaks somewhere, and why.
+class Unreadable {
+  constructor(readonly why: string) {}
+}
+
 function parse(text: string): unknown {
   const t = text.trim();
   if (t === "") return EMPTY;
   if (t.startsWith("<")) return null;
+  // As it stands, so a line is counted as the file counts it; JSON allows
+  // no byte-order mark.
+  const src = text.replace(/^\uFEFF/, "");
+  let json: unknown;
   try {
-    return JSON.parse(t);
-  } catch {
+    return JSON.parse(src);
+  } catch (e) {
     // Not JSON: YAML, of which JSON is a part.
+    json = e;
   }
   try {
-    return YAML.load(t) ?? EMPTY;
-  } catch {
-    return undefined;
+    return YAML.load(src) ?? EMPTY;
+  } catch (e) {
+    return new Unreadable(unreadable(src, json, e));
   }
 }
+
+const lineAt = (text: string, at: number) => text.slice(0, at).split("\n").length;
+const sentence = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/[.\s]+$/, "")}`;
+
+// Where a file that's neither JSON nor YAML as it stands breaks, and why
+// (#900, #874): it was "not JSON, YAML or a bookmark file", which sent the
+// admin looking for another file rather than the line to mend. One that
+// starts as JSON does is read as JSON; one that ends too soon was most
+// likely cut off.
+function unreadable(text: string, json: unknown, yaml: unknown): string {
+  const y = yaml as { reason?: unknown; mark?: { line?: unknown } };
+  const yamlLine = typeof y?.mark?.line === "number" ? y.mark.line + 1 : null;
+  if (/^\s*[[{]/.test(text)) {
+    const m = json instanceof Error ? json.message : "";
+    const at = Number(/at position (\d+)/.exec(m)?.[1] ?? NaN);
+    if (/end of JSON input/i.test(m) || at >= text.trimEnd().length) return "It's JSON, but it ends too soon: it may have been cut off.";
+    const line = Number.isFinite(at) ? lineAt(text, at) : yamlLine;
+    const why = sentence(m.replace(/\s+in JSON at position[\s\S]*$/, "").replace(/,\s*"[\s\S]*is not valid JSON$/, ""));
+    return line ? `It's JSON, but line ${line} can't be read: ${why}.` : "It's JSON, but it can't be read.";
+  }
+  const reason = typeof y?.reason === "string" ? sentence(y.reason) : "";
+  if (yamlLine === null || !reason) return "It's YAML, but it can't be read.";
+  return `It's YAML, but line ${yamlLine} can't be read: ${reason}.`;
+}
+
+// A file's notes for the groups whose names were cut to fit (#900).
+function cutGroupsNote(cut: Set<string>): string[] {
+  const names = [...cut];
+  if (names.length === 0) return [];
+  const listed = names.slice(0, 3).map((n) => `“${n}”`).join(", ");
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  return [`A group's name is ${MAX_GROUP_NAME} characters at most, so ${names.length === 1 ? "one is" : `${names.length} are`} cut short: ${listed}${more}.`];
+}
+
+const isEmpty = (items: ImportItems) =>
+  items.apps.length + items.bookmarks.length + items.integrations.length + items.channels.length + items.skipped.length === 0;
 
 // What's there already, to mark the items like it. `groups`: the groups'
 // names, to tell which an import would add.
@@ -114,32 +161,38 @@ export function readImport(files: ImportFile[], ctx: ReadContext, have: Existing
       if (!opened) return { name: f.name, as: null, error: "It isn't a file CtrlCenter can import." };
       if ("error" in opened) return { name: f.name, as: null, error: opened.error };
       try {
-        const r = readFlame(opened.data, ctx);
+        const cutGroups = new Set<string>();
+        const r = readFlame(opened.data, { ...ctx, cutGroups });
         add(r.items);
         Object.assign(icons, r.icons);
         if (r.items.apps.length > 0) cardFor = FLAME_APPS;
-        return { name: f.name, as: r.as, ...(r.notes.length ? { notes: r.notes } : {}) };
+        const notes = [...r.notes, ...cutGroupsNote(cutGroups)];
+        return { name: f.name, as: r.as, ...(notes.length ? { notes } : {}) };
       } catch {
         return { name: f.name, as: null, error: "Something in it couldn't be read." };
       }
     }
     const doc = parse(f.text);
-    if (doc === undefined) return { name: f.name, as: null, error: "It isn't JSON, YAML or a bookmark file." };
+    if (doc instanceof Unreadable) return { name: f.name, as: null, error: doc.why };
     if (doc === EMPTY) return { name: f.name, as: null, error: "There's nothing in it to bring in: it's empty, or only comments." };
     // An HTML file is read from its text alone.
     for (const reader of READERS) {
       // A reader that trips on a file fails that file alone, not the
       // whole preview (#657).
       let r: ReturnType<Reader>;
+      const cutGroups = new Set<string>();
       try {
-        r = reader(doc, ctx, f.text);
+        r = reader(doc, { ...ctx, cutGroups }, f.text);
       } catch {
         return { name: f.name, as: null, error: "Something in it couldn't be read." };
       }
       if (!r) continue;
       add(r.items);
       if (r.as === "Homepage services") r.items.apps.forEach((a) => homepageApps.add(a));
-      return { name: f.name, as: r.as };
+      // A file with nothing in it to bring in says so (#874): an empty
+      // backup showed nothing but the held button.
+      const notes = [...(r.notes ?? []), ...cutGroupsNote(cutGroups), ...(isEmpty(r.items) ? ["There's nothing in it to bring in."] : [])];
+      return { name: f.name, as: r.as, ...(notes.length ? { notes } : {}) };
     }
     return { name: f.name, as: null, error: "It isn't a file CtrlCenter can import." };
   });

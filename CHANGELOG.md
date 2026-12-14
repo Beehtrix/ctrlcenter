@@ -173,6 +173,16 @@ here.
   page, a long name was cut short with room to spare: AdGuard Home's
   "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
   second line now. (#877, #918)
+- **A Homepage file with an empty group, a broken line or long names comes
+  in.** A group with nothing under it refused the whole `services.yaml`;
+  now it's skipped and the rest comes in. A file that breaks on one line
+  was called "not JSON, YAML or a bookmark file"; now the preview says it's
+  YAML or JSON and which line can't be read, and that a JSON file that ends
+  too soon (an Uptime Kuma backup, say) may have been cut off. A group's
+  name longer than a group's 60 characters is cut at a word, without a
+  bracket left open, and the preview says so. Groups inside a group come in
+  after it, in the file's order, where the inner one came first. (#900,
+  #874, #914)
 - **My account offers Save now only with a change to send**: under Look,
   Preferences and Your dashboard it was always on, and pressed with nothing
   waiting, or with more than an account keeps, it did nothing you could

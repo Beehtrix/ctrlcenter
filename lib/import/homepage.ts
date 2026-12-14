@@ -6,7 +6,7 @@
 // bookmarks.
 import { SERVICE_META, type ServiceId } from "../services/ids";
 import { LITE_CATALOG } from "../services/catalog";
-import { HTTP_CHECK, UNCHECKED, hasPlaceholder, hostOf, iconFor, isObject, secretValue, text, webAddress, type ReadContext } from "./common";
+import { HTTP_CHECK, UNCHECKED, cutText, groupName, hasPlaceholder, hostOf, iconFor, isObject, secretValue, text, webAddress, type ReadContext } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 // Homepage's service widgets CtrlCenter has an integration for.
@@ -68,8 +68,11 @@ export function homepageKind(doc: unknown): "services" | "bookmarks" | "widgets"
   if (entries.some((e) => e === null)) return null;
   const values = (entries as Entry[]).map(([, v]) => v);
   if (values.every((v) => isObject(v) || v === null)) return "widgets";
-  if (!values.every(Array.isArray)) return null;
-  const items = (values as unknown[][]).flat().map(entryOf);
+  // A group with nothing under it (`- Empty group:`) has nothing to bring
+  // in, and leaves the rest to come in (#900).
+  const lists = values.filter((v) => v !== null);
+  if (!lists.every(Array.isArray)) return null;
+  const items = (lists as unknown[][]).flat().map(entryOf);
   if (items.length === 0 || items.some((e) => e === null)) return null;
   return (items as Entry[]).every(([, v]) => isBookmark(v)) ? "bookmarks" : "services";
 }
@@ -84,7 +87,7 @@ export function readHomepage(doc: unknown, ctx: ReadContext): { as: string; item
     return { as: "Homepage widgets", items: out };
   }
   const budget = { left: MAX_ENTRIES };
-  for (const [group, list] of entries) walk(text(group, 60), list as unknown[], out, ctx, 0, budget);
+  for (const [group, list] of entries) if (Array.isArray(list)) walk(groupName(group, ctx), list, out, ctx, 0, budget);
   return { as: kind === "services" ? "Homepage services" : "Homepage bookmarks", items: out };
 }
 
@@ -95,18 +98,22 @@ const MAX_DEPTH = 8;
 const MAX_ENTRIES = 5000;
 
 // A group's entries: services, bookmarks, or groups inside it, whose own
-// names are used (CtrlCenter's groups don't nest).
+// names are used (CtrlCenter's groups don't nest). The groups inside come
+// after the group's own entries, so the groups come in the order the file
+// names them, the outer first (#900).
 function walk(group: string, list: unknown[], out: ImportItems, ctx: ReadContext, depth: number, budget: { left: number }) {
   if (depth > MAX_DEPTH) return;
+  const inner: [unknown, unknown[]][] = [];
   for (const item of list) {
-    if (budget.left-- <= 0) return;
+    if (budget.left-- <= 0) break;
     const e = entryOf(item);
     if (!e) continue;
-    const [name, v] = [text(e[0], 80), e[1]];
+    const [name, v] = [cutText(e[0], 80), e[1]];
     if (isBookmark(v)) bookmark(name, group, (v as Record<string, unknown>[])[0], out, ctx);
-    else if (Array.isArray(v)) walk(name, v, out, ctx, depth + 1, budget);
+    else if (Array.isArray(v)) inner.push([e[0], v]);
     else if (isObject(v)) service(name, group, v, out, ctx);
   }
+  for (const [name, v] of inner) walk(groupName(name, ctx), v, out, ctx, depth + 1, budget);
 }
 
 function bookmark(name: string, group: string, b: Record<string, unknown>, out: ImportItems, ctx: ReadContext) {
@@ -218,7 +225,7 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
   out.integrations.push({
     ref: "",
     type,
-    name: service.toLowerCase() === label.toLowerCase() ? "" : service.slice(0, 60),
+    name: service.toLowerCase() === label.toLowerCase() ? "" : cutText(service, 60),
     url,
     username: byKey ? "" : user.value,
     password: byKey ? "" : pass.value,

@@ -253,12 +253,73 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
-  it("says when a file can't be read at all", () => {
+  // #900: a broken line said "not JSON, YAML or a bookmark file", though
+  // it was YAML.
+  it("says which line of a YAML file can't be read", () => {
     expect(read([{ name: "x.yaml", text: "a: [unclosed" }]).files[0]).toEqual({
       name: "x.yaml",
       as: null,
-      error: "It isn't JSON, YAML or a bookmark file.",
+      error: "It's YAML, but line 1 can't be read: unexpected end of the stream within a flow collection.",
     });
+    const broken = "\n- Media:\n    - Plex:\n        href: http://plex.lan\n        description: Movies: and shows\n    - Sonarr:\n        href: http://sonarr.lan\n";
+    expect(read([{ name: "services.yaml", text: broken }]).files[0].error).toBe(
+      "It's YAML, but line 5 can't be read: bad indentation of a mapping entry."
+    );
+  });
+
+  // #900: an empty group refused the whole file.
+  it("skips a group with nothing in it, and brings the rest", () => {
+    const yaml = "- Empty group:\n- Media:\n    - Plex:\n        href: http://plex.lan\n    - Nothing here:\n";
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.files).toEqual([{ name: "services.yaml", as: "Homepage services" }]);
+    expect(p.apps.map((a) => [a.name, a.group])).toEqual([["Plex", "Media"]]);
+  });
+
+  // #900: the inner group came in ahead of its parent.
+  it("brings nested groups in the file's order, the outer first", () => {
+    const yaml = `
+- Nested:
+    - Inner group:
+        - Sonarr:
+            href: http://sonarr.lan
+    - Plex:
+        href: http://plex.lan
+- Last:
+    - Radarr:
+        href: http://radarr.lan
+    - Second inner:
+        - Lidarr:
+            href: http://lidarr.lan
+`;
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.apps.map((a) => [a.name, a.group])).toEqual([
+      ["Plex", "Nested"],
+      ["Sonarr", "Inner group"],
+      ["Radarr", "Last"],
+      ["Lidarr", "Second inner"],
+    ]);
+    expect(p.layoutGroups).toEqual(["Nested", "Inner group", "Last", "Second inner"]);
+  });
+
+  // #900: a long group name was cut mid-phrase, an open bracket kept, and
+  // nothing said.
+  it("cuts a long group's name at a word, and says so", () => {
+    const yaml = `
+- Things we run in the basement rack behind the water heater (garage, left side):
+    - Plex:
+        href: http://plex.lan
+    - A group inside with a name well past what CtrlCenter keeps for one:
+        - Sonarr:
+            href: http://sonarr.lan
+`;
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.apps.map((a) => a.group)).toEqual([
+      "Things we run in the basement rack behind the water heater…",
+      "A group inside with a name well past what CtrlCenter keeps…",
+    ]);
+    expect(p.files[0].notes).toEqual([
+      "A group's name is 60 characters at most, so 2 are cut short: “Things we run in the basement rack behind the water heater…”, “A group inside with a name well past what CtrlCenter keeps…”.",
+    ]);
   });
 });
 
