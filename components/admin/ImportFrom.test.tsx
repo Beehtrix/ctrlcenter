@@ -202,7 +202,9 @@ describe("Bring in from another dashboard (#544)", () => {
     const [kind, nas, secure] = within(integrations).getAllByRole("checkbox") as HTMLInputElement[];
     expect([kind.checked, nas.checked, secure.checked]).toEqual([true, true, false]);
     const skipped = screen.getByText(/Not brought in: 1/).closest("details")!;
-    expect(within(skipped).getByRole("link", { name: "Open Integrations" }).getAttribute("href")).toBe("/admin/integrations");
+    // In a new tab: here it would leave the files and the picks behind.
+    const link = within(skipped).getByRole("link", { name: "Open Integrations in a new tab" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/admin/integrations", "_blank"]);
     await user.click(screen.getByRole("button", { name: "Add 1 item" }));
     await screen.findByText(/Reloading/);
     expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toMatchObject({ left: [left], leftMore: 0 });
@@ -221,6 +223,8 @@ describe("Bring in from another dashboard (#544)", () => {
     const note = await screen.findByRole("status");
     expect(within(note).getByText(/Not brought in: 1/).closest("details")?.open).toBe(true);
     expect(note.textContent).toContain("The Docker host local: It's a socket.");
+    // Nothing to lose after the reload: the link is the page's own.
+    expect(within(note).getAllByRole("link", { name: "Open Integrations" }).map((l) => l.getAttribute("target"))).toEqual([null, null]);
     sessionStorage.clear();
   });
 

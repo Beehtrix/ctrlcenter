@@ -153,10 +153,17 @@ function layoutLeftOut(p: ImportPreview, picked: Set<string>): string {
 const LEFT_KEPT = 20;
 
 // An admin page where what was left behind can be set up by hand (#914).
-function PageLink({ page }: { page: NonNullable<ImportPreview["skipped"][number]["page"]> }) {
+// From the preview it opens in a new tab: here, it would leave the files
+// read and the picks behind without a word.
+function PageLink({ page, newTab }: { page: NonNullable<ImportPreview["skipped"][number]["page"]>; newTab: boolean }) {
   const p = adminPage(page);
-  return (
-    <Link href={p.href} className="underline underline-offset-2 hover:text-ink-90">
+  const classes = "underline underline-offset-2 hover:text-ink-90";
+  return newTab ? (
+    <a href={p.href} target="_blank" rel="noopener noreferrer" className={classes}>
+      Open {p.label} in a new tab
+    </a>
+  ) : (
+    <Link href={p.href} className={classes}>
       Open {p.label}
     </Link>
   );
@@ -187,7 +194,8 @@ function ShowRest({ left, firstId, onShow }: { left: number; firstId: string; on
 }
 
 // What wasn't brought in, and why: in the preview, and after the reload.
-function Skipped({ list, more = 0, open }: { list: ImportPreview["skipped"]; more?: number; open: boolean }) {
+// `newTab`: its links open in a new tab, from a preview not yet added.
+function Skipped({ list, more = 0, open, newTab = false }: { list: ImportPreview["skipped"]; more?: number; open: boolean; newTab?: boolean }) {
   const id = useId();
   const [whole, setWhole] = useState(false);
   const shown = whole ? list : list.slice(0, FIRST_ROWS);
@@ -201,7 +209,7 @@ function Skipped({ list, more = 0, open }: { list: ImportPreview["skipped"]; mor
             {s.page && (
               <>
                 {" "}
-                <PageLink page={s.page} />
+                <PageLink page={s.page} newTab={newTab} />
               </>
             )}
           </li>
@@ -751,7 +759,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             </label>
           )}
           {/* Open, so what's left out isn't missed above Add (#779). */}
-          {preview.skipped.length > 0 && <Skipped list={preview.skipped} open />}
+          {preview.skipped.length > 0 && <Skipped list={preview.skipped} open newTab />}
           {integrationsOver > 0 ? (
             <p role="status" className="text-sm text-status-warning">
               {preview.integrationRoom > 0
