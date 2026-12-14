@@ -160,6 +160,9 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   const { days, daily, busy, reading, hasWeek, quiet, coming, filled, leaving, staying, stage, bare, layout } =
     from === given ? fresh : read(data, forecast, now, timezone);
 
+  // Which calendar is still being read, for the week and Coming up to say.
+  const readingWhat = data.eventsReading ?? "the calendar";
+
   // Each panel by a name of its own. Those that stay are named first, so
   // one that's leaving takes no name from them.
   const named = [...filled.filter((p) => !leaving(p)), ...filled.filter(leaving)];
@@ -170,7 +173,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
       case "news":
         return { id: p.id, node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} /> };
       case "comingUp":
-        return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} /> };
+        return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
       case "note":
         return { id: p.id, node: <NotePanel id={p.id} label={label} title={p.title} content={p.content} /> };
       case "numbers":
@@ -299,7 +302,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
         <Stage
           week={
             hasWeek
-              ? (large, held) => <Week days={days} forecast={daily} current={forecast?.current} large={large} reading={reading} held={held} fill={bare} />
+              ? (large, held) => <Week days={days} forecast={daily} current={forecast?.current} large={large} reading={reading ? readingWhat : null} held={held} fill={bare} />
               : null
           }
           weekKey={days.map((d) => `${d.iso}:${d.events.length}`).join()}

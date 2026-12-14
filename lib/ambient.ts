@@ -258,7 +258,10 @@ export type AmbientData = {
   // A calendar that has never answered is still being read (#892): the
   // week and Coming up keep their places and say so, where the week used
   // to look quiet and everything under it moved when the events came.
+  // `eventsReading` is which, for them to say: "the calendar", or "one of
+  // the calendars" where the others have answered.
   eventsPending?: boolean;
+  eventsReading?: string;
   // What couldn't be read, each in a few words ("Can't read the calendar"),
   // said under the clock in place of an empty box.
   troubles: string[];

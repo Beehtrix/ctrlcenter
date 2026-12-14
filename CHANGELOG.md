@@ -464,6 +464,10 @@ here.
   a name is read apart from it too: "Found on your servers 21", not
   "Found on your servers21", and a status page's "Uptime over 90d 99.9%
   since Dec 13". (#977)
+- **A kiosk's week says which calendar it's still reading**: with two
+  calendars on the board and one slow to answer, the week listed the first
+  one's events with "Reading the calendar…" under them, as if it had none.
+  It now says "Reading one of the calendars…". (#903)
 - **A kiosk's ambient view asks for app status only when it can show it**:
   with a favorites row on the board and status checks on, the tablet asked
   the server for it every minute even when none of the apps it could pin was

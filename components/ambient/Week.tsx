@@ -227,7 +227,7 @@ export default function Week({
   forecast,
   current,
   large = false,
-  reading = false,
+  reading: what = null,
   held = false,
   fill = false,
 }: {
@@ -241,8 +241,10 @@ export default function Week({
   large?: boolean;
   // Its calendar hasn't answered yet: it says so, where today's events will
   // be, and stands as tall as an ordinary week (#904: it kept the most a
-  // week could take, half the screen, with one small line in it).
-  reading?: boolean;
+  // week could take, half the screen, with one small line in it). What's
+  // being read: "the calendar", or "one of the calendars" where the others
+  // have answered, whose events it lists meanwhile (#903).
+  reading?: string | null;
   // Its events are in, and its box is as tall as it stood without them
   // (#926): it's fitted to that, and again if that's let go.
   held?: boolean;
@@ -250,6 +252,7 @@ export default function Week({
   fill?: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
+  const reading = what !== null;
   const counts = days.map((d) => d.events.length);
   const fit = useFit(list, `${large}|${held}|${fill}|${current ? 1 : 0}|${days.map((d) => `${d.iso}:${d.events.length}:${forecast.has(d.iso) ? 1 : 0}`).join()}`, counts, large);
   // Each day's events a page at a time, as many to a page as to any other.
@@ -412,7 +415,7 @@ export default function Week({
                 // Said where today's events will be, with the room a column's
                 // take under it (READING_ROOM, above).
                 <p data-ambient-reading className="min-w-0 flex-1 leading-snug text-ink-60 wall-wide:min-h-[4.425em] wall-wide:flex-none">
-                  Reading the calendar…
+                  Reading {what}…
                 </p>
               )}
             </li>

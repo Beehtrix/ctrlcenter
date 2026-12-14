@@ -55,13 +55,26 @@ export function NewsPanel({
 
 // What's coming up: each with how far off it is, and its date. With
 // nothing in it, it's on show only while its calendar is read and for the
-// turn after (#904), and says which.
-export function ComingUpPanel({ id, label, items, pending = false }: { id: string; label: string; items: ComingUp[]; pending?: boolean }) {
+// turn after (#904), and says which: `reading` is what's being read ("the
+// calendar", "one of the calendars").
+export function ComingUpPanel({
+  id,
+  label,
+  items,
+  pending = false,
+  reading: what = "the calendar",
+}: {
+  id: string;
+  label: string;
+  items: ComingUp[];
+  pending?: boolean;
+  reading?: string;
+}) {
   return (
     <Panel id={id} title="Coming up" label={label} columns="12em" pending={pending && items.length === 0}>
       {/* On a phone, the room of two things coming up, each with its date
           under it (#904: the panels under it moved when they came). */}
-      {items.length === 0 && (pending ? reading("the calendar", "min-h-[5.75em] wall:min-h-0") : <li className={`${item} leading-snug text-ink-60`}>Nothing after this week</li>)}
+      {items.length === 0 && (pending ? reading(what, "min-h-[5.75em] wall:min-h-0") : <li className={`${item} leading-snug text-ink-60`}>Nothing after this week</li>)}
       {items.map((c, i) => (
         <li key={i} className={item}>
           <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">{c.label}</p>

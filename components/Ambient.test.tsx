@@ -585,6 +585,16 @@ describe("Ambient: the rest of the board (#847)", () => {
     expect(screen.getByText("Nothing on this week")).toBeTruthy();
   });
 
+  // The review of #892 (#903): with one of two calendars late, the week
+  // listed the other's events over "Reading the calendar…".
+  it("says which calendar is still being read where another has answered", () => {
+    render(<Ambient data={data({ eventsPending: true, eventsUnsure: true, eventsReading: "one of the calendars" })} apps={APPS} />);
+    const week = screen.getByRole("region", { name: "The week ahead" });
+    expect(within(week).getByText("Lunch")).toBeTruthy();
+    expect(within(week).getByText("Reading one of the calendars…")).toBeTruthy();
+    expect(screen.queryByText("Reading the calendar…")).toBeNull();
+  });
+
   it("keeps a feed's panel while it's still being read", () => {
     const late = { kind: "news" as const, id: "late", title: "Late news", items: [], pending: true };
     const { rerender } = render(<Ambient data={bare({ panels: [late] })} apps={APPS} />);

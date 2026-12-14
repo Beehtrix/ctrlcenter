@@ -109,6 +109,15 @@ function calendarTrouble(unread: number, of: number): string | null {
   return unread === 1 ? "Can't read one of the calendars" : `Can't read ${unread} of the calendars`;
 }
 
+// What's still being read, the same way: "the calendar", or "one of the
+// calendars" where the rest have answered (#903: with one of two late, the
+// week listed the other's events over "Reading the calendar…").
+function calendarReading(pending: number, of: number): string | null {
+  if (pending === 0) return null;
+  if (pending === of) return of === 1 ? "the calendar" : "the calendars";
+  return pending === 1 ? "one of the calendars" : `${pending} of the calendars`;
+}
+
 export async function loadAmbient({
   settings,
   widgets,
@@ -210,6 +219,7 @@ export async function loadAmbient({
   const troubles: string[] = [];
   const unread = calendarTrouble(lists.filter((l) => l && l.value === null).length, lists.length);
   if (unread) troubles.push(unread);
+  const reading = calendarReading(lists.filter((l) => l === undefined).length, lists.length);
 
   const countdowns: AmbientCountdown[] = of("countdown", parts.countdowns).flatMap((c) => c.items.map(({ label, date }) => ({ label, date })));
   const clocks = of("worldClocks", parts.worldClocks)
@@ -289,7 +299,7 @@ export async function loadAmbient({
     events: read.length > 0 ? events : null,
     ...(read.length > 0 && read.length < lists.length ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.
-    ...(lists.some((l) => l === undefined) ? { eventsPending: true } : {}),
+    ...(reading ? { eventsPending: true, eventsReading: reading } : {}),
     // Once each: two untitled feeds that fail both say "Can't read the news".
     troubles: [...new Set(troubles)],
     ...(late ? { late: true } : {}),

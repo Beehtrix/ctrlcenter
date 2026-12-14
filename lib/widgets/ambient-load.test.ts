@@ -398,8 +398,10 @@ describe("loadAmbient: a deadline for each source", () => {
     expect(first.late).toBe(true);
     expect(first.events?.map((e) => e.summary)).toEqual(["Dinner", "Shared"]);
     expect(first.eventsUnsure).toBe(true);
-    // It's still being read, which the week says (#892).
+    // It's still being read, which the week says (#892): one of the two,
+    // whose other's events are there (#903).
     expect(first.eventsPending).toBe(true);
+    expect(first.eventsReading).toBe("one of the calendars");
     expect(first.troubles).toEqual([]);
     expect(first.panels.map((p) => p.kind)).toEqual(["comingUp", "note"]);
     // The read went on. Still out, the next page joins it and asks no twice.
@@ -413,6 +415,7 @@ describe("loadAmbient: a deadline for each source", () => {
         expect(next.events?.map((e) => e.summary)).toEqual(["Late lunch", "Dinner", "Shared"]);
         expect(next.eventsUnsure).toBeUndefined();
         expect(next.eventsPending).toBeUndefined();
+        expect(next.eventsReading).toBeUndefined();
       },
       { timeout: 5_000 }
     );
@@ -420,7 +423,7 @@ describe("loadAmbient: a deadline for each source", () => {
 
   it("goes without a lone calendar that's late, and doesn't call the week quiet", async () => {
     const data = await slowCalendar().alone();
-    expect(data).toMatchObject({ late: true, events: null, eventsPending: true, troubles: [] });
+    expect(data).toMatchObject({ late: true, events: null, eventsPending: true, eventsReading: "the calendar", troubles: [] });
     // Coming up keeps its place for what the calendar will bring.
     expect(data.panels).toEqual([{ kind: "comingUp", id: "ambient.coming-up" }]);
   });
