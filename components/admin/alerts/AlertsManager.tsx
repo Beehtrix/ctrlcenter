@@ -23,8 +23,10 @@ import { blankChannel, channelLine, channelSummaries, lastDelivery, newChannelPr
 import DeliveryLog from "./DeliveryLog";
 
 // Each channel's recent deliveries (#567), read from the server and read
-// again every 30 seconds while the page is open. Null until the first read.
-function useDeliveryLogs(): Record<string, ChannelLog> | null {
+// again every 30 seconds while the page is open, and at once after a Send
+// test (#875), which the old read kept "Trying again since…" over. Null
+// until the first read.
+function useDeliveryLogs(): { logs: Record<string, ChannelLog> | null; reload: () => void } {
   const [logs, setLogs] = useState<Record<string, ChannelLog> | null>(null);
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -37,8 +39,9 @@ function useDeliveryLogs(): Record<string, ChannelLog> | null {
       // The rows read without it; the next poll tries again.
     }
   }, []);
-  usePolling(load, 30_000);
-  return logs;
+  const refresh = usePolling(load, 30_000);
+  const reload = useCallback(() => void refresh(), [refresh]);
+  return { logs, reload };
 }
 
 // The alert channels (#589): a list, each channel opening into the shared
@@ -62,7 +65,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
   const channels = alerts.channels;
   const toast = useToast();
   const confirm = useConfirm();
-  const logs = useDeliveryLogs();
+  const { logs, reload: reloadLogs } = useDeliveryLogs();
   // When each delivery was, in the admin's own zone, named where it isn't
   // the site's (#747). Quiet hours keep the site's clock, as they say.
   const { timezone: timeZone, zoneTag } = useLocalePrefs();
@@ -173,6 +176,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 saving={state.dirty || state.save === "saving"}
                 formatLabel={alertTypeLabel}
                 urlPlaceholder={alertUrlPlaceholder}
+                onTested={reloadLogs}
               />
             ),
           },

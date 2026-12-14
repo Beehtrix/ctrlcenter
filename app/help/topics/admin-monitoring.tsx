@@ -424,8 +424,9 @@ export function Alerts() {
           listed on the Overview under <strong>Needs attention</strong>, and
           Alerts carries a count in the sidebar, until a delivery gets
           through: once it&apos;s fixed, <strong>Send test</strong> clears
-          it. So is a channel that&apos;s switched on but missing what it
-          needs to send, such as a chat ID.
+          it, and a test that gets through sends what was waiting for the
+          channel within a minute. So is a channel that&apos;s switched on
+          but missing what it needs to send, such as a chat ID.
         </P>
       </Part>
       <Part title="Quiet hours">

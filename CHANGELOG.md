@@ -247,6 +247,14 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **Send test keeps your place and shows what it did**: pressing it dropped
+  the keyboard's focus to the top of the page, and the channel's Recent
+  deliveries kept reading "Trying again since…" until the page was reloaded,
+  though the test had gone through. The focus stays on the button, the
+  deliveries are read again as soon as the test is done, and the Help says a
+  test that gets through sends what was waiting for the channel. The same
+  buttons that test a calendar, a feed or an integration keep the focus too.
+  (#875)
 - **A channel's test alert says it's a test**: Send test arrived as "🔴
   CtrlCenter test alert is down" under "Service down", which read like a real
   outage to whoever else gets the channel's alerts. It now reads "🔔

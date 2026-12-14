@@ -60,6 +60,7 @@ export function ChannelDestination({
   stored = true,
   formatLabel,
   urlPlaceholder,
+  onTested,
 }: PaneProps & {
   // The Send test goes through the stored channel, so it waits out a save.
   saving: boolean;
@@ -67,6 +68,8 @@ export function ChannelDestination({
   stored?: boolean;
   formatLabel: Record<AlertType, string>;
   urlPlaceholder: Record<AlertType, string>;
+  // After a Send test, for the page to read the channel's deliveries again.
+  onTested?: () => void;
 }) {
   const missing = missingFields(ch);
   const smtp = (patch: Partial<AlertChannel["smtp"]>) => onChange({ smtp: { ...ch.smtp, ...patch } });
@@ -92,7 +95,7 @@ export function ChannelDestination({
       <ChannelFields ch={ch} onChange={onChange} smtp={smtp} formatLabel={formatLabel} urlPlaceholder={urlPlaceholder} />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {stored && <AlertTest channel={ch.id} ready={missing.length === 0} saving={saving} ariaLabel={`Send test from ${name}`} />}
+        {stored && <AlertTest channel={ch.id} ready={missing.length === 0} saving={saving} ariaLabel={`Send test from ${name}`} onSent={onTested} />}
         {missing.length > 0 && <p className="text-xs text-status-warning">Add {andList(missing)} to start sending.</p>}
       </div>
     </>

@@ -49,4 +49,23 @@ describe("TestConnectionButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "Test" }));
     expect(await screen.findByText("✗ Unexpected response")).toBeTruthy();
   });
+
+  // #875: the button was disabled while it worked, which dropped the focus
+  // to the page.
+  it("keeps the focus on the button while it works, and after", async () => {
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (answer = r))));
+    render(<Probe />);
+    const button = screen.getByRole("button", { name: "Test" });
+    await userEvent.click(button);
+    expect(button.textContent).toBe("Testing…");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    // A second press while it works sends nothing more.
+    await userEvent.click(button);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    answer(new Response(JSON.stringify({ ok: true })));
+    await screen.findByText("✓ Works");
+    expect(document.activeElement).toBe(button);
+  });
 });
