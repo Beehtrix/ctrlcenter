@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A channel's Quiet hours say outages still come through**: the editor's
+  summary read "11:00 PM–7:00 AM for warnings and inbound webhooks", as if the
+  channel were quiet then, though a down alert still arrives. It now says so,
+  as the channel's row does. (#973)
 - **A check's detail says what it contacts, for every kind**: under Check
   configuration, a ping no longer shows a port it doesn't use, a JSON check
   shows the whole address it requests and the status it expects, a TLS check

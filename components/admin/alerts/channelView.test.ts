@@ -66,8 +66,8 @@ describe("a channel's quiet hours", () => {
   const quiet = (over: Record<string, unknown> = {}) => ch({ quiet: { enabled: true, ...over } });
 
   it("says the window, what it holds and what becomes of that", () => {
-    expect(quietLine(quiet())).toBe("11:00 PM–7:00 AM for warnings and inbound webhooks, then a summary");
-    expect(quietLine(quiet({ drop: true }))).toBe("11:00 PM–7:00 AM for warnings and inbound webhooks, then nothing");
+    expect(quietLine(quiet())).toBe("11:00 PM–7:00 AM for warnings and inbound webhooks, then a summary; outages still come through");
+    expect(quietLine(quiet({ drop: true }))).toBe("11:00 PM–7:00 AM for warnings and inbound webhooks, then nothing; outages still come through");
     expect(quietLine(quiet({ hold: ["security", "outages"] }))).toBe("11:00 PM–7:00 AM for outages and security notices, then a summary");
   });
 

@@ -54,13 +54,16 @@ const hasQuiet = (q: QuietHours): boolean => q.enabled && q.hold.length > 0 && q
 const heldLine = (q: QuietHours): string =>
   q.hold.length >= HELD.length ? "everything" : andList(HELD.filter((h) => q.hold.includes(h.kind)).map((h) => h.label));
 
-// Its quiet hours (#541), in a few words: the window, what it holds, and
-// what becomes of that. "Off" while there are none, or none that hold
+// Its quiet hours (#541), in a few words: the window, what it holds, what
+// becomes of that, and that outages come through when they aren't held. "Off" while there are none, or none that hold
 // anything.
 export function quietLine(ch: AlertChannel): string {
   const q = ch.quiet;
   if (!hasQuiet(q)) return "Off";
-  return `${quietWindowLabel(q)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}`;
+  // Outages still coming through is said, as the row's line does it, so
+  // the window doesn't read as quiet altogether (#973).
+  const through = q.hold.includes("outages") ? "" : "; outages still come through";
+  return `${quietWindowLabel(q)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}${through}`;
 }
 
 // The row's part (#729): "warnings and inbound webhooks wait 11:00 PM–7:00
