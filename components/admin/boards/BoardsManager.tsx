@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MAX_BOARDS, MAX_BOARD_NAME, MAX_FEED_CARDS, MEMBERS, boardName, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
@@ -175,6 +175,9 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   }
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The name fields' limit notes, which describe them (MaxLengthNote).
+  const newNameNote = useId();
+  const nameNote = useId();
   const [newName, setNewName] = useState<string | null>(null);
   // A board just added: its tab takes the focus, which fell to the page as
   // Add board went with its form (#940).
@@ -392,18 +395,21 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             createBoard();
           }}
         >
-          <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5 text-sm">
-            <span className={fieldLabelClasses}>New board&apos;s name</span>
-            <input
-              autoFocus
-              value={newName}
-              maxLength={MAX_BOARD_NAME}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Media, Infra, Family…"
-              className={controlClasses}
-            />
-            <MaxLengthNote value={newName} max={MAX_BOARD_NAME} />
-          </label>
+          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5 text-sm">
+            <label className="contents">
+              <span className={fieldLabelClasses}>New board&apos;s name</span>
+              <input
+                autoFocus
+                value={newName}
+                maxLength={MAX_BOARD_NAME}
+                aria-describedby={newNameNote}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Media, Infra, Family…"
+                className={controlClasses}
+              />
+            </label>
+            <MaxLengthNote id={newNameNote} value={newName} max={MAX_BOARD_NAME} />
+          </div>
           <button type="submit" disabled={!newName.trim()} className={buttonClasses("primary", "sm")}>
             Add board
           </button>
@@ -428,17 +434,20 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               <span className={fieldLabelClasses}>Icon</span>
               <IconChooser value={board.icon ?? ""} onChange={(icon) => updateBoard(board.id, { icon })} label={`Icon for the ${name} board`} name={name} />
             </div>
-            <label className="flex min-w-0 flex-col gap-1.5 text-sm">
-              <span className={fieldLabelClasses}>Name</span>
-              <input
-                value={board.name}
-                maxLength={MAX_BOARD_NAME}
-                onChange={(e) => updateBoard(board.id, { name: e.target.value })}
-                placeholder={board.id}
-                className={controlClasses}
-              />
-              <MaxLengthNote value={board.name} max={MAX_BOARD_NAME} />
-            </label>
+            <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+              <label className="contents">
+                <span className={fieldLabelClasses}>Name</span>
+                <input
+                  value={board.name}
+                  maxLength={MAX_BOARD_NAME}
+                  aria-describedby={nameNote}
+                  onChange={(e) => updateBoard(board.id, { name: e.target.value })}
+                  placeholder={board.id}
+                  className={controlClasses}
+                />
+              </label>
+              <MaxLengthNote id={nameNote} value={board.name} max={MAX_BOARD_NAME} />
+            </div>
             <label className="flex min-w-0 flex-col gap-1.5 text-sm">
               <span className={fieldLabelClasses}>Who can open it</span>
               {/* Members (#720): every signed-in account, stored as a

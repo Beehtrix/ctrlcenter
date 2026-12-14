@@ -328,11 +328,16 @@ describe("Boards & widgets: the boards (#588)", () => {
     mount();
     await user.click(screen.getByRole("button", { name: "New board" }));
     const field = screen.getByRole("textbox", { name: "New board's name" });
+    // The status is there before it says anything, so its words are said
+    // as they come, and it describes the field rather than naming it.
+    const note = document.getElementById(field.getAttribute("aria-describedby")!)!;
+    expect(note.getAttribute("role")).toBe("status");
     await user.type(field, "x".repeat(59));
-    expect(screen.queryByText(/It takes up to/)).toBeNull();
+    expect(note.textContent).toBe("");
     await user.type(field, "yz");
     expect((field as HTMLInputElement).value).toHaveLength(60);
-    expect(screen.getByText("It takes up to 60 characters.").getAttribute("role")).toBe("status");
+    expect(note.textContent).toBe("It takes up to 60 characters.");
+    expect(screen.getByRole("textbox", { name: "New board's name" })).toBe(field);
   });
 
   it("makes a new board, which starts empty, and names it in its settings", async () => {
