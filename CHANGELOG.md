@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **The status page is one Tab press a service**: from a tablet up each row
+  was two stops, its name and its timeline, so 17 services took 34 presses to
+  pass. The timeline is no longer a stop of its own on the list; a service's
+  own page, which the row opens, still reads its timeline bar by bar with the
+  arrow keys. (#917)
 - **The status page's rows line up, and say their state where there's room**:
   on a wider screen, each row's uptime figure moved with the width of the
   latency beside it, so the percentages didn't line up; why an app was down

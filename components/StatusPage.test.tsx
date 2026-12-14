@@ -19,7 +19,7 @@ const history = (id: string, d1: number | null) => ({
   id,
   uptime: { ...windows(null), d1 },
   latency: windows(null),
-  series: { h1: [], d1: [], d30: [], d90: [] },
+  series: { h1: [], d1: d1 == null ? [] : [{ at: "2026-12-14T10", uptime: d1, ms: null }], d30: [], d90: [] },
   since: null,
   downSince: null,
 });
@@ -127,5 +127,16 @@ describe("the status page for an app with no reading yet", () => {
     expect(within(cards[2]).getAllByText("Waiting for its first check").length).toBeGreaterThan(0);
     // Only the app without one.
     for (const card of cards.slice(0, 2)) expect(within(card).queryByText("Waiting for its first check")).toBeNull();
+  });
+});
+
+// #917: each row was two Tab stops, its link and its strip.
+describe("the status page's rows from sm up", () => {
+  it("are one Tab stop each, the strip still described", async () => {
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} />);
+    const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
+    const strips = await within(cards[0]).findAllByRole("img", { name: /24h uptime timeline/ });
+    expect(strips.length).toBeGreaterThan(0);
+    for (const strip of strips) expect(strip.hasAttribute("tabindex")).toBe(false);
   });
 });

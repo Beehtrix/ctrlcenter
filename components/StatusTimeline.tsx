@@ -154,6 +154,7 @@ export const StatusTimeline = memo(function StatusTimeline({
   uptimePct,
   since = null,
   detail = false,
+  focusable = true,
 }: {
   points: BarPoint[];
   timeZone: string;
@@ -173,6 +174,10 @@ export const StatusTimeline = memo(function StatusTimeline({
   // The detail page's large-graph variant: a taller strip, and hairline gaps
   // below sm so its 90 bars still fit a phone's width.
   detail?: boolean;
+  // A Tab stop of its own, for the arrow keys' bar-by-bar readout. The
+  // status list's strips aren't (#917: each row was two stops, its link and
+  // its strip): the row opens the app's page, whose strip is.
+  focusable?: boolean;
 }) {
   // The bucket the keyboard/tap traversal is currently on, or null when idle.
   // One active index per strip (not per bar) keeps the strip a single tab stop:
@@ -227,9 +232,10 @@ export const StatusTimeline = memo(function StatusTimeline({
       <div
         role="img"
         aria-label={timelineSummary(points, timeZone, range, uptimePct, zoneTag, { from: since, to: now })}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onBlur={() => setActive(null)}
+        {...(focusable
+          ? { tabIndex: 0, onKeyDown, onBlur: () => setActive(null) }
+          : // A tapped bar's readout goes when the pointer does.
+            { onMouseLeave: () => setActive(null) })}
         className={`accent-focus flex items-stretch rounded-md border border-transparent outline-none ${
           detail ? "h-10 gap-px sm:h-12 sm:gap-[3px]" : "h-7 gap-[3px]"
         }`}

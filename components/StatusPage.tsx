@@ -319,6 +319,8 @@ export default function StatusPage({
                   );
                   // One strip element for both layouts (like `figures` above), so
                   // the desktop and mobile mounts can't drift apart prop by prop.
+                  // Not a Tab stop of its own (#917): the row's link is, and
+                  // the app's page has the strip to read bar by bar.
                   const timeline = series.length > 0 && (
                     <StatusTimeline
                       points={series}
@@ -327,6 +329,7 @@ export default function StatusPage({
                       range={range}
                       uptimePct={uptime}
                       since={h?.since ?? null}
+                      focusable={false}
                     />
                   );
                   return (
@@ -353,8 +356,9 @@ export default function StatusPage({
                               and stretches its hit area over the card (the card is
                               `relative`, the link's ::after overlays it), while
                               the heartbeat strip re-raises itself below so its
-                              per-pill tap/keyboard readouts (#116) keep receiving
-                              their own events instead of the link's. The name
+                              per-pill tap and hover readouts (#116) keep receiving
+                              their own events instead of the link's; the arrow
+                              keys' readout is the app's page's (#917). The name
                               underlines from the link's own hover — which the
                               overlay extends to the whole card — not the card's,
                               so it stays quiet while a visitor works the strip. */}
