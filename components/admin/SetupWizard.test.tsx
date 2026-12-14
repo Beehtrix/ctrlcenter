@@ -220,6 +220,13 @@ describe("SetupWizard", () => {
     ]);
   });
 
+  // #910: arriving by Continue setup, focus was on nothing in particular.
+  it("puts focus on the step's heading when it opens", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Status and alerts" }));
+  });
+
   // #687: the end of setup is the dashboard it made; skipping it all is the
   // Overview.
   it("ends on the dashboard, and Skip setup on the Overview", async () => {

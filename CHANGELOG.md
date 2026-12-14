@@ -43,6 +43,9 @@ here.
   build workers read the config at the same moment on a new install, one
   could read the file half-written and stop on a setting cut short. Its
   defaults are now written aside and put in place whole. (#923)
+- **Continue setup puts you on the step it opens**: focus was left on
+  nothing in particular, so a screen reader started from the top of the
+  page. It now starts at the step's heading. (#910)
 - **The home page's setup line says whether setup has started**: before any
   step was saved it said "Setup isn't finished. It's waiting at step 1 of
   5"; it now says setup hasn't started, with **Start setup**. And with a

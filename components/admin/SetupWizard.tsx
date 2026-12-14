@@ -89,9 +89,12 @@ export default function SetupWizard({
   const [left, setLeft] = useState<Record<number, "done" | "skipped">>({});
 
   // Each new step's heading takes focus, so a screen reader hears where it is.
+  // Opened, it does when focus is on nothing: Continue setup on the home
+  // page left it there, a link that had gone (#910).
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
+      if (document.activeElement === null || document.activeElement === document.body) headingRef.current?.focus({ preventScroll: true });
       return;
     }
     headingRef.current?.focus();
