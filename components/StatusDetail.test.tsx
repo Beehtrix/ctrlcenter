@@ -59,3 +59,25 @@ describe("status detail for the household (#803)", () => {
     expect(screen.queryByText("200-399")).toBeNull();
   });
 });
+
+// #873, #917: a push app with no reading reads as every page says it, once
+// the statuses have come, and "Checking…" until then.
+describe("status detail for an app waiting for its first check", () => {
+  it("says so once /api/status has answered without it", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history") ? new Response(null, { status: 404 }) : Response.json({ checkedAt: Date.now(), results: [] })
+      )
+    );
+    try {
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "job", name: "Backups", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "push", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+      await screen.findByText("Waiting for its first check");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

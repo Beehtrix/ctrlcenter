@@ -30,6 +30,7 @@ import {
   type UptimeWindows,
   type LatencyWindows,
   inPlainWords,
+  WAITING_WORDS,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { activeIncidents } from "@/lib/status-announcements";
@@ -196,7 +197,7 @@ export default function StatusPage({
           </div>
 
           {/* A phone's list (#645): a row an app, by group. */}
-          <PhoneList apps={apps} order={groups} statuses={statuses} history={history} range={range} isAdmin={isAdmin} />
+          <PhoneList apps={apps} order={groups} statuses={statuses} loaded={checkedAt !== null} history={history} range={range} isAdmin={isAdmin} />
 
           {/* From sm up the cards, by the same groups as a phone's list
               (#782), each under its name. */}
@@ -305,6 +306,9 @@ export default function StatusPage({
                       {s?.up && s.warning && (
                         <p className="text-xs text-status-warning">{s.warning}</p>
                       )}
+                      {/* Loaded with no reading: a push app waiting for its
+                          first ping, said as everywhere else (#873, #917). */}
+                      {!s && checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>}
                     </>
                   );
                   // One strip element for both layouts (like `figures` above), so
@@ -415,7 +419,7 @@ export default function StatusPage({
 // Everyone else reads it in plain words (inPlainWords, #803).
 export function lastAnswer(s: AppStatus | undefined): string {
   if (!s) return "Checking";
-  if (s.pending) return "Waiting for its first check";
+  if (s.pending) return WAITING_WORDS;
   if (s.maintenance) return "Under maintenance";
   const state = s.up ? "Up" : "Down";
   // A check that got no answer says why, when it knows (#666), in the
@@ -450,6 +454,7 @@ function PhoneList({
   apps,
   order,
   statuses,
+  loaded,
   history,
   range,
   isAdmin,
@@ -457,6 +462,9 @@ function PhoneList({
   apps: StatusAppMeta[];
   order: string[];
   statuses: Map<string, AppStatus>;
+  // The statuses have come: an app still without one is waiting for its
+  // first check (#917), not being checked.
+  loaded: boolean;
   history: Map<string, AppHistory>;
   range: StatusRangeKey;
   isAdmin: boolean;
@@ -492,7 +500,7 @@ function PhoneList({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink-90">{app.name}</span>
                       <span className={`block text-xs tabular-nums ${tone}`} title={s?.warning}>
-                        {isAdmin ? lastAnswer(s) : inPlainWords(s)}
+                        {!s && loaded ? WAITING_WORDS : isAdmin ? lastAnswer(s) : inPlainWords(s)}
                       </span>
                     </span>
                     <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">

@@ -130,7 +130,7 @@ export default function ChecksTable({
                           <span className="flex h-5 items-center">
                             <StateDot status={status} />
                           </span>
-                          {stateWord(status, app.checkType)}
+                          {stateWord(status)}
                         </span>
                         {stateDetail(status) && (
                           <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>

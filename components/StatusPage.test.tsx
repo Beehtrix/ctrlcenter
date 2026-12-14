@@ -99,3 +99,18 @@ describe("the status page for the household (#803)", () => {
     expect(within(cards[0]).queryByText("Working, behind a sign-in")).toBeNull();
   });
 });
+
+// #873, #917: a push app waiting for its first ping, which /api/status
+// answers nothing for, reads as every other page says it.
+describe("the status page for an app with no reading yet", () => {
+  it("says it's waiting for its first check, on a phone and from sm up, once the statuses have come", async () => {
+    const apps = [...APPS, app("job", "Backups", "Other")];
+    render(<StatusPage apps={apps} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
+    const phone = await screen.findAllByRole("region");
+    await within(phone.filter((r) => r.closest(".sm\\:hidden"))[2]).findByText("Waiting for its first check");
+    const cards = screen.getAllByRole("region").filter((r) => r.closest(".max-sm\\:hidden"));
+    expect(within(cards[2]).getAllByText("Waiting for its first check").length).toBeGreaterThan(0);
+    // Only the app without one.
+    for (const card of cards.slice(0, 2)) expect(within(card).queryByText("Waiting for its first check")).toBeNull();
+  });
+});

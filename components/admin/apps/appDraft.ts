@@ -1,5 +1,5 @@
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type AppItem, type Audience, type Group } from "@/lib/schema";
-import { CHECK_TYPES, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
+import { CHECK_TYPES, WAITING_WORDS, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
 import { groupName } from "@/lib/groups";
 import { parseJsonQuery } from "@/lib/json-query";
 import { withHttpScheme } from "@/lib/urls";
@@ -283,9 +283,10 @@ export const host = (url: string): string => {
 export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)?.label ?? t;
 
 // A row's and the editor's one-word read of a live status. A push app has
-// none until its first ping (#766).
-export function stateWord(status: AppStatus | undefined, checkType?: string): string {
-  if (!status) return checkType === "push" ? "Waiting for the first ping" : "Waiting for a check";
+// none until its first ping (#766), and its waiting reads as every page
+// says it (#873).
+export function stateWord(status: AppStatus | undefined): string {
+  if (!status) return WAITING_WORDS;
   if (status.up) return status.warning ? "Warning" : "Up";
   return status.maintenance ? "Maintenance" : "Down";
 }

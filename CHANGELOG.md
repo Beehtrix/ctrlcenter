@@ -247,6 +247,11 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **An app waiting for its first check says so, in the same words
+  everywhere**: a push app nothing had pinged yet read "Waiting for a check"
+  in its editor, "Waiting for the first ping" on Admin → Monitors, "Checking"
+  on a phone's status page and nothing at all on a wider one. Each now says
+  "Waiting for its first check". (#873, #917)
 - **A down push check says why**: on Admin → Monitors, the status page, the
   outage log and in its alert, it was only "Down" ("Quick job is down"). It now
   says "No ping yet" when its job hasn't called since CtrlCenter started, and

@@ -595,9 +595,9 @@ export default function AppsManager({
                   ) : (
                     <>
                       <StateDot status={status} />
-                      {/* Wraps: "Waiting for a check" was cut short (#934). */}
-                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status, app.checkType)}</span>
-                      <span className="sr-only @[30rem]:hidden">{stateWord(status, app.checkType)}</span>
+                      {/* Wraps: "Waiting for its first check" was cut short (#934). */}
+                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status)}</span>
+                      <span className="sr-only @[30rem]:hidden">{stateWord(status)}</span>
                     </>
                   )}
                 </span>

@@ -460,6 +460,11 @@ export function statusMessage(
   return "Multiple services down";
 }
 
+// The one name for an app with no reading yet (#873, #917): a push app
+// waiting for its first ping, which /api/status answers nothing for, and a
+// check that hasn't run. Every page says it the same way.
+export const WAITING_WORDS = "Waiting for its first check";
+
 // A sign-in page's answer: the service is there, behind its login.
 const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
 
@@ -470,7 +475,7 @@ const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
 // for a sign-in" in red when the check was set to count it as down.
 export function inPlainWords(s: AppStatus | undefined): string {
   if (!s) return "Checking";
-  if (s.pending) return "Waiting for its first check";
+  if (s.pending) return WAITING_WORDS;
   if (s.maintenance) return "Under maintenance";
   if (s.up) return s.status != null && SIGN_IN_CODES.has(s.status) ? "Working, behind a sign-in" : "Working";
   if (s.status != null) return SIGN_IN_CODES.has(s.status) ? "Asks for a sign-in" : "Not working";

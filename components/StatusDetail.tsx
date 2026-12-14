@@ -35,6 +35,7 @@ import {
   inPlainWords,
   reasonInPlainWords,
   DNS_PROBE_NAME,
+  WAITING_WORDS,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
 
@@ -310,13 +311,15 @@ export default function StatusDetail({
   const dur = outageStart != null ? downDuration(outageStart, now) : null;
   const since = outageStart != null ? instantLabel(outageStart, timezone, zoneTag) : null;
   // The live state in words. A push app nothing has pinged yet has no
-  // reading (#766). The household reads the rest in plain words, an admin
-  // the code and the reason that are the clue to fixing it (#803). When it
-  // went down is said in words (#771): a tooltip a phone can't open held it.
+  // reading (#766): once the statuses have come, it's waiting for its first
+  // check, as every page says (#873, #917). The household reads the rest in
+  // plain words, an admin the code and the reason that are the clue to
+  // fixing it (#803). When it went down is said in words (#771): a tooltip a
+  // phone can't open held it.
   const liveDetail = (() => {
-    if (!live) return check.type === "push" ? "Waiting for the first ping" : "Checking…";
+    if (!live) return checkedAt !== null ? WAITING_WORDS : "Checking…";
     if (live.maintenance) return "Under maintenance";
-    if (live.pending) return "Waiting for the first ping";
+    if (live.pending) return WAITING_WORDS;
     if (live.up) {
       if (live.warning) return live.warning;
       if (check.type === "push") return "Pinging on schedule";

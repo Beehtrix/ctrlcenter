@@ -62,7 +62,7 @@ export function Checks() {
             (<code>curl -fsS</code> is enough), and it counts as down when a
             run is missed. Set its interval to how often the job runs, up to
             a week: 1440 minutes for a nightly backup. A new
-            one is <em>Waiting for the first ping</em> until its job first
+            one is <em>Waiting for its first check</em> until its job first
             calls, and down if a whole interval passes without it. A down
             one says why: <strong>No ping yet</strong> when none has come
             since CtrlCenter started, <strong>Ping overdue</strong> when the

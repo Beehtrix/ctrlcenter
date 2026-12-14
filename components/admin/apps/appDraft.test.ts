@@ -11,6 +11,7 @@ import {
   expectForMode,
   modeFromExpect,
   stateDetail,
+  stateWord,
   validateApp,
   type AppDraft,
 } from "./appDraft";
@@ -85,6 +86,13 @@ describe("an app's draft", () => {
     expect(stateDetail({ up: false, status: null, ms: 5000, reason: "Name not found" })).toBe("Name not found");
     // A TCP or DNS check has no code.
     expect(stateDetail({ up: true, status: null, ms: 3 })).toBe("3 ms");
+  });
+
+  // #873: one name for the waiting state, whatever the check, as the status
+  // pages say it.
+  it("says an app with no reading is waiting for its first check", () => {
+    expect(stateWord(undefined)).toBe("Waiting for its first check");
+    expect(stateWord({ up: false, status: null, ms: 0, reason: "No ping yet" })).toBe("Down");
   });
 
   it("sends a bare host with a scheme, tags as a list, and trims what was typed", () => {
