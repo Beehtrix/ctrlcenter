@@ -108,3 +108,30 @@ describe("PortainerDetail with actions off", () => {
     expect(screen.queryByText(/in Settings/)).toBeNull();
   });
 });
+
+// #869's review: closing the environment took the failure's row away, and
+// the message with it.
+describe("PortainerDetail's refused action", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is said in the container's row, and under the heading once its environment is closed", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/monitor/action"
+          ? Response.json({ error: "HTTP 409" }, { status: 502 })
+          : url.includes("/containers")
+            ? Response.json({ containers: [{ ...box("plex"), state: "exited", status: "Exited (0)" }] })
+            : Response.json({})
+      )
+    );
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Start plex" }));
+    const said = "Portainer didn't start plex: it answered 409";
+    expect((await within(screen.getByText("plex").closest("li")!).findByRole("alert")).textContent).toBe(said);
+    await user.click(screen.getByRole("button", { name: /^slow-env/ }));
+    expect(screen.queryByText("plex")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(said);
+  });
+});

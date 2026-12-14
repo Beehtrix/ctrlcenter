@@ -271,6 +271,9 @@ export default function PortainerDetail({
   };
 
   const t = data.totals;
+  // Whether the container an action failed on has its row on screen, to say
+  // it there. `containers` keeps the last list after its environment closes.
+  const failedShown = expanded !== null && !loadingList && !listError && containers.some((c) => c.id === failed);
   const noSnapshot = data.endpoints.filter((e) => !e.hasSnapshot).length;
   const resourcesOf = (id: number) => data.resources.find((r) => r.endpointId === id);
   const images = data.resources.reduce((sum, r) => sum + r.images, 0);
@@ -359,8 +362,9 @@ export default function PortainerDetail({
         title="Environments"
         count={data.endpoints.length}
         description={
-          // Said in the container's row (#869), or here when it isn't on show.
-          error && !containers.some((c) => c.id === failed) ? (
+          // Said in the container's row (#869), or here when it isn't on
+          // show: its environment closed, or its list loading or failed.
+          error && !failedShown ? (
             <span role="alert" className="text-status-down">
               {error}
             </span>
