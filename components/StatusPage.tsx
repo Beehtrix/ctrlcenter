@@ -245,20 +245,22 @@ export default function StatusPage({
                   // outage shows here is how long it's been going.
                   const figures = (
                     <>
-                      {/* Uptime % and its range-average latency share one line
-                          (#137) — the % anchors it in semibold, the latency trails
-                          muted, so a healthy mature app's column is two lines, not
-                          four. flex-wrap lets an outsized latency value wrap under
-                          the % (still right-aligned) instead of truncating the
-                          fixed-width column. Latency renders only when the range has
-                          a sample, so a range with no latency data shows nothing
-                          (not a dash). */}
-                      <p className="flex flex-wrap items-baseline justify-end gap-x-1 tabular-nums">
+                      {/* Uptime % and its range-average latency (#137): the %
+                          anchors it in semibold, the latency trails muted. From
+                          lg up they share a line, the latency in a fixed width
+                          so every row's % lines up (#917: "· avg 89 ms" moved
+                          it by its width); below, the latency takes a line of
+                          its own under the %, both right-aligned. Latency
+                          renders only when the range has a sample, so a range
+                          with no latency data shows nothing (not a dash). */}
+                      <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
                         <span className="font-semibold">{fmtPct(uptime)}</span>
-                        {latency && (
-                          <span className="text-xs text-ink-45">
-                            · avg {latency.avg} ms
+                        {latency ? (
+                          <span className="text-xs whitespace-nowrap text-ink-45 lg:w-[5.75rem] lg:text-left">
+                            <span className="max-lg:hidden">· </span>avg {latency.avg} ms
                           </span>
+                        ) : (
+                          <span className="hidden lg:block lg:w-[5.75rem]" aria-hidden />
                         )}
                       </p>
                       {/* How far back the data actually reaches, shown only when the
@@ -273,10 +275,24 @@ export default function StatusPage({
                           since {formatSince(coverageSince, timezone, range, zoneTag)}
                         </p>
                       )}
-                      {s?.maintenance && (
+                    </>
+                  );
+                  // The row's state in words, under its address, where it has
+                  // the row's room (#917: in the figures' narrow column a
+                  // reason broke mid-phrase). For an admin, the check's own
+                  // answer as a phone's row gives it ("Up · HTTP 403"), and
+                  // for an outage how long and why: the code or the reason
+                  // it got no answer (#666), the clue to fixing it. The
+                  // household reads the one plain word its phone does
+                  // (#803). Loaded with no reading, a push app waiting for
+                  // its first ping says so as everywhere else (#873).
+                  const state = (
+                    <>
+                      {!s ? (
+                        checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>
+                      ) : s.maintenance ? (
                         <p className="text-xs text-status-info">Under maintenance</p>
-                      )}
-                      {s && isOutage(s) && (
+                      ) : isOutage(s) ? (
                         <p
                           // Absolute outage start on hover, in the visitor's zone,
                           // so "Down for 23m" reveals exactly when it began. Before
@@ -289,26 +305,16 @@ export default function StatusPage({
                           }
                           className="text-xs text-status-down"
                         >
-                          {/* For an admin, how long and why: the check's code
-                              or the reason it got no answer (#666), the clue
-                              to fixing it. The household reads the one plain
-                              word its phone does (#803). */}
                           {isAdmin
                             ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
                             : inPlainWords(s)}
                         </p>
-                      )}
-                      {/* A working app says so to the household in words,
-                          not only by its dot (#803). */}
-                      {!isAdmin && s && !isOutage(s) && !s.maintenance && (
-                        <p className="text-xs text-ink-55">{inPlainWords(s)}</p>
+                      ) : (
+                        <p className="text-xs text-ink-55">{isAdmin ? lastAnswer(s) : inPlainWords(s)}</p>
                       )}
                       {s?.up && s.warning && (
                         <p className="text-xs text-status-warning">{s.warning}</p>
                       )}
-                      {/* Loaded with no reading: a push app waiting for its
-                          first ping, said as everywhere else (#873, #917). */}
-                      {!s && checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>}
                     </>
                   );
                   // One strip element for both layouts (like `figures` above), so
@@ -366,6 +372,7 @@ export default function StatusPage({
                               ? `${app.subtitle} · ${host(app.url)}`
                               : host(app.url)}
                           </p>
+                          {state}
                         </div>
                         {/* Heartbeat sits inline with the rest of the row on wider
                             screens (left of the uptime figure); it drops to its own

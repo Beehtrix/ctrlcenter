@@ -62,7 +62,7 @@ describe("lastAnswer", () => {
 describe("the status page on a phone (#645)", () => {
   it("lists a row an app, by group in the site's order, each with its last answer and uptime, to its own page", async () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
-    await screen.findByText("Up · HTTP 401");
+    await screen.findAllByText("Up · HTTP 401");
     const groups = screen.getAllByRole("region").filter((r) => r.closest(".sm\\:hidden"));
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Media", "Tools", "Other"]);
     const media = within(groups[0]);
@@ -97,6 +97,21 @@ describe("the status page for the household (#803)", () => {
     const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
     expect((await within(cards[0]).findAllByText("Down · HTTP 503")).length).toBeGreaterThan(0);
     expect(within(cards[0]).queryByText("Working, behind a sign-in")).toBeNull();
+    // #917: an up row says what its check got too, as on a phone, where it
+    // said nothing.
+    expect(within(cards[0]).getAllByText("Up · HTTP 401").length).toBeGreaterThan(0);
+  });
+
+  // #917: the state goes under the address, where it has the row's room,
+  // and the figures keep a fixed place for the latency so the %s line up.
+  it("says the state under the address, and keeps the latency to a fixed width", async () => {
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
+    const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
+    const [down] = await within(cards[0]).findAllByText("Down · HTTP 503");
+    expect(down.previousElementSibling?.textContent).toBe("nas.test");
+    // No latency in the range: its place is kept from lg up all the same.
+    const figures = within(cards[0]).getAllByText("87.3%")[0].parentElement!;
+    expect(figures.lastElementChild?.className).toContain("lg:w-[5.75rem]");
   });
 });
 

@@ -247,6 +247,13 @@ here.
   bracket left open, and the preview says so. Groups inside a group come in
   after it, in the file's order, where the inner one came first. (#900,
   #874, #914)
+- **The status page's rows line up, and say their state where there's room**:
+  on a wider screen, each row's uptime figure moved with the width of the
+  latency beside it, so the percentages didn't line up; why an app was down
+  broke mid-phrase in the narrow column of figures; and an admin read nothing
+  for an app that was up, where a phone says "Up · HTTP 403". The state now
+  sits under the app's address, the percentages line up, and an admin's rows
+  say what each check got, as on a phone. (#917)
 - **An app's dot on the home page says what the status page says**: pointed
   at or read aloud, it said "Online" or "Offline", where the status page says
   "Working", "Working, behind a sign-in", "Not responding", "Unreachable" or
