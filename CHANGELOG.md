@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A time zone typed but not picked isn't taken as chosen**: "Berlin" showed
+  in My account's summary as your zone, though it isn't one. Now it says it
+  isn't a time zone yet, suggests the one it may mean (Europe/Berlin), and
+  keeps using the one you had. (#1038)
 - **Alerts names an ntfy, Discord or Slack channel as one**: a webhook in
   one of those formats, such as one brought in from Uptime Kuma, was listed
   as a plain Webhook, as if its kind had been lost. (#965)

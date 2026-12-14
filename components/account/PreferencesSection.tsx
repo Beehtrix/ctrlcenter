@@ -6,6 +6,7 @@ import { ChipGroup } from "@/components/ChipGroup";
 import CitySearch from "@/components/admin/CitySearch";
 import { useConfirm } from "@/components/admin/Confirm";
 import { supportedTimezones } from "@/lib/prefs";
+import { isValidTimeZone } from "@/lib/datetime";
 import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
 import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
@@ -55,6 +56,16 @@ export default function PreferencesSection({
   } = useVisitorPrefs();
   const confirm = useConfirm();
   const [switchFailed, setSwitchFailed] = useState(false);
+  // What's typed in the time zone while it isn't one yet (#1038): kept
+  // here, not chosen, until it names a zone.
+  const [zoneDraft, setZoneDraft] = useState<string | null>(null);
+  const typeZone = (typed: string) => {
+    const zone = typed.trim();
+    if (zone === "" || isValidTimeZone(zone)) {
+      setZoneDraft(null);
+      setTimezone(zone);
+    } else setZoneDraft(typed);
+  };
   // Both ways load the page again, with the other copy on show, and focus
   // comes back to the choice.
   const switchRef = useRef<HTMLDivElement>(null);
@@ -168,9 +179,12 @@ export default function PreferencesSection({
           <input
             aria-label="Time zone"
             list="you-tz-options"
-            value={chosenTimezone}
+            value={zoneDraft ?? chosenTimezone}
             placeholder={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
+            onChange={(e) => typeZone(e.target.value)}
+            onBlur={() => zoneDraft !== null && zoneDraft.trim() === "" && setZoneDraft(null)}
+            aria-invalid={zoneDraft !== null || undefined}
+            aria-describedby={zoneDraft !== null ? "you-tz-draft" : undefined}
             className={FIELD}
           />
           {/* Offered by name, and only when it isn't the site's anyway. */}
@@ -180,6 +194,11 @@ export default function PreferencesSection({
             </button>
           )}
         </div>
+        {zoneDraft !== null && zoneDraft.trim() !== "" && (
+          <p id="you-tz-draft" role="status" className="mt-1.5 text-xs text-status-warning">
+            {zoneHelp(zoneDraft.trim(), zones, timezone)}
+          </p>
+        )}
         <datalist id="you-tz-options">
           {zones.map((z) => (
             <option key={z} value={z} />
@@ -287,6 +306,14 @@ export default function PreferencesSection({
 
 // What the time zone is for, and, with none chosen, which is used instead:
 // this browser's on this screen, and the site's for what's sent.
+// What a time zone typed but not picked says (#1038): it isn't one yet, and
+// the one it most likely means.
+export function zoneHelp(typed: string, zones: readonly string[], inUse: string): string {
+  const want = typed.toLowerCase().replace(/\s+/g, "_");
+  const match = zones.find((z) => z.toLowerCase().split("/").pop() === want) ?? zones.find((z) => z.toLowerCase().includes(want));
+  return `"${typed}" isn't a time zone yet: pick one from the list${match ? `, such as ${match}` : ""}. Until then, ${inUse} is used.`;
+}
+
 export function zoneHint({ chosen, browser, site, signedIn }: { chosen: string; browser: string; site: string; signedIn: boolean }): string {
   const what = "For the clocks, the greeting and the calendar.";
   if (chosen) return what;

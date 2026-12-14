@@ -233,6 +233,25 @@ describe("My account: one page for your own settings (#638)", () => {
     zone.mockRestore();
   });
 
+  // #1038: "Berlin", typed and not picked, showed in the summary as chosen.
+  it("keeps a time zone typed but not picked as a draft, and says which it may mean", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    const field = prefs.getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
+    await user.type(field, "Berlin");
+    expect(field.value).toBe("Berlin");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => prefs.getByText(/"Berlin" isn't a time zone yet: pick one from the list, such as Europe\/Berlin\. Until then, UTC is used\./));
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    expect(tab(/^Preferences/).textContent).not.toContain("Berlin");
+    // A whole zone is chosen.
+    await user.clear(field);
+    await user.type(field, "Europe/Berlin");
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Europe/Berlin");
+    expect(prefs.queryByText(/isn't a time zone yet/)).toBeNull();
+  });
+
   it("doesn't offer the browser's zone when it's the site's", async () => {
     mount({ section: "preferences" });
     const prefs = within(panel("Preferences"));
@@ -312,7 +331,9 @@ describe("My account: one page for your own settings (#638)", () => {
     screen.getByText("Not saved to your account yet");
     // Offline, that's said plainly, not as a fault.
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "x");
+    const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
+    await user.clear(zone);
+    await user.type(zone, "Europe/Berlin");
     await waitFor(() => bar.getByText("You're offline: kept in this browser, and sent when you're back"), { timeout: 3000 });
     screen.getByText("Offline · kept here for now");
     onLine.mockRestore();

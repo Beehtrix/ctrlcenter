@@ -24,7 +24,7 @@ import {
   type Units,
   type VisitorPrefs,
 } from "@/lib/prefs";
-import { localZone, zoneTag } from "@/lib/datetime";
+import { isValidTimeZone, localZone, zoneTag } from "@/lib/datetime";
 import type { Mode, Theme } from "./prefs/themeApply";
 import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
@@ -370,8 +370,12 @@ export function PrefsProvider({
     [dashboard, storeNow]
   );
 
+  // Only a zone there is, or none (#1038): what's half typed isn't chosen.
   const setTimezone = useCallback(
-    (tz: string) => persist({ ...prefs, timezone: tz || undefined }),
+    (tz: string) => {
+      if (tz && !isValidTimeZone(tz)) return;
+      persist({ ...prefs, timezone: tz || undefined });
+    },
     [prefs, persist]
   );
 
