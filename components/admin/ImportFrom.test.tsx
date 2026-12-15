@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "./Toast";
 import type { ImportPreview } from "@/lib/import/types";
@@ -22,6 +22,7 @@ const PREVIEW: ImportPreview = {
   skipped: [{ what: "Grafana", why: "Its address is a Homepage variable." }],
   integrationRoom: 10,
   layoutGroups: [],
+  icons: {},
 };
 let previewed: ImportPreview = PREVIEW;
 
@@ -39,7 +40,10 @@ beforeEach(() => {
   );
   vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 describe("Bring in from another dashboard (#544)", () => {
   it("reads what's pasted, shows it with what's new picked, and adds the picks", async () => {
@@ -80,13 +84,24 @@ describe("Bring in from another dashboard (#544)", () => {
       integrations: PREVIEW.integrations,
       channels: [],
       layout: false,
+      everyone: false,
+      icons: {},
     });
     await screen.findByText("Added 1 app and 1 integration. Reloading…");
     // Added, and the page about to reload: no second press (#657).
     expect(screen.getByRole("button", { name: "Added" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Start over" })).toHaveProperty("disabled", true);
     // Kept for the page the reload brings (#739).
-    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toEqual({ apps: 1, bookmarks: 0, integrations: 1, channels: 0 });
+    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toEqual({
+      apps: 1,
+      bookmarks: 0,
+      integrations: 1,
+      channels: 0,
+      // What was left behind, said again after it (#914).
+      left: PREVIEW.skipped,
+      leftMore: 0,
+      at: expect.any(Number),
+    });
     sessionStorage.clear();
   });
 
@@ -94,7 +109,7 @@ describe("Bring in from another dashboard (#544)", () => {
   // and alerts were still off.
   it("says after the reload what came in, where, and what's still off", async () => {
     sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 2, bookmarks: 0, integrations: 1, channels: 1 }));
-    render(
+    const view = render(
       <ToastProvider>
         <ImportFrom checksOn={false} alertsOn={false} />
       </ToastProvider>
@@ -106,8 +121,47 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(note.textContent).toContain("Status checks are off");
     expect(note.textContent).toContain("Alerts are off");
     expect(document.activeElement).toBe(note);
-    // Said once: it's gone from storage.
+    // Where an integration's numbers go on a board (#934).
+    expect(note.textContent).toContain("add an Integration card for it to a board under Boards & widgets");
+    // Said again by a second mount on this page (#934), and gone with the
+    // page.
+    view.unmount();
+    render(
+      <ToastProvider>
+        <ImportFrom checksOn={false} alertsOn={false} />
+      </ToastProvider>
+    );
+    expect((await screen.findByRole("status")).textContent).toContain("Added 2 apps, 1 integration and 1 alert channel.");
+    window.dispatchEvent(new Event("pagehide"));
     expect(sessionStorage.getItem("ctrlcenter:imported")).toBeNull();
+  });
+
+  // Admin pages change without a reload: once seen, it's said, and a later
+  // visit to the page doesn't say it again (#934).
+  it("forgets the note once it's been on show a few seconds", () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 1, bookmarks: 0, integrations: 0, channels: 0, at: 1 }));
+      const view = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      expect(screen.getByRole("status").textContent).toContain("Added 1 app.");
+      act(() => vi.advanceTimersByTime(4000));
+      expect(sessionStorage.getItem("ctrlcenter:imported")).not.toBeNull();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(sessionStorage.getItem("ctrlcenter:imported")).toBeNull();
+      view.unmount();
+      render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says nothing of checks and alerts that are on", async () => {
@@ -135,11 +189,195 @@ describe("Bring in from another dashboard (#544)", () => {
     );
     await user.type(screen.getByLabelText("Or paste a file"), "x");
     await user.click(screen.getByRole("button", { name: "Read" }));
-    expect(await screen.findByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add 3 items" })).toHaveProperty("disabled", true);
-    await user.click(within(screen.getByRole("group", { name: /Integrations/ })).getByRole("checkbox", { name: /sonarr2/ }));
-    expect(screen.queryByText(/more integration fits/)).toBeNull();
+    // No more start picked than fit (#914): all of them were, past the room.
+    const integrations = await screen.findByRole("group", { name: /Integrations/ });
+    expect(within(integrations).getAllByRole("checkbox").slice(1).map((c) => (c as HTMLInputElement).checked)).toEqual([true, false]);
+    expect(screen.getByText("Only 1 more integration fits, as CtrlCenter keeps 50: the first starts picked.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);
+    await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));
+    expect(screen.getByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
+    // Held, it says what to do rather than offering to add (#914).
+    expect(screen.getByRole("button", { name: "Unpick 1 integration" })).toHaveProperty("disabled", true);
+    await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));
+    expect(screen.queryByText(/Unpick 1\./)).toBeNull();
+  });
+
+  // #914: a Docker host reached with TLS was ticked though its row said it
+  // wouldn't work; a socket left behind had no way on; and after Add it
+  // wasn't mentioned again.
+  it("holds what won't work as it comes, links to where to connect what's left, and says it again after the reload", async () => {
+    const user = userEvent.setup();
+    const docker = (ref: string, name: string, held = false) => ({
+      ref,
+      type: "docker" as const,
+      name,
+      url: `http://${name}:2375`,
+      username: "",
+      password: "",
+      apiKey: "",
+      ...(held ? { held: true, note: "Homepage reached it with TLS certificates." } : {}),
+    });
+    const left = { what: "The Docker host local", why: "It's a socket on Homepage's machine.", page: "integrations" as const };
+    previewed = { ...PREVIEW, apps: [], integrations: [docker("integration:0", "nas"), docker("integration:1", "secure", true)], skipped: [left] };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const integrations = await screen.findByRole("group", { name: /Integrations/ });
+    const [kind, nas, secure] = within(integrations).getAllByRole("checkbox") as HTMLInputElement[];
+    expect([kind.checked, nas.checked, secure.checked]).toEqual([true, true, false]);
+    const skipped = screen.getByText(/Not brought in: 1/).closest("details")!;
+    // In a new tab: here it would leave the files and the picks behind.
+    const link = within(skipped).getByRole("link", { name: "Open Integrations in a new tab" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/admin/integrations", "_blank"]);
+    await user.click(screen.getByRole("button", { name: "Add 1 item" }));
+    await screen.findByText(/Reloading/);
+    expect(JSON.parse(sessionStorage.getItem("ctrlcenter:imported")!)).toMatchObject({ left: [left], leftMore: 0 });
+  });
+
+  it("says after the reload what was left behind", async () => {
+    sessionStorage.setItem(
+      "ctrlcenter:imported",
+      JSON.stringify({ apps: 0, bookmarks: 0, integrations: 1, channels: 0, left: [{ what: "The Docker host local", why: "It's a socket.", page: "integrations" }], leftMore: 0 })
+    );
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const note = await screen.findByRole("status");
+    // Beside the status, not in it: showing more of it would have a screen
+    // reader read the whole note again.
+    expect(note.textContent).not.toContain("Not brought in");
+    const left = screen.getByText(/Not brought in: 1/).closest("details")!;
+    expect(left.open).toBe(true);
+    expect(left.textContent).toContain("The Docker host local: It's a socket.");
+    // Nothing to lose after the reload: the link is the page's own.
+    expect(within(left).getByRole("link", { name: "Open Integrations" }).getAttribute("target")).toBeNull();
+    sessionStorage.clear();
+  });
+
+  // #934: the held button said "Nothing picked" whatever left nothing to add.
+  it("says why there's nothing to add, and calls an app without a check what it is", async () => {
+    const user = userEvent.setup();
+    const read = async (preview: ImportPreview) => {
+      previewed = preview;
+      const view = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      await user.type(screen.getByLabelText("Or paste a file"), "x");
+      await user.click(screen.getByRole("button", { name: "Read" }));
+      await screen.findByText("Pasted text");
+      return view;
+    };
+    let view = await read({ ...PREVIEW, apps: PREVIEW.apps.map((a) => ({ ...a, exists: true })), integrations: [] });
+    expect(screen.getByRole("button", { name: "All of it is here already" })).toHaveProperty("disabled", true);
+    expect(within(screen.getByRole("group", { name: /Apps/ })).getByRole("checkbox", { name: /Wiki.*no status check/ })).toBeTruthy();
+    view.unmount();
+    view = await read({ ...PREVIEW, apps: [], integrations: [] });
+    expect(screen.getByRole("button", { name: "Nothing to add" })).toHaveProperty("disabled", true);
+    view.unmount();
+  });
+
+  // #934: a source's notes said how things would come in, though none
+  // would; and the preview showed an address's host, not its path.
+  it("says when everything is here already, without the source's notes, and shows an address's path", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "db.sqlite", as: "Flame", notes: ["Here they all come in, in the Apps group."] }],
+      apps: [{ ...PREVIEW.apps[0], url: "http://192.168.1.2/admin", exists: true }],
+      integrations: [],
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByText("Everything in it is here already.")).toBeTruthy();
+    expect(screen.queryByText(/Here they all come in/)).toBeNull();
+    expect(screen.getByText(/^192\.168\.1\.2\/admin · Media/)).toBeTruthy();
+  });
+
+  // #934: ticking the kind's box took the rows already here, and adding
+  // made second copies of them.
+  it("leaves what's here already to be ticked on purpose", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    const kind = within(apps).getAllByRole("checkbox")[0] as HTMLInputElement;
+    const wiki = within(apps).getByRole("checkbox", { name: /Wiki/ }) as HTMLInputElement;
+    // Plex, new, is picked; Wiki, here already, isn't: the box counts as all.
+    expect(kind.checked).toBe(true);
+    await user.click(kind);
+    expect(within(apps).getAllByRole("checkbox").slice(1).every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    await user.click(kind);
+    expect((within(apps).getByRole("checkbox", { name: /Plex/ }) as HTMLInputElement).checked).toBe(true);
+    expect(wiki.checked).toBe(false);
+  });
+
+  // #934, #874: a large file's preview listed every row.
+  it("shows a long kind's first rows, and the rest when asked, the focus on the first of them", async () => {
+    const user = userEvent.setup();
+    const app = (i: number) => ({ ...PREVIEW.apps[0], ref: `app:${i}`, name: `App ${i}`, url: `https://app${i}.lan` });
+    const skipped = Array.from({ length: 45 }, (_, i) => ({ what: `Thing ${i}`, why: "Why." }));
+    previewed = { ...PREVIEW, apps: Array.from({ length: 75 }, (_, i) => app(i)), integrations: [], skipped };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    expect(within(apps).getAllByRole("checkbox")).toHaveLength(31);
+    // The kind's box and the count still take them all.
+    expect(within(apps).getByText("75 of 75")).toBeTruthy();
+    await user.click(within(apps).getByRole("button", { name: "Show the other 45" }));
+    expect(within(apps).getAllByRole("checkbox")).toHaveLength(76);
+    await waitFor(() => expect(document.activeElement).toBe(within(apps).getByRole("checkbox", { name: /App 30/ })));
+    expect(screen.getAllByText(/^Thing \d+$/)).toHaveLength(30);
+    await user.click(screen.getByRole("button", { name: "Show the other 15" }));
+    expect(screen.getAllByText(/^Thing \d+$/)).toHaveLength(45);
+  });
+
+  // #934, #874: after Read, removing a file and Start over, the focus fell
+  // to the page.
+  it("keeps the keyboard's place after Read, removing a file and Start over", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const files = ["a.yaml", "b.yaml", "c.yaml"].map((n) => new File(["a: 1"], n, { type: "application/yaml" }));
+    await user.upload(screen.getByLabelText("Files to bring in"), files);
+    await screen.findByText("c.yaml");
+    await user.click(screen.getByRole("button", { name: "Remove b.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove c.yaml" })));
+    await user.click(screen.getByRole("button", { name: "Remove c.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove a.yaml" })));
+    await user.click(screen.getByRole("button", { name: "Remove a.yaml" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose files" })));
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const list = await screen.findByRole("list", { name: "Files read" });
+    await waitFor(() => expect(document.activeElement).toBe(list));
+    await user.click(screen.getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose files" })));
   });
 
   it("counts pasted text as one of the files it reads (#657)", async () => {
@@ -187,6 +425,40 @@ describe("Bring in Uptime Kuma's checks (#662)", () => {
     expect(within(apps).getByText("router.lan · Uptime Kuma · ping · not on boards")).toBeTruthy();
   });
 
+  // #874: the codes a check starts with when the source named none, a
+  // check's timeout and a JSON query's path weren't shown.
+  it("shows the codes a check starts with, its timeout, and a JSON query", async () => {
+    const check = (ref: string, name: string, c: ImportPreview["apps"][number]["check"]) => ({
+      ref,
+      name,
+      subtitle: "",
+      url: `http://${name.toLowerCase()}.lan`,
+      icon: "",
+      group: "Uptime Kuma",
+      check: c,
+      onBoards: false,
+    });
+    previewed = {
+      ...PREVIEW,
+      apps: [
+        check("app:0", "Site", { monitor: true, checkType: "http", timeout: 48 }),
+        check("app:1", "Power", { monitor: true, checkType: "json", jsonQuery: "$.watts" }),
+      ],
+      integrations: [],
+    };
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "kuma");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const apps = await screen.findByRole("group", { name: /Apps/ });
+    expect(within(apps).getByText("site.lan · Uptime Kuma · HTTP check · up on 200-399 · gives up after 48 s · not on boards")).toBeTruthy();
+    expect(within(apps).getByText("power.lan · Uptime Kuma · JSON query $.watts · up on 200-399 · not on boards")).toBeTruthy();
+  });
+
   it("says nothing of boards for apps that are tiles", async () => {
     const user = userEvent.setup();
     render(
@@ -223,5 +495,75 @@ describe("Bring in Uptime Kuma's checks (#662)", () => {
     await user.click(within(screen.getByRole("group", { name: /Apps/ })).getByRole("checkbox", { name: /Grafana/ }));
     await user.click(screen.getByRole("button", { name: "Add 2 items" }));
     expect(sent.at(-1)?.body).toMatchObject({ layout: true });
+  });
+
+  // #914: the offer named two groups and dropped a third without a word,
+  // its apps all here already.
+  it("says which of the file's groups the layout offer leaves out, and why", async () => {
+    const user = userEvent.setup();
+    const tools = { ...PREVIEW.apps[0], ref: "app:2", name: "Grafana", url: "https://grafana.lan", group: "Tools" };
+    const net = { ...PREVIEW.apps[0], ref: "app:3", name: "Router", url: "https://router.lan", group: "Network", exists: true };
+    previewed = { ...PREVIEW, apps: [PREVIEW.apps[0], tools, net], integrations: [], layoutGroups: ["Media", "Tools", "Network"] };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    await screen.findByRole("checkbox", { name: /Lay out the home page as Homepage had it/ });
+    expect(screen.getByText(/Network isn't among them: its apps are here already\./)).toBeTruthy();
+  });
+
+  // Flame (#756): a database or a zip goes as its bytes, and an icon that
+  // came with it shows in the preview and goes back with the picks.
+  it("sends a Flame database as its bytes, and its notes and icons come back", async () => {
+    const user = userEvent.setup();
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "db.sqlite", as: "Flame", notes: ["Flame showed 1 app to everyone."] }],
+      apps: [{ ...PREVIEW.apps[0], icon: "imported:0123456789abcdef" }],
+      integrations: [],
+      icons: { "0123456789abcdef": png, fedcba9876543210: png },
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.upload(screen.getByLabelText("Files to bring in"), new File([new Uint8Array([83, 81, 76])], "db.sqlite"));
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    expect(sent[0].body).toEqual({ files: [{ name: "db.sqlite", text: "", data: "U1FM" }] });
+    await screen.findByText("Flame showed 1 app to everyone.");
+    await user.click(screen.getByRole("button", { name: "Add 1 item" }));
+    expect((sent[1].body as { icons: unknown }).icons).toEqual({ "0123456789abcdef": png });
+  });
+
+  // #756: the offers of a card for Flame's apps (ticked) and of keeping
+  // public what Flame showed to everyone (not).
+  it("offers a card for Flame's apps and to show its public items to everyone", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "db.sqlite", as: "Flame" }],
+      apps: [{ ...PREVIEW.apps[0], group: "Apps", everyone: true }],
+      integrations: [],
+      cardFor: "Apps",
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const card = (await screen.findByRole("checkbox", { name: /Put a card for the apps on the home page/ })) as HTMLInputElement;
+    const all = screen.getByRole("checkbox", { name: /Show them to everyone/ }) as HTMLInputElement;
+    expect(card.checked).toBe(true);
+    expect(all.checked).toBe(false);
+    await user.click(all);
+    await user.click(screen.getByRole("button", { name: /^Add/ }));
+    expect(sent[1].body).toMatchObject({ card: "Apps", everyone: true });
   });
 });

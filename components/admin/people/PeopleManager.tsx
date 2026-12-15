@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup, ChipToggles } from "@/components/ChipGroup";
@@ -18,6 +19,9 @@ import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import GroupsPanel from "./GroupsPanel";
+import { useAdmin } from "../AdminContext";
+import WhatTheySeeSection, { seesSummary, useSeenSource } from "./WhatTheySee";
+import { viewAsHref, whatTheySee } from "@/lib/what-they-see";
 import {
   BLANK_ACCOUNT,
   accountLabel,
@@ -67,6 +71,15 @@ export default function PeopleManager({
 }) {
   const toast = useToast();
   const confirm = useConfirm();
+  const router = useRouter();
+  const seenSource = useSeenSource();
+  const { leaveGuardRef } = useAdmin();
+  // View as from a row's menu (#786): away from the page as a link would
+  // go, past the open editor's leave guard (#585).
+  const viewAs = (id: string) => {
+    const href = viewAsHref(id);
+    if (leaveGuardRef.current?.(href) ?? true) router.push(href);
+  };
   const origin = useOrigin();
   const [listing, setListing] = useState<Listing | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -273,7 +286,7 @@ export default function PeopleManager({
           own
             ? "You can't change your own role."
             : d.role === "admin"
-              ? "Admins see everything and run this admin."
+              ? "Admins see everything and run the admin portal."
               : "Members see the boards, apps and bookmarks shared with them or their groups."
         }
       >
@@ -293,6 +306,7 @@ export default function PeopleManager({
 
   function renderNew(d: NewAccount) {
     const summaries = newAccountSummaries(d);
+    const newSeen = whatTheySee(seenSource, { id: d.id.trim().toLowerCase(), role: d.role, groups: d.groups });
     return (
       <InPlaceEditor
         label="New account"
@@ -330,6 +344,14 @@ export default function PeopleManager({
                 {profile(d, "the new account", false)}
               </>
             ),
+          },
+          // Before they're added too (#786's try-out), from the role and
+          // groups chosen.
+          {
+            id: "sees",
+            label: "What they see",
+            summary: seesSummary(newSeen),
+            content: <WhatTheySeeSection account={null} seen={newSeen} enabled heldForTwoFactor={false} saved={false} />,
           },
           {
             id: "access",
@@ -394,7 +416,8 @@ export default function PeopleManager({
     const tokens = detail?.tokens.filter((t) => t.account === a.id) ?? null;
     const summaries = accountSummaries(a, d, tokens ? tokens.length : null);
     const signIn = accountSignIn({ ...a, requireTwoFactor: d.requireTwoFactor });
-    const seen = a.lastSignInAt ? `last signed in ${relativeTime(Date.parse(a.lastSignInAt), now)}` : "never signed in";
+    const seen = whatTheySee(seenSource, { id: a.id, role: d.role, groups: d.groups });
+    const lastSeen = a.lastSignInAt ? `last signed in ${relativeTime(Date.parse(a.lastSignInAt), now)}` : "never signed in";
     return (
       <InPlaceEditor
         label={`Edit ${label}`}
@@ -404,7 +427,7 @@ export default function PeopleManager({
           <>
             <span className="font-mono">{a.id}</span>
             {" · "}
-            {seen}
+            {lastSeen}
           </>
         }
         listName="Accounts"
@@ -447,10 +470,24 @@ export default function PeopleManager({
             ),
           },
           {
+            id: "sees",
+            label: "What they see",
+            summary: seesSummary(seen),
+            content: (
+              <WhatTheySeeSection
+                account={{ id: a.id, label }}
+                seen={seen}
+                enabled={a.enabled}
+                heldForTwoFactor={d.requireTwoFactor && !a.totp && a.passkeys === 0}
+                saved={d.role === a.role && d.groups.join() === a.groups.join()}
+              />
+            ),
+          },
+          {
             id: "sign-in",
             label: "Sign-in",
             summary: summaries.signIn,
-            dot: signIn.warn ? "bg-status-warning" : undefined,
+            dot: signIn.warn ? "bg-status-warning-mark" : undefined,
             content: own ? (
               <>
                 <p className="text-sm text-ink-80">
@@ -628,11 +665,11 @@ export default function PeopleManager({
         <span className="flex-1" />
         {view === "accounts" ? (
           <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-            Add account
+            New account
           </button>
         ) : (
           <button type="button" onClick={() => setAddingGroup(true)} className={buttonClasses("primary", "sm")}>
-            Add group
+            New group
           </button>
         )}
       </div>
@@ -720,6 +757,8 @@ export default function PeopleManager({
                   label={`More for ${label}`}
                   actions={[
                     { label: "Edit", onSelect: () => open({ kind: "item", id: a.id }) },
+                    // What they see (#786); an admin sees everything.
+                    ...(a.role === "admin" ? [] : [{ label: "View as", onSelect: () => viewAs(a.id) }]),
                     ...(own
                       ? []
                       : [
@@ -740,7 +779,7 @@ export default function PeopleManager({
           {isNew && editorNode}
           {listing && (
             <p data-steps-aside className="px-3 pt-2 pb-1 text-xs text-ink-50">
-              An admin runs this admin; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
+              An admin runs the admin portal; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
               second factor and passkeys on their account page.
             </p>
           )}

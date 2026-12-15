@@ -14,7 +14,7 @@ export default function SectionTitle({
   className?: string;
 }) {
   return (
-    <div className={`mb-5 flex items-baseline justify-between gap-4 ${className}`}>
+    <div className={`on-page mb-5 flex items-baseline justify-between gap-4 ${className}`}>
       <h2 className="text-sm font-semibold tracking-[0.2em] text-ink-60 uppercase">
         {children}
       </h2>

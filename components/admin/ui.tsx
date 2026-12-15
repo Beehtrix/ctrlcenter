@@ -39,6 +39,22 @@ export function Hint({ children }: { children: ReactNode }) {
   return <p className="text-xs text-ink-40">{children}</p>;
 }
 
+// What a field with a limit says once it's reached (#916, #928, #940): it
+// stopped taking what was typed, and cut a pasted name short mid-word,
+// without a word why. A status, so it's said as it appears: empty below the
+// limit, and then out of the layout but still there to a screen reader,
+// which says a status's change and not one that arrives with its words.
+// Outside the field's label, which would take it into the field's name;
+// the field points its aria-describedby at `id` instead.
+export function MaxLengthNote({ id, value, max }: { id?: string; value: unknown; max: number | undefined }) {
+  const at = typeof value === "string" && !!max && value.length >= max;
+  return (
+    <span id={id} role="status" className="text-xs text-ink-60 empty:sr-only">
+      {at ? `It takes up to ${max} characters.` : ""}
+    </span>
+  );
+}
+
 // `ref` reaches the input (React 19 passes it as a prop), for a form that
 // decides where focus starts.
 export function TextField({
@@ -50,12 +66,31 @@ export function TextField({
   hint?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 } & InputHTMLAttributes<HTMLInputElement>) {
+  const noteId = useId();
+  if (props.maxLength === undefined) {
+    return (
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className={fieldLabelClasses}>{label}</span>
+        <input {...props} className={controlClasses} />
+        {hint && <span className="text-xs text-ink-40">{hint}</span>}
+      </label>
+    );
+  }
+  // With a limit, its note sits beside the label, not in it, laid out as
+  // if it were (`contents`), and describes the field.
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className={fieldLabelClasses}>{label}</span>
-      <input {...props} className={controlClasses} />
-      {hint && <span className="text-xs text-ink-40">{hint}</span>}
-    </label>
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="contents">
+        <span className={fieldLabelClasses}>{label}</span>
+        <input
+          {...props}
+          aria-describedby={[props["aria-describedby"], noteId].filter(Boolean).join(" ")}
+          className={controlClasses}
+        />
+        {hint && <span className="text-xs text-ink-40">{hint}</span>}
+      </label>
+      <MaxLengthNote id={noteId} value={props.value} max={props.maxLength} />
+    </div>
   );
 }
 

@@ -1,20 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FAVORITES_KEY } from "@/lib/prefs";
-import type { AccountPrefs, AccountPrefsBoot } from "@/lib/account-prefs-keys";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ACCOUNT_PREF_KEYS, type AccountPrefs } from "@/lib/account-prefs-keys";
 import {
   addPending,
-  clearPending,
-  markAccount,
-  mergeFavorites,
+  dashboardOf,
+  pendingBase,
+  fingerprint,
+  readRefused,
+  writeRefused,
   prefsDiff,
   readLocalPrefs,
   readPending,
   registerPrefsFlush,
   sendPrefs,
+  sendable,
   settlePending,
-  writeLocalPrefs,
   type SendResult,
 } from "@/lib/account-prefs-client";
 
@@ -25,6 +26,9 @@ const SEND_AFTER_MS = 800;
 // as the page goes is made without it, and if it's cut short, the change
 // is still pending and goes again from the next page (#654).
 const KEEPALIVE_MAX = 60_000;
+// How long after a send that failed it's tried again, the page left open
+// (#1022).
+const RETRY_AFTER_MS = 30_000;
 
 // `from` with the sent changes made.
 const applied = (from: AccountPrefs, diff: Record<string, string | null>): AccountPrefs => {
@@ -36,14 +40,17 @@ const applied = (from: AccountPrefs, diff: Record<string, string | null>): Accou
   return out;
 };
 
-export type AccountChoice = {
-  // The account's stored choices and this browser's differ (#637): which to keep.
-  asking: boolean;
-  // What the account keeps, to set beside this browser's.
-  account: AccountPrefs;
-  choose: (which: "account" | "browser", addFavorites: boolean) => Promise<string | null>;
-  later: () => void;
-};
+// Where this page's changes stand with the account, for the page to say
+// (#1022): in step ("saved"), on their way ("saving"), kept here because
+// the account couldn't be reached and sent when it can be ("unsent"), some
+// kept here because it's more than an account keeps ("too-large"), or not
+// syncing on this page, the account's copy unread ("off").
+// Also: this page's session is over, so nothing goes until the account
+// signs in again ("signed-out"), and, after loading, a change made here was
+// left for a newer one from another device ("replaced", #1024).
+// Before the page knows ("checking"), it says nothing, so it doesn't say
+// saved with a change still waiting (#1044).
+export type AccountSyncState = "checking" | "saved" | "saving" | "unsent" | "too-large" | "off" | "signed-out" | "replaced";
 
 // Keeps a signed-in account's preferences in step with the server (#637).
 // The page arrived with the account's copy already in this browser
@@ -53,108 +60,238 @@ export type AccountChoice = {
 // things settle and sends the keys that differ.
 export function useAccountSync(accountId: string | null) {
   // What the server holds, as far as this page knows; null while not
-  // syncing (a visitor, storage refused, or a choice still to make).
+  // syncing (a visitor, or storage refused).
   const held = useRef<AccountPrefs | null>(null);
+  // Whether this browser kept its own look and settings for the account
+  // when the page loaded, so only the dashboard is synced (#1020).
+  const keepsOwn = useRef(false);
+  // `values`, as much of them as this page may send now.
+  const scoped = useCallback(
+    (values: AccountPrefs) => (accountId ? sendable(accountId, keepsOwn.current, values) : values),
+    [accountId]
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [boot, setBoot] = useState<AccountPrefsBoot | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
+  // Whether the size message has been read and put away; the save line
+  // still says it (#1023).
+  const [tooLargeSeen, setTooLargeSeen] = useState(false);
+  const [state, setState] = useState<AccountSyncState>("checking");
 
   // Sends wait their turn, so they reach the server in the order they were
   // made (#654).
   const line = useRef<Promise<unknown>>(Promise.resolve());
-  // A key the account refused as too large, with the value refused: it
-  // stays in this browser, and the rest still go (#654).
-  const setAside = useRef<Record<string, string | null>>({});
+  // A key the account refused as too large, with the value refused (its
+  // fingerprint): it stays in this browser, and the rest still go (#654).
+  // Remembered across loads, so it isn't sent again until it changes (#1053).
+  const setAside = useRef<Record<string, string>>({});
 
+  // Tries a failed send again later, unless something sends sooner.
+  const retryRef = useRef<() => void>(() => {});
+  const retry = useCallback(() => retryRef.current(), []);
+
+  // Changes that waited (#1024), with the value that waited: a send of it
+  // failed, or an earlier page here left it. One goes with what it was
+  // changed from, so a newer one made elsewhere meanwhile isn't undone. A
+  // change made since is fresh, and goes as one: the latest made wins.
+  const waited = useRef<Record<string, string | null>>({});
+
+  // `quiet`: sent for someone waiting on it (sign-out, Save now, a switch),
+  // so the page isn't loaded again under them.
   const sendNow = useCallback(
-    async (keepalive: boolean): Promise<SendResult> => {
-      const from = held.current;
-      if (from === null || !accountId) return "ok";
-      const now = readLocalPrefs();
-      let diff = prefsDiff(from, now);
+    async (keepalive: boolean, quiet = false): Promise<SendResult> => {
+      const base = held.current;
+      if (base === null || !accountId) return "ok";
+      let diff = prefsDiff(scoped(base), scoped(readLocalPrefs()));
       for (const [k, v] of Object.entries(setAside.current)) {
-        if (diff[k] === v) delete diff[k];
-        else delete setAside.current[k];
+        if (k in diff && fingerprint(diff[k]) === v) delete diff[k];
+        else {
+          delete setAside.current[k];
+          if (readRefused(accountId)?.key === k) writeRefused(null);
+        }
       }
-      if (Object.keys(diff).length === 0) return "ok";
-      addPending(accountId, Object.keys(diff));
+      const keptHere = () => Object.keys(setAside.current).length > 0;
+      if (Object.keys(diff).length === 0) {
+        // Nothing to send: a newer change kept over one made here stays
+        // said until the next change (#1024).
+        setState((was) => (keptHere() ? "too-large" : was === "replaced" ? "replaced" : "saved"));
+        return "ok";
+      }
+      // A retry of what couldn't be sent says nothing new until it goes
+      // (#1059): a screen reader heard it twice a minute.
+      setState((was) => (was === "unsent" || was === "signed-out" ? was : "saving"));
+      addPending(accountId, Object.keys(diff), base);
       const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
-      let { result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big });
+      // With what each was changed from, so one changed since on another
+      // device isn't undone (#1024).
+      const from = (d: Record<string, string | null>) =>
+        pendingBase(
+          accountId,
+          Object.keys(d).filter((k) => k in waited.current && waited.current[k] === d[k])
+        );
+      let { result, message, conflicts } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, base: from(diff) });
       if (result === "too-large") {
         // The largest change stays here; the others are sent without it.
         const largest = Object.keys(diff).sort((a, b) => (diff[b]?.length ?? 0) - (diff[a]?.length ?? 0))[0];
-        setAside.current[largest] = diff[largest];
-        setTooLarge(message ?? "Your choices are more than an account keeps, so they stay in this browser.");
+        const said = message ?? "Your choices are more than an account keeps, so they stay in this browser.";
+        setAside.current[largest] = fingerprint(diff[largest]);
+        // Shown on this page until it's put away, and not again on the next
+        // ones: the save line on My account keeps saying it.
+        const before = readRefused(accountId);
+        writeRefused({ id: accountId, key: largest, hash: setAside.current[largest], message: said });
+        setTooLarge(said);
+        if (!before || before.key !== largest || before.hash !== setAside.current[largest]) setTooLargeSeen(false);
         const { [largest]: _kept, ...rest } = diff;
         void _kept;
         diff = rest;
-        if (Object.keys(diff).length === 0) return "too-large";
-        ({ result, message } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big }));
+        if (Object.keys(diff).length === 0) {
+          setState("too-large");
+          return "too-large";
+        }
+        ({ result, message, conflicts } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, base: from(diff) }));
       }
       if (result === "ok") {
-        held.current = applied(from, diff);
-        settlePending(accountId, diff);
-        if (Object.keys(setAside.current).length === 0) setTooLarge(null);
+        // A key the account had a newer change to (#1024) wasn't made: it
+        // stays pending, and the page loads again, which brings the
+        // account's and says so. One the account already holds as it is
+        // here was made, as good as.
+        const local = readLocalPrefs();
+        const newer = Object.keys(conflicts ?? {}).filter((k) => (conflicts?.[k] ?? undefined) !== local[k as keyof AccountPrefs]);
+        const made = Object.fromEntries(Object.entries(diff).filter(([k]) => !newer.includes(k)));
+        held.current = applied(base, made);
+        settlePending(accountId, made);
+        for (const k of Object.keys(made)) delete waited.current[k];
+        if (newer.length > 0 && !keepalive && !quiet) {
+          window.location.reload();
+          return "ok";
+        }
+        if (!keptHere()) {
+          setTooLarge(null);
+          writeRefused(null);
+        }
+        // Still pending: changed again while this was out, and on its way
+        // (one left for a newer one is settled on the next load).
+        const waiting = readPending(accountId).some((k) => !(k in setAside.current) && !newer.includes(k));
+        setState(keptHere() ? "too-large" : waiting ? "saving" : "saved");
+      } else if (result === "too-large") setState("too-large");
+      else {
+        Object.assign(waited.current, diff);
+        if (result === "signed-out") setState("signed-out");
+        else {
+          setState("unsent");
+          retry();
+        }
       }
       return result;
     },
-    [accountId]
+    [accountId, scoped, retry]
   );
 
   const send = useCallback(
-    (keepalive = false): Promise<SendResult> => {
+    (keepalive = false, quiet = false): Promise<SendResult> => {
       clearTimeout(timer.current);
       // The page is going: there's no waiting in line.
       if (keepalive) return sendNow(true);
-      const next = line.current.then(() => sendNow(false));
+      const next = line.current.then(() => sendNow(false, quiet));
       line.current = next.catch(() => undefined);
       return next;
     },
     [sendNow]
   );
+  useEffect(() => {
+    retryRef.current = () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void send(), RETRY_AFTER_MS);
+    };
+  }, [send]);
 
   useEffect(() => {
     if (!accountId) return;
+    const markWaited = () => {
+      const local = readLocalPrefs();
+      for (const k of readPending(accountId)) waited.current[k] = local[k as keyof AccountPrefs] ?? null;
+    };
     const b = window.__ccAccountPrefs;
-    if (!b || b.id !== accountId) return;
-    if (b.state === "ask") {
-      // The question waits for the person; nothing is sent until then.
-      // What the inline script left is only there once the page has
-      // loaded, so this is the place to read it.
-      setBoot(b);
+    if (!b || b.id !== accountId) {
+      // The account's copy wasn't brought: this page doesn't sync.
+      setState("off");
       return;
     }
-    if (b.state === "upload") {
+    // In step, unless what follows says otherwise.
+    setState("saved");
+    // A change made here was left for a newer one on loading (#1024).
+    if (b.replaced) setState("replaced");
+    // A value refused as too big on an earlier page, still as it was: not
+    // sent again, and said on My account, without the message again.
+    const refused = readRefused(accountId);
+    if (refused) {
+      if (fingerprint(readLocalPrefs()[refused.key as keyof AccountPrefs] ?? null) === refused.hash) {
+        setAside.current[refused.key] = refused.hash;
+        setTooLarge(refused.message);
+        setTooLargeSeen(true);
+        setState("too-large");
+      } else writeRefused(null);
+    }
+    if (b.state === "own") {
+      // This browser keeps its own look and settings for this account
+      // (#1020): only the dashboard is synced.
+      keepsOwn.current = true;
+      held.current = dashboardOf(b.values ?? {});
+      if (readPending(accountId).length > 0) {
+        markWaited();
+        void send();
+      }
+    } else if (b.state === "upload") {
       // The account had nothing kept: this browser's choices become its,
       // ahead of any change sent after.
-      const local = readLocalPrefs();
+      const mine = readLocalPrefs();
       held.current = {};
-      const put = sendPrefs("PUT", local).then(({ result, message }) => {
+      setState("saving");
+      const put = sendPrefs("PUT", mine).then(({ result }) => {
         if (result === "ok") {
-          held.current = local;
-          clearPending();
-        } else if (result === "too-large") setTooLarge(message ?? null);
+          held.current = mine;
+          // What changed while the PUT was out stays pending.
+          settlePending(accountId, Object.fromEntries(ACCOUNT_PREF_KEYS.map((k) => [k, mine[k] ?? null])));
+          setState(readPending(accountId).length > 0 ? "saving" : "saved");
+        } else if (result === "too-large") {
+          // All at once is too much: sent again key by key, which keeps the
+          // biggest here and sends the rest.
+          setState("too-large");
+          void send();
+        } else if (result === "signed-out") setState("signed-out");
+        else {
+          // Sent again, all of it, from what the account holds: nothing.
+          setState("unsent");
+          retry();
+        }
       });
       line.current = put.catch(() => undefined);
     } else {
       held.current = b.values ?? {};
-      // What an earlier page here changed and never had confirmed goes now.
-      if (readPending(accountId).length > 0) void send();
+      // What an earlier page here changed and never had confirmed goes now,
+      // as a change that waited.
+      if (readPending(accountId).length > 0) {
+        markWaited();
+        void send();
+      }
     }
     setSyncing(true);
-    // `send` changes only with the account: this runs once per account.
-  }, [accountId, send]);
+    // `send` and `retry` change only with the account: this runs once per account.
+  }, [accountId, send, retry]);
 
   // While in step: sign-out waits for a change still to send, and one made
   // just before the page goes is sent as it goes.
   useEffect(() => {
     if (!syncing) return;
-    registerPrefsFlush(() => send());
+    registerPrefsFlush(() => send(false, true));
     const onHide = () => void send(true);
+    // Back online: what couldn't be sent goes now.
+    const onOnline = () => void send();
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("online", onOnline);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("online", onOnline);
       registerPrefsFlush(null);
       clearTimeout(timer.current);
     };
@@ -163,53 +300,18 @@ export function useAccountSync(accountId: string | null) {
   const changed = useCallback(() => {
     if (held.current === null || !accountId) return;
     // Marked pending at once, so a reload before the send keeps it (#654).
-    addPending(accountId, Object.keys(prefsDiff(held.current, readLocalPrefs())));
+    const keys = Object.keys(prefsDiff(scoped(held.current), scoped(readLocalPrefs())));
+    addPending(accountId, keys, held.current);
+    if (keys.some((k) => !(k in setAside.current))) setState("saving");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
-  }, [send, accountId]);
+  }, [send, accountId, scoped]);
 
-  // The answer to the question. The account's: its copy replaces this
-  // browser's (with this browser's favorites added, if asked), and the page
-  // loads again to show it. This browser's: it replaces the account's,
-  // everywhere. Answers with a message when it couldn't be done.
-  const choose = useCallback(
-    async (which: "account" | "browser", addFavorites: boolean): Promise<string | null> => {
-      if (!boot) return null;
-      const local = readLocalPrefs();
-      if (which === "browser") {
-        const { result, message } = await sendPrefs("PUT", local);
-        if (result !== "ok") return message ?? "Your account couldn't be reached. Try again in a moment.";
-        markAccount(boot.id);
-        clearPending();
-        held.current = local;
-        setBoot(null);
-        setSyncing(true);
-        return null;
-      }
-      const values: AccountPrefs = { ...(boot.values ?? {}) };
-      if (addFavorites) {
-        const merged = mergeFavorites(values[FAVORITES_KEY], local[FAVORITES_KEY]);
-        if (merged !== values[FAVORITES_KEY]) {
-          const { result, message } = await sendPrefs("PATCH", { [FAVORITES_KEY]: merged ?? null });
-          if (result !== "ok") return message ?? "Your account couldn't be reached. Try again in a moment.";
-          if (merged) values[FAVORITES_KEY] = merged;
-        }
-      }
-      writeLocalPrefs(values);
-      markAccount(boot.id);
-      clearPending();
-      window.location.reload();
-      return null;
-    },
-    [boot]
-  );
-
-  // One object while the question stands, so the dialog's focus isn't
-  // moved on every render of the provider (#654).
-  const choice: AccountChoice | null = useMemo(
-    () => (boot ? { asking: true, account: boot.values ?? {}, choose, later: () => setBoot(null) } : null),
-    [boot, choose]
-  );
-
-  return { changed, choice, tooLarge, dismissTooLarge: () => setTooLarge(null) };
+  return {
+    changed,
+    tooLarge,
+    showTooLarge: tooLarge !== null && !tooLargeSeen,
+    dismissTooLarge: () => setTooLargeSeen(true),
+    state,
+  };
 }

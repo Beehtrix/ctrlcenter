@@ -45,9 +45,10 @@ export function useSettingsDraft(
   // result to adoptWidgets. The list was saved from this draft until then,
   // which raced the panel. A feed card's blank URL rows are trimmed up front
   // (the resolved list, like the home page uses), so a half-typed row saved
-  // earlier doesn't linger.
+  // earlier doesn't linger; one with none left keeps a row to type into, as
+  // it had when added: its box was gone on reopening (#951).
   const [widgets, setWidgets] = useState<WidgetInstance[]>(() =>
-    initialWidgets.map((w) => (w.type === "feed" ? { ...w, urls: feedUrls(w) } : w))
+    initialWidgets.map((w) => (w.type === "feed" ? { ...w, urls: feedUrls(w).length > 0 ? feedUrls(w) : [""] } : w))
   );
   // Persistence is automatic: every change debounce-saves via useAutosave —
   // only the keys that changed since the last successful save (settingsPatch),

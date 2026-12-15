@@ -8,8 +8,10 @@ import {
   type StatusRangeKey,
   type AppStatus,
   type BarPoint,
+  type CheckType,
 } from "@/lib/status";
 import { formatInZone, withZone } from "@/lib/datetime";
+import { addressPort, checkPort } from "@/lib/check-port";
 import { useNow } from "./useNow";
 
 // Shared display primitives for the status pages: the uptime heartbeat strip,
@@ -17,35 +19,32 @@ import { useNow } from "./useNow";
 // the per-service detail page (#150) both render. Extracted from StatusPage
 // when the detail page became the second consumer.
 
-// Display host (no scheme/path) for an app URL; falls back to the raw string.
-// What a check actually contacts, for the status detail's "Target" row: the
-// full URL (credentials stripped) for HTTP/keyword checks, which request it.
-// DNS ignores the web port; TCP uses its configured, URL or scheme port (#898).
+// What a check actually contacts, for the status detail's "Target" row
+// (#898, #902): the full address (credentials stripped) for HTTP, keyword
+// and JSON checks, which request it; the host and the port the check picks
+// (lib/check-port.ts) for TCP, DNS and TLS, leaving out DNS's 53 and TLS's
+// 443; the host alone for ping, which has no port; and nothing for a push
+// check, which contacts nothing.
 export function checkTarget(url: string, type: string, port?: number | null): string {
-  if (type === "dns" || type === "tcp") {
-    try {
-      const u = new URL(url);
-      const checkPort = type === "dns"
-        ? port ?? 53
-        : port ?? (u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80);
-      return type === "dns" && checkPort === 53
-        ? u.hostname
-        : `${u.hostname}:${checkPort}`;
-    } catch {
-      return url;
-    }
-  }
-  if (type !== "http" && type !== "keyword") return host(url);
+  if (type === "push") return "";
+  let u: URL;
   try {
-    const u = new URL(url);
-    u.username = "";
-    u.password = "";
-    return u.toString();
+    u = new URL(url);
   } catch {
     return url;
   }
+  if (type === "http" || type === "keyword" || type === "json") {
+    u.username = "";
+    u.password = "";
+    return u.toString();
+  }
+  if (type === "icmp") return u.hostname;
+  const at = checkPort(type as CheckType, port, addressPort(url));
+  if (at === null) return u.host;
+  return (type === "dns" && at === 53) || (type === "tls" && at === 443) ? u.hostname : `${u.hostname}:${at}`;
 }
 
+// Display host (no scheme/path) for an app URL; falls back to the raw string.
 export function host(url: string): string {
   try {
     return new URL(url).host;
@@ -109,7 +108,7 @@ export function uptimeColor(u: number | null): string {
   if (u == null) return "bg-fg/[0.06]";
   if (u >= 99.5) return "bg-status-up/80"; // perfect
   if (u >= 95) return "bg-status-up/55"; // a few blips
-  if (u >= 75) return "bg-status-warning/70"; // degraded
+  if (u >= 75) return "bg-status-warning-mark/70"; // degraded
   if (u >= 50) return "bg-orange-500/80"; // heavily degraded
   return "bg-status-down/75"; // mostly down
 }
@@ -119,7 +118,7 @@ export function StateDot({ status }: { status: AppStatus | undefined }) {
   const cls = !status
     ? "bg-fg/25"
     : warn
-      ? "bg-status-warning"
+      ? "bg-status-warning-mark"
       : status.up
         ? "bg-status-up"
         : status.maintenance
@@ -155,6 +154,7 @@ export const StatusTimeline = memo(function StatusTimeline({
   uptimePct,
   since = null,
   detail = false,
+  focusable = true,
 }: {
   points: BarPoint[];
   timeZone: string;
@@ -174,6 +174,10 @@ export const StatusTimeline = memo(function StatusTimeline({
   // The detail page's large-graph variant: a taller strip, and hairline gaps
   // below sm so its 90 bars still fit a phone's width.
   detail?: boolean;
+  // A Tab stop of its own, for the arrow keys' bar-by-bar readout. The
+  // status list's strips aren't (#917: each row was two stops, its link and
+  // its strip): the row opens the app's page, whose strip is.
+  focusable?: boolean;
 }) {
   // The bucket the keyboard/tap traversal is currently on, or null when idle.
   // One active index per strip (not per bar) keeps the strip a single tab stop:
@@ -228,9 +232,10 @@ export const StatusTimeline = memo(function StatusTimeline({
       <div
         role="img"
         aria-label={timelineSummary(points, timeZone, range, uptimePct, zoneTag, { from: since, to: now })}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onBlur={() => setActive(null)}
+        {...(focusable
+          ? { tabIndex: 0, onKeyDown, onBlur: () => setActive(null) }
+          : // A tapped bar's readout goes when the pointer does.
+            { onMouseLeave: () => setActive(null) })}
         className={`accent-focus flex items-stretch rounded-md border border-transparent outline-none ${
           detail ? "h-10 gap-px sm:h-12 sm:gap-[3px]" : "h-7 gap-[3px]"
         }`}

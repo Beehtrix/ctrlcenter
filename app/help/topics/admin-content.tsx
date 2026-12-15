@@ -8,6 +8,21 @@ import { WIDGET_HELP } from "../widget-help";
 export function AdminPortal() {
   return (
     <>
+      <Part title="The guided setup">
+        <P>
+          The first time you sign in to a new install, the admin opens on a{" "}
+          <strong>guided setup</strong> of five short steps: where you are,
+          your first apps, status checks and alerts, a second factor to
+          protect the portal, and a theme. Skip any step you like, or the
+          lot with <strong>Skip setup</strong>, which opens the Overview;
+          everything it sets is in the admin afterwards. Until it is
+          finished or skipped, the admin opens on the setup again, at the
+          furthest step it reached, and your home page shows you a line
+          saying so, with <strong>Continue setup</strong> (or{" "}
+          <strong>Start setup</strong>, before a step is saved). It ends on
+          your dashboard, with a note on where everything else is.
+        </P>
+      </Part>
       <Part title="The Overview and the sidebar">
         <P>
           The <A href="/admin">admin portal</A> (password-protected) opens
@@ -35,7 +50,7 @@ export function AdminPortal() {
           (Themes, Site look), <strong>People</strong> (Accounts &amp;
           groups, Sign-in methods, API tokens) and <strong>System</strong>{" "}
           (General, Security, Backup); on a narrow screen the list sits
-          behind a menu button. A page with something to look at carries a
+          behind the <strong>Admin pages</strong> button. A page with something to look at carries a
           count beside its name (<em>1 down</em> beside Monitors, say), the
           same ones the Overview lists, so a problem shows from whichever
           page you are on. Above it all is the <strong>site bar</strong>{" "}
@@ -293,7 +308,7 @@ export function Boards() {
         </P>
         <P>
           With more than one board, the site bar&apos;s menu (the bottom
-          bar&apos;s <strong>Boards</strong> on a phone) lists them under{" "}
+          bar&apos;s <strong>Menu</strong> on a phone) lists them under{" "}
           <strong>Boards</strong>, and
           the keyboard switches between them: <Kbd>1</Kbd>–<Kbd>9</Kbd> open
           a board by its place in the list, and <Kbd>[</Kbd> and{" "}
@@ -375,7 +390,9 @@ export function Boards() {
             is set as large as fills it, so a short note is larger than a
             long list, and never smaller than reads from across a room:
             what doesn&apos;t fit at that size turns pages, which on a small
-            panel can be a headline at a time. What room a list has left
+            panel can be a headline at a time. One that misses a single
+            page by a little is set a little smaller instead, so a second
+            page doesn&apos;t hold a line alone. What room a list has left
             over is shared out between its items, and a wide panel sets
             them side by side.
           </li>
@@ -421,18 +438,21 @@ export function Boards() {
           and a <em>!</em> for an integration, an API card or the system
           stats. A feed with nothing in it yet isn&apos;t one that
           can&apos;t be read: it has no panel until it has a headline.
-          The clock is on the screen at once. The week, the panels and the
-          favorites follow a moment later, once they&apos;ve been laid out
-          for the tablet&apos;s screen, so they&apos;re first shown as
-          they&apos;ll stay. Nothing waits for a calendar, a feed or a
-          service that&apos;s slow to answer: after a second the screen is
-          drawn without it. A calendar or a feed keeps its place meanwhile,
-          saying{" "}
+          The clock is on the screen at once, and on a tablet on its side
+          so are the week&apos;s and the panels&apos; cards, in their places.
+          What&apos;s in them, and the favorites, follow a moment later,
+          once they&apos;ve been laid out for the tablet&apos;s screen, so
+          they&apos;re first shown as they&apos;ll stay. Nothing waits for a
+          calendar, a feed or a service that&apos;s slow to answer: after a
+          second the screen is drawn without it. A calendar or a feed keeps
+          its place meanwhile, saying{" "}
           <em>Reading the calendar…</em>: the week stands as tall as an
-          ordinary week, so little else moves when its events arrive. One
-          that turns out much fuller or emptier takes its own room when the
-          pages next turn, and <strong>Coming up</strong> leaves then if
-          nothing is. A board left with little on it is laid out for that,
+          ordinary week, and stays that tall when its events arrive, its
+          days turning through what doesn&apos;t fit, so the panels under
+          it don&apos;t move; only its days make room for what came. One that turns out to have nothing on takes its own room
+          when the pages next turn, and <strong>Coming up</strong> leaves
+          then if nothing is, as does a feed that answers with nothing to
+          show. A board left with little on it is laid out for that,
           its clock larger, at that turn too. Where nothing takes turns
           there&apos;s no turn to wait for, and all of this happens as the
           answer arrives. The foot of the screen has its room from the start

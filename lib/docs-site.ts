@@ -7,5 +7,6 @@ export const DOCS_PLACES = {
   environment: `${DOCS}reference/environment/`,
   reverseProxy: `${DOCS}start/reverse-proxy/`,
   splitDns: `${DOCS}start/troubleshooting/#every-app-is-down-at-once`,
+  ping: `${DOCS}start/troubleshooting/#a-ping-check-is-down`,
   upgradeTo3: `${DOCS}start/upgrading/#from-2x-to-30`,
 } as const;

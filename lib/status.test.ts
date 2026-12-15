@@ -82,7 +82,7 @@ describe("matchesStatus", () => {
 describe("statusMessage", () => {
   it("names maintenance when nothing is actually down (#293)", () => {
     expect(statusMessage([], 3, ["NAS"])).toBe("NAS is under maintenance");
-    expect(statusMessage([], 3, ["NAS", "Plex"])).toBe("Maintenance in progress");
+    expect(statusMessage([], 3, ["NAS", "Plex"])).toBe("NAS and Plex are under maintenance");
     expect(statusMessage(["Plex"], 3, ["NAS"])).toBe("Plex is down");
   });
   it("reports nothing to check yet", () => {
@@ -103,8 +103,11 @@ describe("statusMessage", () => {
   it("names the single down service", () => {
     expect(statusMessage(["Plex"], 4)).toBe("Plex is down");
   });
-  it("collapses to 'Multiple services down' beyond one", () => {
-    expect(statusMessage(["Plex", "Grafana"], 5)).toBe("Multiple services down");
+  // #917: "Multiple services down" named none.
+  it("names several down, the first two of more than three", () => {
+    expect(statusMessage(["Plex", "Grafana"], 5)).toBe("Plex and Grafana are down");
+    expect(statusMessage(["Plex", "Grafana", "NAS"], 5)).toBe("Plex, Grafana and NAS are down");
+    expect(statusMessage(["Plex", "Grafana", "NAS", "Wiki"], 5)).toBe("Plex, Grafana and 2 more are down");
   });
 });
 
@@ -214,6 +217,19 @@ describe("timelineSummary", () => {
     triples[29].uptime = 0;
     expect(timelineSummary(triples, "America/Chicago", "d90")).toBe(
       "90d uptime timeline: 96.7% up, worst Oct 10 – 12 at 0.0% up"
+    );
+    // #875: a check added on Oct 11, in the visitor's zone, says the days
+    // it has been checked, and none after today.
+    const within = { from: Date.UTC(2026, 9, 11, 15), to: Date.UTC(2026, 9, 12, 15) };
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", within)).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 – 12 at 0.0% up"
+    );
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", { from: within.from, to: within.from })).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 at 0.0% up"
+    );
+    // 2 AM on Oct 12 in UTC is still Oct 11 in Chicago.
+    expect(timelineSummary(triples, "America/Chicago", "d90", null, "", { from: Date.UTC(2026, 9, 12, 2) })).toBe(
+      "90d uptime timeline: 96.7% up, worst Oct 11 – 12 at 0.0% up"
     );
   });
 

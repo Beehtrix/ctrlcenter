@@ -562,6 +562,8 @@ export function WidgetFrame({
   return (
     <div
       ref={frameRef}
+      // The grid's first layout may set its span before React (#957).
+      suppressHydrationWarning
       data-widget-id={key}
       data-selected={selected || undefined}
       role="group"

@@ -55,6 +55,28 @@ describe("PUT /api/integrations", () => {
     expect(await latestAuditEntry()).toMatchObject({ kind: "integration.changed", detail: "Sonarr 2" });
   });
 
+  // #916: renaming the first of two unnamed ones made the second take its
+  // name. The second keeps its numbered name, from what's stored: an
+  // address changed in another tab meanwhile stays, and asks nothing.
+  it("keeps another's numbered name when a rename would shift it, from what's stored", async () => {
+    const abs = (id: string, url: string) => integrationSchema.parse({ id, type: "audiobookshelf", url });
+    expect((await put([abs("abs-a", "http://a"), abs("abs-b", "http://b")])).status).toBe(200);
+    const { readConfigInternal } = await import("@/lib/config");
+    // Another tab moves the second meanwhile.
+    expect((await put({ upsert: [abs("abs-b", "http://b2")] })).status).toBe(200);
+    // A session past its re-auth window: a rename alone mustn't ask.
+    const stale = await adminSession();
+    await staleSession(stale);
+    const res = await route.PUT(
+      request("/api/integrations", { method: "PUT", body: { upsert: [{ ...abs("abs-a", "http://a"), name: "Books" }] }, session: stale })
+    );
+    expect(res.status).toBe(200);
+    expect((await readConfigInternal()).integrations.map((i) => [i.id, i.name, i.url])).toEqual([
+      ["abs-a", "Books", "http://a"],
+      ["abs-b", "Audiobookshelf 2", "http://b2"],
+    ]);
+  });
+
   it("stores the actions opt-in off while two-factor authentication is off (#367)", async () => {
     const qb = integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", username: "u", password: "p", allowActions: true });
     expect((await put([qb])).status).toBe(200);
@@ -110,7 +132,9 @@ describe("PUT /api/integrations with a patch (#396)", () => {
     // This tab, from before that: renames the first with a patch.
     const res = await put({ upsert: [{ ...sonarr("one"), name: "Main" }] });
     expect(res.status).toBe(200);
-    expect((await readConfigInternal()).integrations.map((i) => [i.id, i.name])).toEqual([["one", "Main"], ["two", ""]]);
+    // The second keeps the name it went by, which the rename would have
+    // shifted to "Sonarr" (#916).
+    expect((await readConfigInternal()).integrations.map((i) => [i.id, i.name])).toEqual([["one", "Main"], ["two", "Sonarr 2"]]);
     expect((await put({ remove: ["two"], order: ["one"] })).status).toBe(200);
     expect((await readConfigInternal()).integrations.map((i) => i.id)).toEqual(["one"]);
   });

@@ -224,12 +224,22 @@ export function ResultsList({
                   className={`${ITEM} cursor-pointer ${on ? CURRENT : ""}`}
                 >
                   <span className={ITEM_ICON} aria-hidden>
-                    {r.kind === "app" || r.kind === "bookmark" ? (
+                    {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
                       <Icon icon={r.icon ?? ""} name={r.label} size={20} />
                     ) : (
                       <Glyph
                         name={
-                          r.kind === "board" ? "board" : r.kind === "web" ? "search" : r.kind === "action" ? "action" : r.kind === "setting" ? "admin" : "link"
+                          r.kind === "board"
+                            ? "board"
+                            : r.kind === "web"
+                              ? "search"
+                              : r.kind === "action"
+                                ? "action"
+                                : r.kind === "setting"
+                                  ? r.channel
+                                    ? "bell"
+                                    : "admin"
+                                  : "link"
                         }
                       />
                     )}

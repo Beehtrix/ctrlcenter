@@ -9,6 +9,7 @@ import { secondFactorSummary } from "@/lib/sign-in-summary";
 import SecurityChecklist from "../SecurityChecklist";
 import SecurityActivity from "../SecurityActivity";
 import StoredCredentials from "../StoredCredentials";
+import { useAdmin } from "../AdminContext";
 
 // What is about the site (#578): the checklist, everyone's sessions and the
 // idle timeout, the stored credentials and the recent activity. An admin's
@@ -17,13 +18,21 @@ import StoredCredentials from "../StoredCredentials";
 export default function SecuritySection({ me }: { me: { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } }) {
   // Bumped when the stored credentials change, so the checklist re-reads.
   const [version, setVersion] = useState(0);
+  const { refreshOverview } = useAdmin();
   const second = secondFactorSummary(me.twoFactor, me.passkeys, me.twoFactorRequired);
   const checklist = (
     <Card
       title="Checklist"
       intro="What this deployment looks like from the app's side. Clear the red rows before putting the portal on a public port."
     >
-      <SecurityChecklist version={version} />
+      {/* A copy deleted there is in Recent activity and the counts (#888's try-out). */}
+      <SecurityChecklist
+        version={version}
+        onChange={() => {
+          setVersion((v) => v + 1);
+          refreshOverview();
+        }}
+      />
     </Card>
   );
   const sessions = (
@@ -38,7 +47,7 @@ export default function SecuritySection({ me }: { me: { twoFactor: boolean; pass
     <Card title="Your sign-in" intro="Your own password, authenticator app and passkeys are under My account, like everyone's, with your API tokens.">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex min-w-0 items-center gap-2 text-sm">
-          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning"}`} />
+          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning-mark"}`} />
           <span className={second.on ? "text-ink-90" : "text-status-warning"}>{second.text}</span>
         </p>
         <Link href="/account?section=sign-in" className={buttonClasses("ghost", "sm")}>
@@ -50,7 +59,18 @@ export default function SecuritySection({ me }: { me: { twoFactor: boolean; pass
   const credentials = (
     <Card
       title="Stored credentials"
-      intro="The passwords, keys and tokens the portal keeps for integrations, alert channels, inbound webhooks, API widgets and calendars, and each account's two-factor secret, encrypted in config.yaml so a copy of the file on its own gives none of them away. The key here is CtrlCenter's own: a service's API key is changed on its integration."
+      intro={
+        <>
+          The passwords, keys and tokens the portal keeps for integrations, alert channels, inbound webhooks, API widgets and
+          calendars, and each account&apos;s two-factor secret, encrypted in config.yaml so a copy of the file on its own gives
+          none of them away. The key here is CtrlCenter&apos;s own: a service&apos;s API key is changed on{" "}
+          {/* A way there (#875): it was plain text. */}
+          <Link href="/admin/integrations" className="underline underline-offset-2 hover:text-fg">
+            its integration
+          </Link>
+          .
+        </>
+      }
     >
       <StoredCredentials onChange={() => setVersion((v) => v + 1)} />
     </Card>

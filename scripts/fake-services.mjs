@@ -197,10 +197,22 @@ function radarr(path, now) {
   }
   if (path.startsWith("/api/v3/queue")) {
     return {
-      totalRecords: 2,
+      totalRecords: 3,
       records: [
         { status: "downloading", trackedDownloadStatus: "ok", size: 58 * GB, sizeleft: 53 * GB, timeleft: "00:52:00", movie: { title: "Dune: Part Two", year: 2024, tmdbId: 693134 } },
         { status: "paused", trackedDownloadStatus: "ok", size: 12 * GB, sizeleft: 9 * GB, timeleft: null, movie: { title: "Aftersun", year: 2022, tmdbId: 965150 } },
+        // A download that failed, as Radarr says it, so "Download failed"
+        // can be seen beside Sonarr's "Import pending" (#918).
+        {
+          status: "completed",
+          trackedDownloadStatus: "error",
+          trackedDownloadState: "failedPending",
+          statusMessages: [{ title: "Past.Lives.2023.1080p.WEB-DL", messages: ["qBittorrent is reporting an error"] }],
+          size: 7 * GB,
+          sizeleft: 2.1 * GB,
+          timeleft: null,
+          movie: { title: "Past Lives", year: 2023, tmdbId: 666277 },
+        },
       ],
     };
   }
@@ -246,7 +258,11 @@ function seerr(path, now, actions = actionState()) {
   const requests = seerrRequests(actions);
   if (path === "/api/v1/request/count") {
     const n = (status) => requests.filter((r) => r.status === status).length;
-    return { pending: n(1), approved: n(2), processing: 2, available: 41, total: 52 };
+    // Processing as the list says it, approved with the media on its way
+    // or partly there, so the page's card and its rows agree (#868): it
+    // stayed at 2 while the rows said 3, and 5 after two approvals.
+    const processing = requests.filter((r) => r.status === 2 && (r.mediaStatus === 3 || r.mediaStatus === 4)).length;
+    return { pending: n(1), approved: n(2), processing, available: 41, total: 52 };
   }
   if (path.startsWith("/api/v1/request?")) {
     const filter = new URL(path, "http://x").searchParams.get("filter");
@@ -343,6 +359,8 @@ const TORRENTS = [
   ["Silo.S02E05.1080p.ATVP.WEB-DL", "checkingDL", 0.12, 0],
   ["Blue.Eye.Samurai.S01.1080p.NF.WEB-DL", "stalledUP", 1, 0],
   ["ubuntu-24.04.2-desktop-amd64.iso", "uploading", 1, 0],
+  // Its files gone from the disk, which a recheck is for (#869).
+  ["Aftersun.2022.1080p.MUBI.WEB-DL.DDP5.1.H.264", "missingFiles", 0.64, 0],
 ];
 // A torrent's info-hash, 40 hex as qBittorrent keys it, which the app's
 // actions insist on (#379, #692).
@@ -355,14 +373,16 @@ function actionState() {
   return { torrents: new Map(), removed: new Set(), requests: new Map(), docker: new Set() };
 }
 
-// qBittorrent 5's stop, start and delete, each for the torrents named by
-// `hashes` ("a|b"); one it doesn't hold is passed over, as qBittorrent does.
+// qBittorrent 5's stop, start, recheck and delete, each for the torrents
+// named by `hashes` ("a|b"); one it doesn't hold is passed over, as
+// qBittorrent does. A recheck leaves it checking.
 function torrentAction(state, action, hashes) {
   for (const hash of hashes.split("|")) {
     const t = TORRENTS.find(([name]) => torrentHash(name) === hash);
     if (!t || state.removed.has(hash)) continue;
     const done = t[2] === 1;
     if (action === "delete") state.removed.add(hash);
+    else if (action === "recheck") state.torrents.set(hash, done ? "checkingUP" : "checkingDL");
     else state.torrents.set(hash, action === "stop" ? (done ? "stoppedUP" : "stoppedDL") : done ? "uploading" : "downloading");
   }
 }
@@ -1604,9 +1624,9 @@ function handle(req, res, actions) {
     return res.end(png(jid(art)));
   }
 
-  // The integrations' actions (#692): qBittorrent 5's stop, start and
-  // delete, and Seerr's approve and decline.
-  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|delete)$/.exec(bare) : null;
+  // The integrations' actions (#692): qBittorrent 5's stop, start, recheck
+  // (#869) and delete, and Seerr's approve and decline.
+  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|recheck|delete)$/.exec(bare) : null;
   if (torrentVerb) {
     readForm(req).then((form) => {
       torrentAction(actions, torrentVerb[1], form.get("hashes") ?? "");

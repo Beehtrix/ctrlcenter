@@ -11,14 +11,21 @@
 //   the in-app Help and the integrations' facts, which the site is made from.
 // - Each closing keyword names one issue. "Closes #12, #34" closes only #12,
 //   so it's refused; "Closes #12, Closes #34" passes.
+// - A closing keyword starts its line. GitHub reads one anywhere, so "after
+//   #991 fixed #978" in a sentence closes #978 (#1006).
 //
-// Two ways in, one set of rules:
+// Three ways in, one set of rules:
 //
 //   node scripts/commit-rules.mjs --message-file <file>
 //       the commit-msg hook (.githooks/commit-msg): the message about to be
 //       used, and the files staged for it
 //   node scripts/commit-rules.mjs <base>..<head>
-//       CI: every commit in the range, merges aside
+//       CI on a push: every commit in the range, merges aside
+//   node scripts/commit-rules.mjs --pull-request
+//       pr-rules.yml on a pull request (#1017): an outside one as it would
+//       land, from the merge checked out, with its title and body
+//       (PR_TITLE, PR_BODY); the project's own and Dependabot's, which land
+//       commit by commit, each commit (PR_AUTHOR, PR_ASSOCIATION)
 //
 // Exits 1 with what to change when a rule is broken.
 import { execFileSync } from "node:child_process";
@@ -41,9 +48,17 @@ const SAYS_NO_DOCS = /^Docs:\s*none\b/im;
 // A keyword, then an issue, then more issues with no keyword of their own.
 const KEYWORD = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
 const LISTED = new RegExp(String.raw`${KEYWORD}:?\s+#(\d+)((?:\s*(?:,|and|&)\s*#\d+)+)`, "gi");
+// A keyword and the issue it names, and what may stand before one on its
+// line: nothing, or a list item's dash, or other references with theirs
+// ("Refs #847, Closes #849").
+const NAMED = new RegExp(String.raw`${KEYWORD}:?\s+#(\d+)`, "gi");
+const REFERENCE = String.raw`(?:${KEYWORD}|refs?|references?|see(?: also)?|part of|related to)`;
+const LEADING = new RegExp(String.raw`^\s*(?:[-*]\s+)?(?:${REFERENCE}:?\s+#\d+\s*(?:,|and|&)?\s*)*$`, "i");
 
-// `added` is what the commit adds under Added and Changed in the changelog.
-export function problems(message, files, added = []) {
+// `added` is what the commit adds under Added and Changed in the changelog;
+// `closing` is the text GitHub reads closing keywords from, the message
+// itself unless told otherwise.
+export function problems(message, files, added = [], closing = message) {
   const out = [];
   // What git drops from a message: its comment lines.
   const text = message
@@ -64,12 +79,25 @@ export function problems(message, files, added = []) {
         `which the site shows too. If there's nothing to say there, say why in a trailer: "Docs: none (the page explains itself)".`
     );
   }
-  for (const m of text.matchAll(LISTED)) {
+  const read = closing === message ? text : closing;
+  for (const m of read.matchAll(LISTED)) {
     const rest = [...m[2].matchAll(/#(\d+)/g)].map((r) => r[1]);
     out.push(
       `"${m[0].trim()}" closes only #${m[1]}: GitHub reads one issue per keyword. ` +
         `Write ${[m[1], ...rest].map((n) => `Closes #${n}`).join(", ")}.`
     );
+  }
+  // GitHub acts on a keyword wherever it stands (#1006): "after #991 fixed
+  // #978" closed #978 though the sentence was about the past. One that's
+  // meant starts its line, as "Closes #12, Closes #34" does.
+  for (const line of read.split("\n")) {
+    for (const m of line.matchAll(NAMED)) {
+      if (LEADING.test(line.slice(0, m.index))) continue;
+      out.push(
+        `"${m[0]}" closes #${m[1]} when it lands, though it's in a sentence. ` +
+          `If it should, put "Closes #${m[1]}" on a line of its own; if not, reword it ("fixed in …", "#${m[1]}'s fix").`
+      );
+    }
   }
   return out;
 }
@@ -87,6 +115,18 @@ function newFeatures(before, after) {
   // By name: two features can share an issue.
   const had = new Set(at(before).map((f) => f.name));
   return at(after).filter((f) => !had.has(f.name));
+}
+
+// A pull request is squash-merged with a message we write (#1017), so what
+// it lands is what counts: its whole change against the branch it goes into,
+// a trailer such as "Changelog: none" in its title, its body or any of its
+// commits, and closing keywords in its title and body, which GitHub reads at
+// the merge. A commit of its own that broke a rule on the way never lands,
+// and isn't held against it.
+/** @param {{ title?: string, body?: string, commits?: string[], files?: string[], added?: { name: string, issues: number[] }[] }} pr */
+export function pullRequestProblems({ title = "", body = "", commits = [], files = [], added = [] }) {
+  const said = [title, body, ...commits].join("\n\n");
+  return problems(said, files, added, `${title}\n\n${body}`);
 }
 
 function report(where, found) {
@@ -109,12 +149,45 @@ function main(args) {
     return bad;
   }
 
+  if (args[0] === "--pull-request") {
+    // The merge checked out, into the branch the pull request targets as it
+    // is now (#1002): HEAD^1 is that branch, HEAD^2 the pull request.
+    let base, tip;
+    const parent = (n) => execFileSync("git", ["rev-parse", `HEAD^${n}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    try {
+      base = parent(1);
+      tip = parent(2);
+    } catch {
+      console.error("--pull-request needs the merge commit CI checks out, with two parents.");
+      return 2;
+    }
+    // The project's own pull requests and Dependabot's land commit by
+    // commit, so each commit is checked, as on a push.
+    const own = ["OWNER", "MEMBER", "COLLABORATOR"].includes(process.env.PR_ASSOCIATION ?? "");
+    if (own || process.env.PR_AUTHOR === "dependabot[bot]") return commitsInRange(base, tip);
+    const title = process.env.PR_TITLE ?? "";
+    const files = git("diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
+    const commits = git("rev-list", "--no-merges", `${base}..${tip}`)
+      .split("\n")
+      .filter(Boolean)
+      .map((sha) => git("log", "-1", "--format=%B", sha));
+    const added = newFeatures(`${base}:CHANGELOG.md`, "HEAD:CHANGELOG.md");
+    const bad = report(`The pull request "${title}", as it would land`, pullRequestProblems({ title, body: process.env.PR_BODY ?? "", commits, files, added }));
+    if (!bad) console.log("ok    the pull request, as it would land, keeps CLAUDE.md's commit rules");
+    return bad;
+  }
+
   const range = args[0];
   if (!range || !range.includes("..")) {
-    console.error("Usage: commit-rules.mjs --message-file <file> | <base>..<head>");
+    console.error("Usage: commit-rules.mjs --message-file <file> | <base>..<head> | --pull-request");
     return 2;
   }
-  let [base, head] = range.split("..");
+  const [base, head] = range.split("..");
+  return commitsInRange(base, head);
+}
+
+// Each commit in base..head, merges aside.
+function commitsInRange(base, head) {
   // A new branch, or a force push whose old head this clone hasn't got:
   // the head commit alone.
   const known = (sha) => {

@@ -7,7 +7,7 @@ export type Tone = "up" | "warn" | "down" | "info" | "muted";
 // A small round marker.
 export const TONE_DOT: Record<Tone, string> = {
   up: "bg-status-up",
-  warn: "bg-status-warning",
+  warn: "bg-status-warning-mark",
   down: "bg-status-down",
   info: "bg-status-info",
   muted: "bg-fg/30",
@@ -34,7 +34,7 @@ export const TONE_SOFT: Record<Tone, string> = {
 // A filled bar in the tone.
 export const TONE_FILL: Record<Tone, string> = {
   up: "bg-status-up/80",
-  warn: "bg-status-warning/85",
+  warn: "bg-status-warning-mark/85",
   down: "bg-status-down/85",
   info: "bg-status-info/75",
   muted: "bg-fg/25",

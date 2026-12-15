@@ -13,6 +13,7 @@ export {
   configMtime,
   NotFoundError,
   unreadConfigEntries,
+  configFromText,
 } from "./store";
 export type { UnreadEntry } from "./unread";
 export * from "./redact";

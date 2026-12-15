@@ -27,6 +27,15 @@ describe("LoginForm", () => {
     expect(document.activeElement).toBe(screen.getByLabelText(/^Username/));
   });
 
+  // #1048: signed in already, the page says so above the form, which
+  // doesn't take the focus from it.
+  it("leaves the focus alone when someone is signed in already", async () => {
+    window.localStorage.setItem("ctrlcenter:signin-name", "sam");
+    render(<LoginForm passwordConfigured singleAccount signedIn />);
+    await waitFor(() => expect((screen.getByLabelText(/^Username/) as HTMLInputElement).value).toBe("sam"));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("starts with the name used last in this browser", async () => {
     window.localStorage.setItem("ctrlcenter:signin-name", "sam");
     render(<LoginForm passwordConfigured singleAccount={false} />);

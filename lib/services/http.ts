@@ -8,6 +8,7 @@
 import https from "node:https";
 import { readCapped, timeoutSignal } from "../fetch-body";
 import { log, hostOf, errorReason } from "../log";
+import { failureReason } from "../check-failure";
 import { COULDNT_CONNECT, TIMED_OUT } from "../service-errors";
 
 export const SERVICE_TIMEOUT_MS = 6000;
@@ -125,7 +126,9 @@ export async function serviceRequest(
       reason: errorReason(e),
     });
     const aborted = e instanceof Error && e.name === "AbortError";
-    throw new ServiceError(aborted ? TIMED_OUT : COULDNT_CONNECT);
+    // Why, in an app check's words, where it can tell (#916): a refused
+    // port, a name that doesn't resolve, a port fetch won't use.
+    throw new ServiceError(aborted ? TIMED_OUT : (failureReason(e) ?? COULDNT_CONNECT));
   }
 }
 
@@ -178,7 +181,7 @@ export async function insecureHttpsRequest(
           host: hostOf(url),
           reason: errorReason(e),
         });
-        reject(new ServiceError(COULDNT_CONNECT));
+        reject(new ServiceError(failureReason(e) ?? COULDNT_CONNECT));
       });
     const req = https.request(
       target,

@@ -24,17 +24,21 @@ export function GettingAround() {
           portal, and <strong>Sign out</strong> (a visitor gets Settings,
           Customize and <strong>Sign in</strong>). The page you are on is
           marked. <Kbd>Esc</Kbd> or a click outside it closes it. A board other
-          than the first shows its name where the greeting goes.
+          than the first shows its name in its greeting; one laid out without
+          a greeting card shows no heading, and names itself only to a screen
+          reader.
         </P>
         <P>
           On a phone, the <strong>bottom bar</strong> does the same work
           along the bottom edge: <strong>Home</strong>,{" "}
-          <strong>Boards</strong> (the boards and the pages, in a sheet that
-          rises from it, with <strong>Sign in</strong> at its end for a
-          visitor), <strong>Search</strong> (full screen),{" "}
+          <strong>Menu</strong> (the other boards and pages, in a sheet that
+          rises from it, with <strong>Settings</strong> at its top for a
+          visitor, the <strong>Admin portal</strong> for an admin, and{" "}
+          <strong>Sign out</strong> at its foot), <strong>Search</strong> (full screen),{" "}
           <strong>Status</strong> when the admin has it on, and{" "}
-          <strong>My account</strong> (Settings for a visitor). The one
-          you&apos;re on is marked, and every page ends above the bar.
+          <strong>My account</strong> (<strong>Sign in</strong> for a
+          visitor). The one you&apos;re on is marked, and every page ends
+          above the bar.
         </P>
         <P>
           The status glance in the dashboard&apos;s header card — the pulse
@@ -250,7 +254,7 @@ export function YourSettings() {
         <P>
           Your own settings are one page: <A href="/account">My account</A> once
           you&apos;ve signed in, <strong>Settings</strong> before (in the site
-          bar&apos;s menu, and the bottom bar on a phone). Its sections run down the side, each saying
+          bar&apos;s menu, and the bottom bar&apos;s Menu on a phone). Its sections run down the side, each saying
           where it stands, and open beside them; on a phone they&apos;re a
           list, and each opens full screen. Signed in, you have Profile,
           Look, Preferences, Your dashboard, Notifications (while an admin
@@ -258,17 +262,30 @@ export function YourSettings() {
           saves as you change it. As a visitor, it&apos;s saved in this
           browser only. Signed in, it&apos;s kept with your account too, so
           your look, favorites and settings follow you to every device and
-          are there from the first moment a page appears; <em>Save now</em>{" "}
-          sends a change at once.
+          are there from the first moment a page appears. The line under
+          each section says whether your account has a change yet: saving,
+          saved, or not saved yet, kept in this browser and tried again; <em>Save now</em> sends a change at once.
+          A change that waited is only sent if your account still holds what
+          it was changed from: one made since on another device is newer,
+          and stays, and the page says so. One waiting when you&apos;re
+          signed out from elsewhere is sent when you sign in there again.
         </P>
         <P>
-          The first time you sign in on a browser that has choices of its
-          own, and your account has different ones, you&apos;re asked which to
-          keep: your account&apos;s (with this browser&apos;s favorites added,
-          if you like), or this browser&apos;s, everywhere. Signing out puts
-          the browser back the way it was before. An account keeps up to
-          256&nbsp;KB, room for a hundred or so saved themes; past that, a
-          change stays in the browser it was made in, and the page says so.
+          Signed in, your account&apos;s choices come first: a browser you
+          sign in on shows them at once, whatever it had of its own, and an
+          account with none kept yet takes that browser&apos;s. Signing out
+          puts the browser back the way it was before. A browser&apos;s
+          greeting name stays with the browser: signed in, the greeting uses
+          your display name, from Profile. To keep a
+          browser&apos;s own look and settings there instead, the ones it
+          shows signed out, set <strong>On this browser</strong> to{" "}
+          <em>Use this browser&apos;s own</em> under My account, Preferences:
+          what you change there then stays in that browser, while your
+          dashboard, favorites included, still follows your account; and{" "}
+          <em>Follow my account</em> brings your account&apos;s back. An
+          account keeps up to 256&nbsp;KB, room for hundreds of saved
+          themes; past that, a change stays in the
+          browser it was made in, and the page says so.
         </P>
         <ul className={LIST_CLASS}>
           <li>
@@ -535,7 +552,8 @@ export function Privacy() {
           location and favorites) is yours alone. While you&apos;re signed
           out it&apos;s kept in this browser and nowhere else. Signed in,
           it&apos;s kept with your account too, on the CtrlCenter server, so
-          it follows you to every device.{" "}
+          it follows you to every device, but for the look and settings of a
+          browser set to keep its own.{" "}
           <em>Reset all settings</em> clears it.
         </P>
       </Part>

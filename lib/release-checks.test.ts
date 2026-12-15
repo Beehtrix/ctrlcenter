@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { features, isResult, late } from "../scripts/release-checks.mjs";
+import { features, isResult, late, suspension } from "../scripts/release-checks.mjs";
 
 // What a release asks of the features in it (#848): scripts/release-checks.mjs.
 const CHANGELOG = `# Changelog
@@ -62,6 +62,26 @@ describe("a release's features (#848)", () => {
   it("aren't late for being reworded, or folded in from a candidate", () => {
     const then = features(CHANGELOG, { candidates: true });
     expect(late([{ name: "Services, thirteen more", issues: [755] }, { name: "Copy your recovery codes", issues: [790] }], then)).toEqual([]);
+  });
+});
+
+describe("the 24-hour rule, set aside (#848)", () => {
+  const suspended = new Map([["2026-12-13", "the maintainer, 2026-12-12"]]);
+
+  it("is set aside for the week's release the maintainer named, by its day in New York", () => {
+    expect(suspension(Date.parse("2026-12-13T10:23:00-05:00"), suspended)).toBe("the maintainer, 2026-12-12");
+    // Late on the Sunday in New York is already Monday in UTC.
+    expect(suspension(Date.parse("2026-12-14T03:00:00Z"), suspended)).toBe("the maintainer, 2026-12-12");
+  });
+
+  it("holds for every other release", () => {
+    expect(suspension(Date.parse("2026-12-20T10:23:00-05:00"), suspended)).toBeUndefined();
+    // Early on the Sunday in UTC is still Saturday in New York.
+    expect(suspension(Date.parse("2026-12-13T03:00:00Z"), suspended)).toBeUndefined();
+  });
+
+  it("holds for next week's release as recorded", () => {
+    expect(suspension(Date.parse("2026-12-20T10:23:00-05:00"))).toBeUndefined();
   });
 });
 

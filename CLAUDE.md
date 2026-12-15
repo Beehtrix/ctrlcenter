@@ -30,7 +30,9 @@ agreed on 2026-12-06:
   - merging an outside contributor's pull request that touches security,
     the workflows, the Dockerfile or the dependencies;
   - public communication beyond triage (announcements, discussions);
-  - deleting anything: branches, tags, releases, issues, people's data;
+  - deleting anything: branches, tags, releases, issues, people's data
+    (but a run may delete a branch it created once its work has landed;
+    agreed 2026-12-13);
   - changing this section.
 
 After each block of work, report to the maintainer: what shipped, what was
@@ -40,11 +42,18 @@ that wrote it.
 
 ## Unattended runs
 
-Scheduled tasks in the cloud start the developer with nobody at the
-keyboard: the **daily-run** skill once a day (the week's milestone, and on
-Sundays getting the release ready), and the **triage** skill every two
-hours, for what people outside the project opened or wrote. They push to
-`develop` only; the release is cut on the maintainer's machine. A run that reaches something under "Asks
+Scheduled runs start the developer with nobody at the keyboard
+([docs/RUNS.md](docs/RUNS.md) lists them with their prompts). In the cloud:
+the **daily-run** skill on the nights its scheduled task runs (the week's
+milestone, and on Sundays getting the release ready),
+the **contributions** skill every afternoon, for outside contributors' pull
+requests (#1014), and the **triage** skill every two hours, for what people
+outside the project opened or wrote. They push to `develop` only. On the
+maintainer's machine, the **release** skill's release run on Sundays at
+10:23 in New York cuts exactly what DIRECTION.md's weeks table says (#1010).
+Each prompt is a short pointer to the repository: what a run should know is
+written here, in DIRECTION.md or in its skill, never in a prompt or a run's
+memory notes (#1013). A run that reaches something under "Asks
 first" leaves it for the maintainer: its issue gets the `needs-maintainer`
 label and a comment with the question. When the maintainer opens a session
 to see what needs them, the **review** skill gathers that queue, the runs'
@@ -59,28 +68,65 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 - **Taking an issue.** A run assigns `boostctrl` to an issue when it
   starts it, and unassigns it if it stops unfinished, so `/assign` says
   it's taken. An issue a contributor has claimed is theirs (see Issues).
+  An outside pull request that closes an issue claims it too (#999): the
+  Assign workflow, when CI finishes and at each triage (#1068), assigns
+  its author where GitHub allows it (only someone who opened the issue or
+  has commented on it), `/assign` from anyone else says it's taken, and a
+  search for what's free adds `-linked:pr` to `no:assignee`.
+- **Check before taking one** (#1078). Before an issue is assigned to
+  `boostctrl`, moved into a milestone or handed to an agent,
+  `node scripts/claims.mjs <numbers>` says which are held: by an assignee,
+  or by an open outside pull request that closes it, which often has
+  nobody assigned. A held one is left out, and the brief an agent gets
+  lists only free ones.
 - **Claims expire.** After 7 days with no pull request of theirs and no
   word from them, the Claims workflow asks whether they're still on it.
   Seven days after that, it frees the issue with thanks, and they can
-  claim it again.
+  claim it again. A pull request of theirs closed without merging frees
+  the issues it held at once, unless another of theirs closes them too
+  (#1018).
+- **One issue, the first claim's pull request** (agreed 2026-12-13,
+  #1000). When two pull requests take on the same issue, the one whose
+  author claimed it first goes in: with `/assign`, by saying on the issue
+  they're on it, or with a pull request that closes it, for as long as the
+  claim lasts. The later one is closed with thanks and a pointer to the
+  open `good first issue`s, and can be reopened if the first is set aside.
+  If it has something the first lacks, such as a test, the first one's
+  review suggests it there, saying whose it was.
+- **How much one person holds** (agreed 2026-12-13, #1015). Someone
+  outside the project holds at most five open issues at once, and ten once
+  two of their pull requests have shipped in a release. An issue is held
+  when it's assigned to them or one of their open pull requests closes it.
+  The Assign workflow refuses `/assign` past the limit. A pull request past
+  it waits its turn under the `claim limit` label: it claims nothing and
+  isn't reviewed until triage lifts the label, once they're under again.
 - **What to offer them.** `good first issue` marks small, self-contained
-  work that needs little of the codebase (a script, a help page, a test).
+  work that needs little of the codebase (a help page, a test, a small
+  fix), never a script, whose CI only the maintainer may start (#1016).
   `help wanted` marks work we'd welcome a hand with that isn't planned
   soon, such as each service still to add as an integration definition
   once the engine exists (#755). Both go on Backlog issues only, which the
   runs don't take, so they're set aside for contributors. When the plan
   needs one, its label comes off as it moves into a milestone, unless
-  someone has claimed it. A small finding nothing this week needs can go
-  to Backlog as a `good first issue`.
+  someone has claimed it. A small finding nothing this week needs goes to
+  Backlog with `later: good first issue`, which triage turns into
+  `good first issue` a day after it's filed, never on a release day
+  (#1015), so it isn't taken before anyone has read it. An issue meant for
+  someone else says exactly what's expected, numbers included.
 - **Their pull request stays mergeable.** It's tested merged with the
   current `develop`, which is what lands; when they conflict, the developer
   brings it up to date on GitHub (they're asked to allow edits by
-  maintainers), or asks them to if that's off. The developer also offers
+  maintainers), or asks them to if that's off. Before a push to `develop`,
+  `node scripts/claims.mjs --pulls` names the outside pull requests it
+  would make conflict (#1078): the push's report says which, and they're
+  brought up to date, by the push's session or else the next contributions
+  run. The developer also offers
   what CLAUDE.md asks for that they missed, such as a changelog entry or
   a closing keyword, as a suggested change rather than sending it back. It's squash-merged with a message that
   keeps the rules, and they stay its author.
-- **Their first CI waits to be read.** GitHub holds a first-time
-  contributor's CI until a maintainer starts it. Triage starts it once
+- **Their first CI waits to be read.** Until a pull request of theirs has
+  been merged here, GitHub holds the CI of each push until a maintainer
+  starts it (kept that way on 2026-12-13). Triage starts it once
   it has read the diff, unless the change touches what runs at install,
   build or test time (the workflows, scripts, dependencies, root config),
   which waits for the maintainer.
@@ -96,9 +142,12 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 
   Then approve it on GitHub, saying what was checked, and merge it. If it
   touches security, the workflows, the Dockerfile or the dependencies,
-  review it the same way, then label it `needs-maintainer` with the
-  review's verdict (Who decides).
-- **Credit.** Their changelog entry ends "Thanks, @name."
+  review it the same way, without running what it changes at install,
+  build or test time, then label it `needs-maintainer` with the review's
+  verdict (Who decides). The contributions skill does all of this each
+  afternoon, the oldest four first.
+- **Credit.** Their changelog entry ends "Thanks, @name.", which the
+  developer adds after merging rather than asking them for it.
 - **A pull request waiting on its author** (changes asked for, no reply)
   gets a friendly nudge after 14 days. After 30, the developer either
   finishes it in their name (their commits kept, and credited) or closes
@@ -124,8 +173,8 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   before it's pushed or released (#848).
 - **persona-audit** — agents use the build as six kinds of user and report
   where they got stuck, verified and filed as issues (#692).
-- **daily-run**, **triage**, **review** — the unattended runs and the
-  maintainer's catch-up (see Unattended runs).
+- **daily-run**, **contributions**, **triage**, **review** — the unattended
+  runs and the maintainer's catch-up (see Unattended runs).
 
 ## Branch model
 
@@ -142,13 +191,17 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
 
 - **A release every week**, cut from `develop`: minor when it has a feature,
   patch when only fixes. Each planned milestone is a week's work, named for its
-  theme. A release candidate comes first only for a risky release (a config
-  migration, a large change); otherwise the week's nightly is its candidate.
+  theme, and DIRECTION.md's weeks table says how it goes out: candidate, final
+  or hold, and the day (#1010). A release candidate comes first when going
+  back needs a manual step or the config migrates, or when the plan asks for
+  one; otherwise the week's nightly is its candidate.
 - **Nothing new in the last 24 hours** (agreed 2026-12-07, #848). A new or
   changed feature that lands within 24 hours of a release isn't in it: the
   week's goes out on Sunday at 10:23 in New York, so from Saturday at 10:23
   until it's out `develop` takes only fixes, tests and docs. A feature
-  finished in between waits on a branch.
+  finished in between waits on a branch. Only the maintainer sets this
+  aside, for one week's release at a time (`SUSPENDED` in
+  `scripts/release-checks.mjs`; 3.7.0's was).
 - **Every new or changed feature is tried first** (the same day): the try-out
   skill, by an agent with only the release note and the running app. No
   result, no release.
@@ -163,7 +216,8 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
 - **A nightly build**: each night that `develop` has moved and CI passed on
   it, the Nightly workflow publishes `ghcr.io/boostctrl/ctrlcenter:nightly`
   (and `:nightly-YYYYMMDD`) for trying changes before the week's release. It
-  never moves `latest` or a version's tags.
+  builds the day's first green `develop` (by UTC), so a later commit that day
+  waits for the next night's. It never moves `latest` or a version's tags.
 - One command cuts a release: `scripts/release.sh X.Y.Z`. It finalizes the
   changelog, bumps `package.json` **and** `package-lock.json`, commits
   `Release X.Y.Z`, fast-forwards `main`, tags `vX.Y.Z` on that commit, and
@@ -214,10 +268,10 @@ and CI check, and `npm test` fails when an environment variable, a setting or
 a kind of widget isn't in the site's reference, or a `config.yaml` example
 wouldn't work.
 
-The site is published when `main` moves, so it describes the release people
-run. A correction that shouldn't wait for one is published from `develop`
-(`gh workflow run docs.yml --ref develop`), and again after a release of fixes
-alone, which publishes what `main` has.
+The site is published once a release is out, from its tag (a release of fixes
+alone's too, but not a candidate's), so it describes the release people run
+(#1011). A correction that shouldn't wait for one is published from `develop`
+(`gh workflow run docs.yml --ref develop`).
 
 ## Issues
 
@@ -227,14 +281,16 @@ alone, which publishes what `main` has.
 - Before filing, search closed issues; reopen a matching one instead of
   duplicating it.
 - Closing keywords apply to one issue each: write `Closes #12, Closes #34`,
-  not `Closes #12, #34` (the commit-msg hook and CI refuse the second).
+  not `Closes #12, #34` (the commit-msg hook and CI refuse the second). And
+  each starts its line: GitHub reads one anywhere, so "after #991 fixed
+  #978" in a sentence closes #978, and the hook refuses it too (#1006).
 - Never link a claude.ai artifact or design canvas, or a path on someone's
   machine (a screenshot, a scratch file), from an issue, a pull request or
   a comment.
-- An issue an outside contributor has claimed (with `/assign`, or by saying
-  they're on it) is theirs: don't fix it, even when it's in the week's
-  milestone. If their change isn't in by the release, move the issue to the
-  next milestone.
+- An issue an outside contributor has claimed (with `/assign`, by saying
+  they're on it, or with a pull request that closes it) is theirs: don't
+  fix it, even when it's in the week's milestone. If their change isn't in
+  by the release, move the issue to the next milestone.
 
 ## Verification
 

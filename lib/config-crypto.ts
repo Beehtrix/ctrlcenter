@@ -1,8 +1,9 @@
 // Stored credentials encrypted at rest (#370): every password, key and token
-// in config.yaml — the fields marked `credential` in the schemas (alert
-// channel tokens, the SMTP password, inbound webhook tokens, a calendar's
-// password), each integration's password and API key, and each account's
-// two-factor secret (#886) — is written as `enc:v1:` + AES-256-GCM, and
+// in config.yaml — the fields marked `credential` or `atRest` in the schemas
+// (alert channel tokens, the SMTP password, inbound webhook tokens, a
+// calendar's password and address, each push check's token), each
+// integration's password and API key, and each account's two-factor secret
+// (#886) — is written as `enc:v1:` + AES-256-GCM, and
 // decrypted when the file is read, so the rest of the app sees the values as
 // they were typed.
 //
@@ -24,6 +25,7 @@ import { mapCredentials } from "./schema/meta";
 import { settingsSchema } from "./schema/settings";
 import { mapIntegrationSecrets } from "./schema/integrations";
 import { widgetInstanceSchema } from "./schema/instances";
+import { appItemSchema } from "./schema/apps-bookmarks";
 import type { TotpAuth } from "./schema/auth";
 import type { Config } from "./schema";
 import { accountsOf } from "./accounts";
@@ -178,7 +180,7 @@ export function decryptValue(value: string, keys: readonly Buffer[]): { plain: s
 export const isSealed = (v: string) => v.startsWith(ENC_PREFIX);
 
 // Every credential in a config through `fn`: the schema-marked fields of
-// the settings and the widgets, each integration's password, key and
+// the settings, the widgets and the apps (#889), each integration's password, key and
 // webhook token (#801), and
 // each account's two-factor secret, the one being set up included (#886).
 // The founding account's is in the file twice (lib/config/auth.ts).
@@ -188,6 +190,7 @@ function mapConfig(config: Config, fn: (v: string) => string): Config {
     ...config,
     settings: mapCredentials(settingsSchema, config.settings, fn),
     widgets: config.widgets.map((w) => mapCredentials(widgetInstanceSchema, w, fn)),
+    apps: config.apps.map((a) => mapCredentials(appItemSchema, a, fn)),
     integrations: config.integrations.map((i) => mapIntegrationSecrets(i, fn)),
     auth: {
       ...config.auth,
@@ -217,6 +220,26 @@ function countable(config: Config): Config {
 }
 
 const storable = (v: string) => v !== "" && !isEnvRef(v);
+
+// How many credentials a config holds in plaintext, as an old copy of the
+// file keeps them (#888): every one, a two-factor secret being set up or
+// switched off included, as any of them is readable in the copy; and how
+// many of them are two-factor secrets, which deleting the copy can't take
+// back from a copy of it already made. Counted by value, so the founding
+// account's secret, in the file twice, is one.
+export function plaintextCredentials(config: Config): { all: number; twoFactor: number } {
+  const found = new Set<string>();
+  mapConfig(config, (v) => {
+    if (storable(v) && !isSealed(v)) found.add(v);
+    return v;
+  });
+  const twoFactor = new Set(
+    [config.auth.totp, ...config.auth.users.map((u) => u.totp)]
+      .flatMap((t) => [t.secret, t.pendingSecret])
+      .filter((v) => storable(v) && !isSealed(v))
+  );
+  return { all: found.size, twoFactor: twoFactor.size };
+}
 
 // The config as config.yaml holds it: every credential encrypted under the
 // current key. A value unchanged since it was read keeps its ciphertext, so

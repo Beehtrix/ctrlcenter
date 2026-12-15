@@ -19,7 +19,7 @@ CtrlCenter only notices an app going down while it's checking. In **Admin → Mo
    Anyone who knows a topic's name can read what's sent to it.
    :::
 
-3. In CtrlCenter, open **Admin → Alerts**, turn on **Alerts**, and press **Add channel**.
+3. In CtrlCenter, open **Admin → Alerts**, turn on **Alerts**, and press **New channel**.
 4. Fill it in, and press **Add channel**:
    - **Service:** Webhook
    - **Format:** ntfy
@@ -41,7 +41,7 @@ Then add `?auth=` and what it prints to the end of the **Webhook URL**.
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and answer its questions. It gives you a **bot token**.
 2. Open your new bot's chat and send it any message. It can't message you until you do.
 3. In a browser, open `https://api.telegram.org/bot<token>/getUpdates`, with your token in place of `<token>`. The number after `"chat":{"id":` is your **chat ID**.
-4. In CtrlCenter, open **Admin → Alerts**, turn on **Alerts**, and press **Add channel**.
+4. In CtrlCenter, open **Admin → Alerts**, turn on **Alerts**, and press **New channel**.
 5. Choose **Telegram** as the **Service**, fill in the **Bot token** and **Chat ID**, and press **Add channel**.
 6. Open the channel and press **Send test**.
 

@@ -191,7 +191,7 @@ describe("Announcements: one list (#589)", () => {
   it("adds an announcement at the end, once it has something to say", async () => {
     const user = userEvent.setup();
     renderAnnouncements([{ id: "a", title: "First" }]);
-    await user.click(screen.getByRole("button", { name: "Add announcement" }));
+    await user.click(screen.getByRole("button", { name: "New announcement" }));
     const editor = editorOf("New announcement");
     await user.click(within(editor).getByRole("button", { name: "Add announcement" }));
     within(editor).getByText("It needs a title or a message.");

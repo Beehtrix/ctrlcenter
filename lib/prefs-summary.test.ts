@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { STYLESHEET_BACKGROUND, favoriteNames, summarizePrefs } from "./prefs-summary";
+import { STYLESHEET_BACKGROUND, summarizePrefs } from "./prefs-summary";
 import { BASE_THEMES, THEME_PACKS, type ThemePack } from "./theme";
 
 // Each side of the question, summed up (#637).
@@ -74,14 +74,6 @@ describe("summarizePrefs", () => {
 
   it("reads hand-edited junk as nothing chosen", () => {
     expect(sum({ "ctrlcenter:activeTheme": "{", "ctrlcenter:favorites": '"plex"', "ctrlcenter:prefs": "[]" })).toEqual(sum({}));
-  });
-});
-
-describe("favoriteNames", () => {
-  const names = { a: "Sonarr", b: "Radarr", c: "Grafana", d: "Plex", e: "NAS" };
-  it("names up to three, then counts the rest, leaving out what isn't an app here", () => {
-    expect(favoriteNames(["a", "gone", "b"], names)).toBe("Sonarr, Radarr");
-    expect(favoriteNames(["a", "b", "c", "d", "e"], names)).toBe("Sonarr, Radarr, Grafana and 2 more");
   });
 });
 

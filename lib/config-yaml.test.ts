@@ -83,6 +83,38 @@ describe("updateYamlText", () => {
     );
   });
 
+  // #897: an app added in the admin was written with keyword: "",
+  // jsonQuery: "" and pushToken: "", which its check doesn't use.
+  it("writes a new record without its empty strings, when they read back as empty", () => {
+    const raw = "# my apps\napps:\n  - id: a\n    name: A\n";
+    const value = { apps: [{ id: "a", name: "A" }, { id: "b", name: "B", url: "http://b", keyword: "", jsonQuery: "", pushToken: "" }] };
+    // As the app reads a file: a missing string is "".
+    const read = (text: string) => {
+      const c = parseConfigYaml(text) as { apps: Record<string, unknown>[] };
+      return { apps: c.apps.map((a) => (a.id === "b" ? { keyword: "", jsonQuery: "", pushToken: "", ...a } : a)) };
+    };
+    const out = updateYamlText(raw, value, read)!;
+    expect(out).toContain("  - id: b\n    name: B\n    url: http://b\n");
+    expect(out).not.toMatch(/keyword|jsonQuery|pushToken/);
+    expect(out).toContain("# my apps");
+  });
+
+  it("does the same when the list itself is new to the file", () => {
+    const value = { settings: { title: "Home" }, apps: [{ id: "b", name: "B", keyword: "" }] };
+    const read = (text: string) => {
+      const c = parseConfigYaml(text) as { settings: unknown; apps: Record<string, unknown>[] };
+      return { ...c, apps: c.apps.map((a) => ({ keyword: "", ...a })) };
+    };
+    const out = updateYamlText("# minimal\nsettings:\n  title: Home\n", value, read, { settings: { title: "Home" }, apps: [] })!;
+    expect(out).toContain("apps:\n  - id: b\n    name: B\n");
+    expect(out).not.toContain("keyword");
+  });
+
+  it("writes them after all when one wouldn't read back as empty", () => {
+    const out = update("apps: []\n", { apps: [{ id: "b", name: "B", keyword: "" }] })!;
+    expect(out).toContain('keyword: ""');
+  });
+
   it("doesn't fold long strings", () => {
     const url = `https://example.com/${"x".repeat(200)}`;
     expect(update("url: a\n", { url })).toBe(`url: ${url}\n`);

@@ -1,0 +1,106 @@
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import fs from "node:fs/promises";
+import path from "node:path";
+import * as YAML from "js-yaml";
+import { useScratchConfig, request, adminSession, memberSession, staleSession, latestAuditEntry } from "@/lib/testing/routes";
+
+// #888: the old copies of the config beside it that still hold credentials
+// in plaintext, said on the Security checklist and deleted only when the
+// admin asks, one named copy at a time.
+let POST: typeof import("./route").POST;
+let copies: typeof import("@/lib/old-config-copies");
+let checklist: typeof import("@/lib/security-checklist");
+let dir: string;
+let admin: string;
+
+const V2 = path.join(process.cwd(), "lib/__fixtures__/config-2.13.yaml");
+// A 3.6-era config.yaml: a two-factor secret in plaintext.
+const OLD = YAML.dump({ auth: { totp: { enabled: true, secret: "JBSWY3DPEHPK3PXP", recoveryCodes: [] } } });
+
+beforeAll(async () => {
+  const configPath = await useScratchConfig(YAML.dump({ settings: { title: "Home" } }));
+  dir = path.dirname(configPath);
+  vi.stubEnv("ADMIN_PASSWORD", "correct horse battery");
+  ({ POST } = await import("./route"));
+  copies = await import("@/lib/old-config-copies");
+  checklist = await import("@/lib/security-checklist");
+  admin = await adminSession();
+  // The first read settles the scratch config.yaml, snapshotting it to
+  // config.yaml.bak: done before the copies below are written.
+  await (await import("@/lib/config")).readConfigInternal();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const put = (name: string, text: string) => fs.writeFile(path.join(dir, name), text, "utf8");
+const there = (name: string) =>
+  fs.access(path.join(dir, name)).then(
+    () => true,
+    () => false
+  );
+const remove = (file: string, session = admin) => POST(request("/api/security/old-copies", { method: "POST", body: { file }, session }));
+
+describe("old copies of the config (#888)", () => {
+  it("names the copies holding credentials in plaintext, and how many", async () => {
+    await put("config.yaml.bak", OLD);
+    await put("config.v2.bak.yaml", await fs.readFile(V2, "utf8"));
+    // Not a copy, whatever it holds; and one copy with nothing in plaintext.
+    await put("notes.yaml", OLD);
+    await put("config.v2.bak.2026-01-02.yaml", YAML.dump({ settings: { title: "Old" } }));
+    // And one that isn't a config at all: there's no telling what it holds.
+    await put("config.v2.bak.2026-02-03.yaml", "auth:\n  totp:\n    secret: A\n    secret: B\n");
+    const found = await copies.oldConfigCopies();
+    expect(found.map((c) => c.name)).toEqual(["config.v2.bak.2026-02-03.yaml", "config.v2.bak.yaml", "config.yaml.bak"]);
+    expect(found.find((c) => c.name === "config.yaml.bak")).toMatchObject({ plaintext: 1, twoFactor: 1 });
+    expect(found.find((c) => c.name === "config.v2.bak.2026-02-03.yaml")?.plaintext).toBeNull();
+    expect(found.find((c) => c.name === "config.v2.bak.yaml")?.plaintext).toBeGreaterThan(10);
+  });
+
+  it("says so on the checklist, a row each with the file to delete", async () => {
+    const { readConfigInternal } = await import("@/lib/config");
+    const facts = await checklist.collectSecurityFacts(await readConfigInternal(), { sessions: false });
+    const rows = checklist.securityChecklist(facts).filter((r) => r.file);
+    expect(rows.map((r) => [r.id, r.level, r.file])).toEqual([
+      ["copy:config.v2.bak.2026-02-03.yaml", "warn", "config.v2.bak.2026-02-03.yaml"],
+      ["copy:config.v2.bak.yaml", "warn", "config.v2.bak.yaml"],
+      ["copy:config.yaml.bak", "warn", "config.yaml.bak"],
+    ]);
+    expect(rows[0].title).toBe("config.v2.bak.2026-02-03.yaml can't be read");
+    expect(rows[2].title).toBe("config.yaml.bak holds credentials in plain text");
+    // One credential, said as one, and what to do about a two-factor secret.
+    expect(rows[2].detail).toMatch(/holds 1 stored credential in plain text, from before it was encrypted, and a copy of the config folder carries it\. One is a two-factor secret: .*turn that account's two-factor off and on again/);
+    // When each was written, which tells two copies apart.
+    expect(rows[1].detail).toMatch(/kept on \d{4}-\d{2}-\d{2} from the upgrade to 3\.0/);
+  });
+
+  it("is for an admin who has just confirmed it's them", async () => {
+    const member = await memberSession("sam");
+    expect((await remove("config.yaml.bak", member)).status).toBe(401);
+    const stale = await adminSession();
+    await staleSession(stale);
+    expect((await remove("config.yaml.bak", stale)).status).toBe(403);
+    expect(await there("config.yaml.bak")).toBe(true);
+  });
+
+  it("deletes only a copy it names: never another file or a path", async () => {
+    for (const file of ["config.yaml", "notes.yaml", "../config.yaml", "config.v2.bak.2026-01-02.yaml", "missing.bak"]) {
+      expect((await remove(file)).status).toBe(404);
+    }
+    expect(await there("config.yaml")).toBe(true);
+    expect(await there("notes.yaml")).toBe(true);
+    expect(await there("config.v2.bak.2026-01-02.yaml")).toBe(true);
+  });
+
+  it("deletes a copy it can't read, when asked", async () => {
+    expect((await remove("config.v2.bak.2026-02-03.yaml")).status).toBe(200);
+    expect(await there("config.v2.bak.2026-02-03.yaml")).toBe(false);
+  });
+
+  it("deletes one when asked, and records it", async () => {
+    const res = await remove("config.v2.bak.yaml");
+    expect(res.status).toBe(200);
+    expect(await there("config.v2.bak.yaml")).toBe(false);
+    expect(await there("config.yaml.bak")).toBe(true);
+    expect(await latestAuditEntry()).toMatchObject({ kind: "copy.deleted", detail: "config.v2.bak.yaml" });
+    expect((await copies.oldConfigCopies()).map((c) => c.name)).toEqual(["config.yaml.bak"]);
+  });
+});

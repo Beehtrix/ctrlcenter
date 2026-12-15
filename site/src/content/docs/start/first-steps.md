@@ -8,7 +8,7 @@ description: The guided setup, then the handful of things worth doing in your fi
 The first time you sign in, CtrlCenter walks you through five steps. You can skip any of them; everything's in the admin later.
 
 1. **Location and time.** For the weather, the clock and the greeting.
-2. **Your first apps.** Type or paste their addresses, one a line, with a name before one if you like (`AdGuard Home http://192.168.1.2`), or import them from [another dashboard](/start/moving-in/). They're seen by everyone who signs in; who sees each one is changed under **Apps**.
+2. **Your first apps.** Type or paste their addresses, one a line, with a name before or after one if you like (`AdGuard Home http://192.168.1.2`), or import them from [another dashboard](/start/moving-in/). They're seen by everyone who signs in; who sees each one is changed under **Apps**.
 3. **Status and alerts.** Whether CtrlCenter checks your apps, and where it tells you one is down.
 4. **Protect the portal.** Two-factor sign-in, for the admin.
 5. **A theme.** You can change it whenever you like.
@@ -38,7 +38,7 @@ If you run TrueNAS, Portainer, Docker or Nginx Proxy Manager, connect it first. 
 ### 4. Get told when something breaks
 
 1. In **Admin → Monitors**, turn on **Status checks**, if the setup didn't.
-2. In **Admin → Alerts**, turn on **Alerts**, press **Add channel**, and fill it in.
+2. In **Admin → Alerts**, turn on **Alerts**, press **New channel**, and fill it in.
 3. Open the channel and press **Send test**.
 
 [Alerts on your phone](/start/phone-alerts/) goes through ntfy and Telegram step by step.
@@ -49,7 +49,7 @@ Open the home page, then choose **Edit this dashboard** from the menu. Drag card
 
 ### 6. Invite your household
 
-People don't need an account to open the dashboard, only to see what's shared with them. To add someone, open **Admin → Accounts & groups**, press **Add account**, and send them the link. [More about accounts](/guide/accounts/).
+People don't need an account to open the dashboard, only to see what's shared with them. To add someone, open **Admin → Accounts & groups**, press **New account**, fill it in, press **Add account**, and send them the link. To check what they get, open their account and press **View as**. [More about accounts](/guide/accounts/).
 
 ## Find things quickly
 

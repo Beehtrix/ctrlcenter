@@ -12,6 +12,7 @@ import type { UpgradeSummary } from "@/lib/config/upgrade";
 import { ToastProvider } from "./Toast";
 import { ConfirmProvider } from "./Confirm";
 import ReauthDialog from "./ReauthDialog";
+import { useFocusTrap } from "./useFocusTrap";
 import UpgradeBanner from "./UpgradeBanner";
 import { AdminProvider, useAdmin, type AdminInitial } from "./AdminContext";
 import { NO_ZONES, getBrowserZones, subscribeZonesNever } from "./settings/zones";
@@ -81,8 +82,9 @@ function Glyph({ d, className = "h-[18px] w-[18px]" }: { d: string; className?: 
   );
 }
 
+// Roomy, on a phone's menu: 44px rows, a finger's width (#940).
 const itemClasses = (active: boolean, roomy: boolean) =>
-  `flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${roomy ? "py-2.5" : "py-1.5"} ${
+  `flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${roomy ? "min-h-11 py-2.5" : "py-1.5"} ${
     active ? "bg-fg/10 font-medium text-fg" : "text-ink-70 hover:bg-fg/5 hover:text-fg"
   }`;
 
@@ -505,6 +507,29 @@ function Frame({
   }, [navOpen, jumpOnOpen]);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
+  // The menu on a narrow screen holds the focus while it's open, from its
+  // first page, and gives it back to its button when it closes (#940): Tab
+  // walked out into the page behind it. Not its field, whose keyboard would
+  // cover the list on a phone; "/" goes there.
+  const navRef = useFocusTrap<HTMLElement>(navOpen);
+  useEffect(() => {
+    if (!navOpen || jumpOnOpen) return;
+    navRef.current?.querySelector<HTMLElement>("a[href]")?.focus();
+  }, [navOpen, jumpOnOpen, navRef]);
+  // A press anywhere outside it closes it, the bottom bar's tabs among
+  // them, which sit above its dimmed backdrop: Menu opened its sheet over
+  // this one, and both stayed open (#940).
+  useEffect(() => {
+    if (!navOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const at = e.target as Node;
+      if (navRef.current?.contains(at) || menuButtonRef.current?.contains(at)) return;
+      setNavOpen(false);
+      setJumpOnOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [navOpen, navRef]);
   useEffect(() => {
     if (!navOpen && !accountOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -549,7 +574,7 @@ function Frame({
           <button
             ref={menuButtonRef}
             type="button"
-            aria-label={navOpen ? "Close menu" : "Menu"}
+            aria-label={navOpen ? "Close admin pages" : "Admin pages"}
             aria-expanded={navOpen}
             aria-controls="admin-menu"
             onClick={() => (navOpen ? closeNav() : setNavOpen(true))}
@@ -564,6 +589,7 @@ function Frame({
             // The menu itself is solid, over a light dim of the page: a
             // see-through panel over a dark overlay read as a dark smudge.
             <nav
+              ref={navRef}
               id="admin-menu"
               aria-label="Admin"
               className="absolute top-full left-2 mt-1.5 flex max-h-[calc(100vh-5rem)] w-[min(20rem,calc(100vw-1rem))] flex-col gap-1 overflow-y-auto rounded-2xl border border-fg/10 bg-[var(--background)] p-2 shadow-lg"
@@ -588,7 +614,9 @@ function Frame({
             aria-label="Close menu"
             tabIndex={-1}
             onClick={closeNav}
-            className="fixed inset-0 z-20 cursor-default bg-black/10 min-[900px]:hidden"
+            // Dimmed as the bottom bar's sheet dims it, so what's behind
+            // doesn't read as part of the menu (#940).
+            className="fixed inset-0 z-20 cursor-default bg-black/40 min-[900px]:hidden"
           />
         )}
 
@@ -639,7 +667,7 @@ function Frame({
           )}
         </aside>
 
-        <main id="main-content" className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 min-[900px]:px-0 min-[900px]:pt-1">
+        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 min-[900px]:px-0 min-[900px]:pt-1">
           {upgradeNotice && <UpgradeBanner notice={upgradeNotice} />}
           {children}
         </main>

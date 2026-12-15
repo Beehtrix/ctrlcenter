@@ -12,8 +12,655 @@ here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Connect a service opens by its button, and gives the keyboard back**: its
+  form opened below every card, some 2,500px down on a full page, and closing
+  it left the page down there with focus on nothing. It now opens under the
+  button, Enter in a field connects, choosing another service before typing
+  anything closes without asking about changes, and on a phone Connect stays
+  beside Cancel. Closing any new item's form unsaved (a new app, bookmark or
+  channel too) puts the keyboard back on the button that opened it. (#881)
+- **A group's name says when it's at its limit**: the Groups list's name
+  box stopped taking letters at 60 without a word, as the other name fields
+  now say. (#928)
+- **A browser's bookmarks past what one import takes say how to bring the
+  rest**: the file said only "One import brings in 1000 at most." It now says
+  which came in and how to bring in the others, as the other files' notes do.
+  (#934)
+- **Setting your first password says which current one it means**: the
+  dialog asked for the "Current password" without saying that, the first
+  time, it's the ADMIN_PASSWORD you signed in with. It now says so under the
+  field. (#909)
+- **Setup reads a name that looks like an address as a name**: in the apps
+  step, "http://10.0.0.7 my.nas" was taken as two addresses. A line with one
+  written-out address and a bare word is now that address and its name; and
+  a skipped line is no longer broken mid-word. (#871)
+- **A change in one tab reaches the browser's other tabs**: each tab went on
+  showing the settings, theme and favorites it opened with, under a save line
+  saying all was saved. A tab out of sight now loads again as soon as another
+  changes one, and the tab you're using does once you leave it. (#1045)
+- **A board's cards don't jump when the page loads**: on a larger screen they
+  were first drawn in the order they're listed, then moved into their places
+  once the page's script had loaded, visibly so on a slow connection or while
+  a slow calendar or feed was still coming in. They're now drawn in their
+  places from the start. (#957)
+- **Headings between the cards stay readable over a scene**: on a phone,
+  Daybreak's striped sun ran through the Favorites heading, Customize and
+  "Nothing pinned yet", and other scenes' lines through a section's title and
+  its link, so they read as struck through. Text set on the page itself now
+  has a soft halo of the page's colour. (#1028)
+- **A save keeps more of what `config.yaml` couldn't read**: a theme with a
+  mistake in it, and a group, board or integration row with a mistake that
+  shares its id with a valid one, were removed from the file at the next save
+  in the admin. They now stay as written, as an app with a mistake does, so
+  fixing them in the file brings them back. (#890)
+- **Every row `config.yaml` can't read is named**: a theme with a mistake in
+  it, and a row of a list inside the settings or inside another entry (an
+  alert channel, a status announcement, a search shortcut, a webhook button,
+  a board's layout row, a card's item, an account's passkey) was left out
+  without a word. Each is now named on the Overview's **Needs attention** and
+  in the log, with what's wrong, as apps and boards already were. (#890)
+- **A first start writes its new `config.yaml` whole**: when several pages or
+  build workers read the config at the same moment on a new install, one
+  could read the file half-written and stop on a setting cut short. Its
+  defaults are now written aside and put in place whole. (#923)
+- **Setting your own password says what it does, and shows at once**: on My
+  account, Sign-in, the section still said you sign in with `ADMIN_PASSWORD`,
+  and still offered **Set a password**, until the page was loaded again;
+  nothing said that `ADMIN_PASSWORD` stops signing you in once you have your
+  own; and the dialog titled "Set a password" had a "Change password"
+  button, the name a screen reader gave it too. The section now updates in
+  place, says the variable no longer signs you in, and the dialog is "Set a
+  password" throughout. (#909)
+- **The sign-in page says when you're signed in already**: opened while signed
+  in, it showed the form alone, as if nobody were. It now says who you're
+  signed in as, with **Go to your dashboard** and **Sign out**, and keeps the
+  form below for signing in as someone else. (#1048)
+- **Switching On this browser brings you back to the choice, wherever the
+  page would open**: an account asked to set up a second factor or change
+  its password first opened on Sign-in after the switch, where the choice
+  isn't, so focus started at the top of the page. The page now opens on
+  Preferences after a switch, with focus on the choice. (#1031)
+- **A new account's greeting has a name to say**: signed in, the greeting uses
+  your display name alone, and the welcome never asked for one, so a new
+  account was greeted by no name until it found Profile. The welcome's last
+  screen now offers a place for it, if the account has none, and it can be
+  left empty. (#1062)
+- **Your display name is kept when it can't be saved, and sent later**: on My
+  account, Profile, a name saved offline said "Couldn't save — Failed to
+  fetch", the browser's own words, beside a badge saying "Saved to your
+  account", and it was never sent: back online nothing happened, and a
+  reload brought the old name back. It now says you're offline and that the
+  name is kept in this browser, the badge says so too, and the name is sent
+  once it can be, even after a reload. Saved, it says "Saved to your account
+  · follows you to every device", as the other sections do, where it said
+  "Saved". (#1052)
+- **The welcome counts its steps the same each time**: opened again after
+  its password was chosen, "Step 2 of 3" became "Step 2 of 2", and where a
+  passkey can be made the count went up a moment after the page opened. The
+  password now comes before the counted steps, and the count shows once it
+  is known. (#1062)
+- **The Help covers the guided setup and your first password**: it said
+  nothing of the setup a new install opens on, of **Continue setup** on the
+  home page, or that the password in your `.env` file is only a starting
+  point, which stops signing you in once you set your own. (#910)
+- **Continue setup puts you on the step it opens**: focus was left on
+  nothing in particular, so a screen reader started from the top of the
+  page. It now starts at the step's heading. (#910)
+- **The home page's setup line says whether setup has started**: before any
+  step was saved it said "Setup isn't finished. It's waiting at step 1 of
+  5"; it now says setup hasn't started, with **Start setup**. And with a
+  setup reopened, "Your dashboard is ready" no longer shows above the line
+  saying it isn't finished. (#910)
+- **A setup step in `config.yaml` that isn't one no longer loses the setup**:
+  with `setupStep` set to 9, -1 or a word, the home page's "Setup isn't
+  finished" line went and the guided setup couldn't be opened, with only
+  the server's log saying why. It's now read as the nearest step, or the
+  first, and the setup carries on from there. (#910)
+- **Setup reads a name written after an address, and says what it added
+  once**: in the apps step, "http://10.0.0.7 NAS" was skipped as "not an
+  address", and an address pasted twice was left out without a word, so
+  twelve lines made "11 apps". The name can now come before or after the
+  address, and a repeated one is listed as added once. (#871)
+- **Setup's list of steps says which you skipped**: a screen reader heard a
+  step you skipped read as "(done)". Each step you pass now says whether it
+  was saved or skipped. (#871, #910)
+- **Setup's theme step shows the theme you have**: on a new install no theme
+  was marked as chosen, though Default is what the site wears. Default is now
+  chosen and previewed from the start, and finishing without picking another
+  still changes nothing. (#964)
+- **The Integrations deck says whose its alerts are**: "2 TrueNAS alerts",
+  where "2 alerts" beside the other problems didn't say. (#936)
+- **Sonarr's and Radarr's shorter cards end with their lists.** On a
+  desktop, "Coming up" and "Disk space" were stretched to the height of the
+  card beside them, with a large empty space under their rows. (#918)
+- **An integration's page says in its status when something's wrong.**
+  Sonarr's page read "Live" with a green dot while its Health card warned
+  that an indexer was unavailable, so nothing could be fetched. The status
+  says **Worth a look** in amber, or **Needs fixing** in red, as the
+  Integrations deck does, and the dot beside an integration's name in its
+  settings is red when its card is. (#936)
+- **Seerr's card leads with the requests waiting for you.** Its number
+  was how many were processing, "2 processing", while three waited for
+  approval, which are the ones to act on. When some are waiting it shows how
+  many, with the first of them, and how many are processing under it; with
+  none waiting it shows the processing as before. The same on a board's
+  Seerr tile. (#868)
+- **A chart's legend agrees with the cards above it.** Under **Over
+  time** on Seerr's page, the legend gave the last reading recorded, a
+  minute or two old, so after an approval it said "Waiting 3" beside a card
+  saying 2. It gives the page's own figures now, there and on Docker's and
+  Portainer's pages, whose counts change with an action. (#868)
+- **Seerr's page says what a decline did.** Approving a request said so
+  in a message that sat over the next card, and declining one said nothing;
+  both are said in the list now, under its heading, and a screen reader
+  hears them. After declining the last one with the keyboard, the focus
+  goes to the list rather than the top of the page. The button reads
+  **Decline**, as Seerr, the request's status and the Help say. (#868)
+- **An integration's page says where to turn its actions on.** With
+  them off, Docker's and Portainer's pages said to turn them on "in
+  Settings", where they aren't, and qBittorrent's said nothing. Each now
+  links to **Allow actions from the dashboard** in the integration's
+  settings, under **Page and tile**, as Seerr's does. (#988)
+- **An integration's action that doesn't happen says so in words.** When
+  qBittorrent, Seerr, Portainer or Docker turned an action down, the page
+  showed a bare "HTTP 404" under the list's heading. It now says what didn't
+  happen and why, in the row it was for: "qBittorrent didn't recheck
+  Aftersun: it answered 404". A screen reader hears it, and the keyboard's
+  focus stays on the button you pressed rather than falling to the top of
+  the page. (#869)
+- **qBittorrent's page says why on a phone.** Its torrent count turned
+  red with "2 downloading · 1 stalle…" cut short, hiding the errored
+  torrent that made it so; it's amber now, as the Integrations deck and the
+  Overview call it, and leads with "1 errored". A long torrent name wraps
+  between its parts, not in the middle of one, an errored torrent's progress
+  bar keeps its length with its buttons under it, and the buttons are a
+  finger's height. A number's line under it on any integration's page runs
+  to two lines on a phone rather than being cut short. (#870)
+- **The Integrations deck's totals say their second line whole.** At a
+  desktop's width, Library's "grabbed or imported this week" was cut short
+  to "grabbed or imported this …"; it runs to a second line now, as it does
+  on a phone. (#878, #936)
+- **The Integrations page's Open and Configure line up across a row.**
+  Beside a taller card, such as one with a chart, a card's buttons sat
+  higher, over an empty strip. (#878)
+- **An integration's card shows its whole caption.** The word under a
+  ring was set inside it, where qBittorrent's read "DOWNLOADIN", clipped;
+  it sits under the ring now. The words under a plain number, such as
+  Speedtest Tracker's "Mbps download", ran past it to the edge of the card;
+  they wrap now, with room between them, so "in the queue" no longer reads
+  as one word. The same on a board's tiles. (#878, #870, #936)
+- **A donut's legend keeps its words.** Beside a donut on an integration's
+  page, a long name was cut short with room to spare: AdGuard Home's
+  "Blocked …" and "Safe Browsi…", Sonarr's "Unaired …". It wraps to a
+  second line now. (#877, #918)
+- **Admin → Apps says each thing once, and whole.** An app that isn't
+  checked showed a "Not monitored" badge beside "Not checked" in its status
+  column; the badge now shows only where the column doesn't, on a narrow
+  screen. An app in no group reads "No group", as the filter does, not
+  "None". "Waiting for a check" wraps rather than being cut to "Waiting for
+  a c…". In **Select**, the group field's "Group (empty for none)" fits,
+  and after **Apply** under **Who sees them**, or any change that clears
+  what's ticked, the focus stays on the bar, where it fell to the top of
+  the page; **Cancel** gives it back to **Who sees them**. (#934)
+- **What the importer says before and after fits what happens.** The note
+  after **Add** stays when a large import's page takes a while to come
+  back, where it was gone, and with integrations among what came in, it
+  says how to put their numbers on the home page: an Integration card on
+  a board. A file whose every item is here already says so, without the
+  source's notes on how things would come in. The preview shows where an
+  app, bookmark or integration goes with its path (`192.168.1.2/admin`),
+  not its host alone. (#934)
+- **The importer keeps your place.** After **Read**, the focus goes to the
+  preview; after removing a chosen file, to the next file's remove button;
+  after **Start over**, to **Choose files**; and when reading or adding
+  fails, back to the button pressed. It fell to the top of the page each
+  time, and a keyboard or screen reader user lost their place. (#934, #874)
+- **A large import's preview fits on a page.** Each kind of item, and the
+  list of what isn't brought in, shows its first 30 rows and a button for
+  the rest, where 1,000 apps and 2,000 bookmarks, or 250 Uptime Kuma
+  monitors, made a page tens of thousands of pixels tall with **Add** at
+  its foot. A kind's box still picks all of them. What's past one import's
+  limit says how to bring the rest in. (#934, #874)
+- **The Status card's settings point to Monitors**, the page's name in the
+  menu, where they said status checks are switched on "under Checks".
+  (#874)
+- **Admin → Monitors shows the whole of what makes a check up.** A long
+  rule, such as one with "certificate watched" at its end, was cut off on a
+  desktop and, on a phone, didn't show its end at all; now it wraps. (#874)
+- **Importing an Uptime Kuma backup says what changes on the way in.** The
+  preview says why accepted codes gain 300-399 on every kind of check, not
+  only keyword and JSON ones; shows the codes a check starts with when
+  Kuma named none, how long a check waits before giving up, and a JSON
+  query's path; and says when an interval under a minute (or between
+  minutes) is rounded, and when a timeout or retries are more than a check
+  takes. A JSON query with no expected value checks that its field is
+  there, where it came in as `== ""` and down. A DNS monitor for
+  `example.com` no longer names it twice. That ping checks need NET_RAW is
+  said once under the file, not on every ping row. Long names from any
+  dashboard are cut at a word with "…", not mid-word. When a Kuma check
+  takes the place of another file's (Homepage's ping, say), the preview
+  says the other check is dropped. (#874)
+- **Bringing in Homepage's Docker hosts picks only what can come in, and
+  remembers what didn't.** No more integrations start picked than fit,
+  where all of them were and each had to be unpicked by hand; a host
+  Homepage reached with TLS starts unpicked, as its row says it won't work
+  as it is; a host without a port is left behind with why, where it
+  refused the whole file; and what's left behind, a socket host among it,
+  links to Integrations to connect it by hand and is listed again after
+  **Add**. Long host names no longer all read the same, cut at 60
+  characters: they're cut in the middle and numbered if they'd still
+  match. What each host needs is said once, not on every row, without
+  saying Homepage used a socket proxy, and the offer to lay out the home
+  page says which of the file's groups it leaves out, and why. Docker's
+  icon is its blue whale, where it was a dark or white blob. (#914)
+- **Folded groups sit close together on a phone.** Each folded group's
+  heading on the home page stood about 85px below the last; now they read
+  as a list. A long group name wraps beside its "12 apps", which no longer
+  breaks over two lines. (#900)
+- **A Homepage file with an empty group, a broken line or long names comes
+  in.** A group with nothing under it refused the whole `services.yaml`;
+  now it's skipped and the rest comes in. A file that breaks on one line
+  was called "not JSON, YAML or a bookmark file"; now the preview says it's
+  YAML or JSON and which line can't be read, and that a JSON file that ends
+  too soon (an Uptime Kuma backup, say) may have been cut off. A group's
+  name longer than a group's 60 characters is cut at a word, without a
+  bracket left open, and the preview says so. Groups inside a group come in
+  after it, in the file's order, where the inner one came first. (#900,
+  #874, #914)
+- **A service's status page gives each figure once**: the tiles for 1h, 24h,
+  30d and 90d sat above a graph whose heading repeated the chosen range's
+  uptime, and a response-time chart whose heading repeated its average and
+  peak, so a phone showed the same numbers twice. The headings now name the
+  range, and the tiles keep the figures. (#983)
+- **An admin's search shows what each result is, and says it finds
+  settings**: every admin result wore the admin's shield, Sonarr's integration
+  too, and the field's name, which a screen reader says, left the settings
+  out. An integration now shows its service's logo and an alert channel a
+  bell, and an admin's field is "Search apps, bookmarks, boards and pages, and
+  settings". (#875)
+- **Security's Stored credentials leads to where an API key is changed**: it
+  said a service's key is changed "on its integration" as plain text. Those
+  words now go to Integrations. (#875)
+- **Send test keeps your place and shows what it did**: pressing it dropped
+  the keyboard's focus to the top of the page, and the channel's Recent
+  deliveries kept reading "Trying again since…" until the page was reloaded,
+  though the test had gone through. The focus stays on the button, the
+  deliveries are read again as soon as the test is done, and the Help says a
+  test that gets through sends what was waiting for the channel. The same
+  buttons that test a calendar, a feed or an integration keep the focus too.
+  (#875)
+- **A channel's test alert says it's a test**: Send test arrived as "🔴
+  CtrlCenter test alert is down" under "Service down", which read like a real
+  outage to whoever else gets the channel's alerts. It now reads "🔔
+  CtrlCenter test alert: nothing is down", marked "Test", and still arrives as
+  an outage would. (#875)
+- **A new check's 90-day timeline names only days it was checked**: the worst
+  stretch a screen reader hears covered the three days of its bar, so a check
+  added today was "worst Dec 6 – 8". It now starts on the day the check did,
+  and ends today. (#875)
+- **A failed ping says what to do next**: "No ping command here", "Ping isn't
+  allowed here (NET_RAW)" and "No reply" came with no next step, and neither
+  the Help nor the documentation named them. The app's Monitoring section now
+  says what to do about each, with a link to the documentation, which lists
+  them, as the Help does. (#875)
+- **A changed check shows its own result, not the old one's**: switch an app
+  from HTTP to DNS, or change the name a DNS check asks for, and its
+  Monitoring section and the Apps list kept the old check's result ("Up ·
+  HTTP 200 · 203 ms" under DNS) until the next check, up to its interval. The
+  app now reads "Waiting for its first check" until the new check answers,
+  which it does at once, and the background checks run it within a minute,
+  so the status page's figures take it in from then. (#895)
+- **A service's status page leads back to the list**: it had no way back
+  but the site bar, which a phone and View as don't always show. A "Status"
+  link above its name now returns to the list. (#917)
+- **The status page is one Tab press a service**: from a tablet up each row
+  was two stops, its name and its timeline, so 17 services took 34 presses to
+  pass. The timeline is no longer a stop of its own on the list; a service's
+  own page, which the row opens, still reads its timeline bar by bar with the
+  arrow keys. (#917)
+- **The status page's rows line up, and say their state where there's room**:
+  on a wider screen, each row's uptime figure moved with the width of the
+  latency beside it, so the percentages didn't line up; why an app was down
+  broke mid-phrase in the narrow column of figures; and an admin read nothing
+  for an app that was up, where a phone says "Up · HTTP 403". The state now
+  sits under the app's address, the percentages line up, and an admin's rows
+  say what each check got, as on a phone. (#917)
+- **An app's dot on the home page says what the status page says**: pointed
+  at or read aloud, it said "Online" or "Offline", where the status page says
+  "Working", "Working, behind a sign-in", "Not responding", "Unreachable" or
+  "Not working". It now uses those words. (#917)
+- **The status line names what's down**: with two or more down, the status
+  page, the home page's status row and the ambient view said "Multiple
+  services down" without saying which. They now say "Plex and Grafana are
+  down", or "Plex, Grafana and 2 more are down", and name what's under
+  maintenance the same way. (#917)
+- **An app waiting for its first check says so, in the same words
+  everywhere**: a push app nothing had pinged yet read "Waiting for a check"
+  in its editor, "Waiting for the first ping" on Admin → Monitors, "Checking"
+  on a phone's status page and nothing at all on a wider one. Each now says
+  "Waiting for its first check". (#873, #917)
+- **A down push check says why**: on Admin → Monitors, the status page, the
+  outage log and in its alert, it was only "Down" ("Quick job is down"). It now
+  says "No ping yet" when its job hasn't called since CtrlCenter started, and
+  "Ping overdue" when the last call is older than its interval and a minute.
+  (#873)
+- **Admin → Monitors says a long interval in days**: its Checked column read
+  "Every 1440 min" and "Every 10080 min", and a push check's interval read as
+  a schedule CtrlCenter checks on. It now says "Every hour", "Every day" or
+  "Every week", and "Pinged every day" for a push check, whose job is what
+  calls. (#873)
+- **A push check's settings are about its job**: how to set its interval (how
+  often the job runs, 1440 for once a day) shows while the app is being added,
+  not only once it's saved; and under Advanced check settings it asks for the
+  interval alone, saying what it means for a job, where it offered a Timeout
+  and Retries a push check doesn't use and said "How often this app is
+  checked". (#873)
+- **Importing from Uptime Kuma says how often a push monitor expected its
+  job**: a push monitor is added by hand, and the note said so without its
+  interval, so you worked out that Kuma's 86400 seconds is 1440 minutes
+  yourself. It now gives the minutes to set. (#873)
+- **Admin → Monitors on a phone or a tablet keeps each check's rule whole and
+  says why an app is down**: the line under an app's name was cut after a few
+  words ("DNS · 127.0.0.1 resolves ho…"), so two checks of one server read the
+  same; a down app said only "Down", where a computer's screen gives the
+  reason; and "Waiting for the first ping" ran past the card's edge. The rule
+  now wraps, and each row gives what its last check got, as it does on a wider
+  screen. (#896, #873, #875)
+- **Renaming an integration leaves the others' names alone**: with two
+  unnamed Audiobookshelfs, renaming the first made "Audiobookshelf 2"
+  become "Audiobookshelf", so a second rename meant for it changed the
+  other. The second keeps "Audiobookshelf 2", stored as its name. (#916)
+- **An integration that can't be reached says why**: **Test connection**,
+  its card and its alert said only "Couldn't connect" where an app's check
+  at the same address says "Connection refused", "Name not found" or "Port
+  not allowed for HTTP"; they say the same now. The Integrations deck's
+  "Can't reach it: Couldn't connect", which said it twice, is "Can't reach
+  it". (#916)
+- **Boards & widgets names each integration's tile for its service**: a
+  dozen tiles read "Integration 4" to "Integration 12", which couldn't be
+  told apart without opening each; they read "Sonarr", "Sonarr 4K" and so
+  on. (#916)
+- **A lighter integration's editor says what it has**: its tab read **Page
+  and tile**, though it has no page, and its tile's editor in **Boards &
+  widgets** said the tile opens the integration's page; the tab is **Tile**
+  and the tile opens the service itself, as it says. Immich, Audiobookshelf
+  and Transmission had no **Alerts** tab and nothing said why; it says
+  there's nothing to alert on, and how to hear when one can't be reached.
+  Speedtest Tracker's alert says its thresholds are set in Speedtest
+  Tracker. **Connect a service** says how many of each are connected, where
+  every one read "(another)"; a long `${…}` name in the editor's note wraps
+  on a phone; and the security log names adding one too, as "Integration
+  connected, or its address or credentials changed". (#916)
+- **Found on your servers keeps its rows' buttons in line**: a row that
+  offers to connect a service had **Connect …** between **Edit first** and
+  **Ignore**, which pushed its **Add** and **Edit first** out of line with
+  the rows around it. It comes first now. (#916)
+- **A chosen chip is ticked**: an account's groups, a channel's events and
+  an announcement's apps showed a chosen chip only a shade darker than the
+  rest, hard to tell apart in light mode. It has a tick and a firmer edge
+  now, and the chips are 44px tall on a phone. So are What they see's board
+  links and **View as**, which were 24px and 30px; those links are
+  underlined, as a new account's board names, which lead nowhere yet,
+  aren't. (#958)
+- **A board with nothing on it says so**: a new board, or one whose cards
+  all have nothing to show, was a blank page with no title and no word,
+  for its visitors and under View as alike. It says "Nothing on Garage
+  yet.", and offers an admin **Edit this dashboard** to put cards on it.
+  (#958)
+- **View as's bar is hard to miss, and its search on a larger screen drops
+  as theirs does**: the bar was the page's own lavender, in small type, and
+  easy to forget; it's amber now, with a firm edge and their name at the
+  page's size. Their search, opened from the bar or Ctrl K on a laptop,
+  took the whole screen, where theirs drops under the header's field; it's
+  a panel under the bar now, and a click on the page around it puts it
+  away. (#958)
+- **View as says the Help and a member's account page are theirs**: opened
+  from a link under View as, either said "Sam can't open this page: for
+  them, it isn't there", which isn't so. The Help says it's the same for
+  every member and opens it as you; the account page says it's theirs
+  alone, with the way to their account in **Accounts & groups**. (#958)
+- **Back from an admin page with an item open goes straight to the page
+  before**: after **Done** in View as, Back showed Accounts & groups with
+  the account's panel shut before View as came back, as any list's open
+  editor closed first on its way out. (#958)
+- **What they see names everything hidden from an account, and who it's
+  for**: in **Admin → Accounts & groups**, the boards they can't open were
+  counted but not named; they're named now, as hidden apps and bookmarks
+  are, and each says who it's for instead ("Not Vaultwarden, Paperless
+  (admins only)"). A heading they get nothing under isn't listed among
+  theirs with "none", but said apart ("No Tools heading for them: …"), and
+  the section's line counts their bookmarks with their apps. The role's
+  help and the list's note say an admin runs "the admin portal", not "this
+  admin". (#958)
+- **A phone's bottom bar offers Sign in where it read Settings**: signed
+  out, the person tab was labelled Settings, and Sign in was found on a
+  second try, under Menu. The tab is **Sign in** now, and a visitor's
+  **Settings** are at the top of Menu's sheet. Signed in, the sheet ends
+  with **Sign out** under your name, where it had no account entry at all.
+  The sheet no longer names Home and Status again beside the tabs that do,
+  and while it's open Menu alone is lit, not Home beside it. A shade along
+  its foot says there's more below, where Help could sit at its edge with
+  Customize hidden under it. (#940)
+- **An inbound webhook's address reads whole on a phone**: its field showed
+  only "http://…/api/hook", so the token couldn't be seen, nor one Sonarr's
+  address told from another's. It wraps onto as many lines as it takes, as
+  an app's push address, an invite link and a new API token do, and the
+  hint beside **Reveal** and **Regenerate** no longer squeezes to seven
+  lines. An **Application URL** left blank no longer shows the address it
+  falls back to in the field, where it read as filled in; the hint names it.
+  (#928)
+- **A name that reaches its limit says so**: a board's name, an
+  integration's and an inbound webhook button's stopped at 60 characters,
+  and cut a pasted one short mid-word, without a word why. They say "It
+  takes up to 60 characters." once it's reached. After **Add board** in
+  **Admin → Boards & widgets**, the new board's tab has the keyboard's
+  focus, which fell to the page with the form. (#916, #928, #940)
+- **An animated GIF stays animated when it's uploaded as an icon**: one
+  that wasn't square became a still picture of its first frame, without a
+  word. In the icon picker, every tile under **Your icons** is square, where
+  an SVG's or an ICO's came out shorter than the rest, and each is named as
+  it was uploaded ("wide.png"), not by the name it's kept under, cut to
+  "wide-a556505…". (#913)
+- **The button that opens a new item's editor is told apart from the one
+  that adds it**: on Apps, Bookmarks, Alerts, Announcements and Accounts &
+  groups, a screen reader found two buttons called "Add app", "Add account"
+  and so on. The first is now **New app**, **New account**, **New
+  announcement** and the like, as **New theme** is on Themes. A count beside
+  a name is read apart from it too: "Found on your servers 21", not
+  "Found on your servers21", and a status page's "Uptime over 90d 99.9%
+  since Dec 13". (#977)
+- **A kiosk's favorites' dots stay on the screen**: with more favorites
+  than a row holds, the dots that say which row is on stood 4px from the
+  foot of a 1024×600 tablet, and the kiosk's slow drift against burn-in
+  took them over its edge. They now stand nearer the row where the margin
+  is short. (#947)
+- **A slow feed that turns out to have nothing on a kiosk keeps its place
+  until the pages turn**: while it was read its panel said "Reading the
+  news…", and when it answered with no headlines, or couldn't be read, the
+  panel went at once and the panels beside it moved. It now says so in its
+  place and leaves when the pages next turn, as Coming up does. (#903)
+- **A kiosk's corner ring is plain to see while a mouse holds it**: held
+  with a mouse to leave the kiosk, it was a faint track over whatever the
+  board has in that corner. It's now drawn as the keyboard's is, thick, on
+  a disc of the page's colour. (#922)
+- **What a kiosk can't read is said at the size of the words beside it**:
+  on a 4:3 tablet "Can't read Town feed" stood at 20px under the clock,
+  beside a 16px "Overcast". It's now as large as the world clocks, and the
+  weather's and the status ring's words are never under 16px. (#947)
+- **Long event names on a kiosk's week read whole words**: on a tablet on
+  its side, a long name was hyphenated wherever a line ended ("Quarterly
+  res-idents' asso-ciation"), though each word would have fitted on a line
+  of its own, and was cut short after five lines over a column with room
+  to spare. Names now break between words, a word is hyphenated only where
+  it's wider than its column, and a name takes the lines its column has
+  room for. "Appointment 25" also breaks the same way in every column: two
+  of them were a pixel wider than the rest. (#947, #922)
+- **A kiosk's panels start their columns level**: a feed with many
+  headlines, set in three columns, had one of them start a few pixels lower
+  than the others. Columns that would start a hair apart now start
+  together. (#947)
+- **A kiosk's favorites take turns again after the keyboard leaves them**:
+  once a favorite had the keyboard's focus, its row stayed on show until the
+  focus left, for good on a tablet left alone. The keyboard now holds them
+  as the Hold button does, for two minutes from its last key. A row Tab
+  brings on comes at once, where it faded in over the last one. (#903, #947)
+- **A kiosk's week says which calendar it's still reading**: with two
+  calendars on the board and one slow to answer, the week listed the first
+  one's events with "Reading the calendar…" under them, as if it had none.
+  It now says "Reading one of the calendars…". (#903)
+- **A kiosk's ambient view asks for app status only when it can show it**:
+  with a favorites row on the board and status checks on, the tablet asked
+  the server for it every minute even when none of the apps it could pin was
+  checked. (#903)
+- **My account offers Save now only with a change to send**: under Look,
+  Preferences and Your dashboard it was always on, and pressed with nothing
+  waiting, or with more than an account keeps, it did nothing you could
+  see. (#1049)
+- **Choosing who sees something says when nobody is chosen**: "Admins and the
+  people you choose" with nobody ticked kept it to admins without a word, so
+  applying it to several apps hid them from everyone else. It now says
+  "Nobody chosen yet, so only admins will see it." (#972)
+- **A channel's Quiet hours say outages still come through**: the editor's
+  summary read "11:00 PM–7:00 AM for warnings and inbound webhooks", as if the
+  channel were quiet then, though a down alert still arrives. It now says so,
+  as the channel's row does. (#973)
+- **A check's detail says what it contacts, for every kind**: under Check
+  configuration, a ping no longer shows a port it doesn't use, a JSON check
+  shows the whole address it requests and the status it expects, a TLS check
+  shows the port it connects to, a push check says it waits to be pinged
+  rather than naming a host, and a DNS check says what name it looks up.
+  (#902)
+- **A new app keeps `config.yaml` tidy**: one added in the admin was written
+  with `keyword: ""`, `jsonQuery: ""` and `pushToken: ""`, settings its check
+  doesn't use. Anything new in a list is now written without its empty
+  settings. (#897)
+- **The Weather page leaves the sun off its arc at night**, where it sat at
+  sunrise until morning; and a check's response times keep "ms" beside their
+  number on a phone, where "max 159 ms" put the unit on a line of its own.
+  (#959)
+- **Dragging a card selects no text**: moving a card down Admin → Integrations,
+  or a board in the editor, with a mouse highlighted the words of every card
+  it passed, and left them highlighted after the drop. (#880)
+- **Plex, Jellyfin and Tautulli cards say whose stream is transcoding**: they
+  put the count beside the first stream's viewer ("Alex · 1 transcode"), so it
+  read as Alex's when Alex was on direct play. They now say how that stream
+  plays, and how many of all the streams are transcoding ("1 of 3
+  transcoding"). (#986)
+- **A board's first row sits evenly**: the greeting and the time and weather
+  card started half a gap low and left only half a gap under them, and a
+  Favorites card with nothing pinned took a gap of its own on a larger
+  screen, starting its column lower than the others. Every row now has the
+  same gap. (#852)
+- **The Help says where a board's name shows**: in its greeting card, and
+  nowhere on screen for a board laid out without one, where it said every
+  board but the first shows its name where the greeting goes. (#1064)
+- **A new install's home page, as the household first meets it**: a visitor
+  is no longer offered "Add your first app or bookmark", which only an admin
+  can do; a larger screen with nothing pinned leaves out the empty Favorites
+  region a screen reader still found; and the theme previews in setup greet
+  for the hour, as the home page does, where they said "Good evening" at any
+  time. (#911)
+- **The welcome doesn't follow you to every new browser**: left part-way, it
+  came back each time you signed in somewhere new, until it was finished.
+  Leaving it now sets it aside, as Skip does; a password set for you is still
+  asked for first. (#1047)
+- **Your dashboard's own save notes agree with the save line**: a Start board
+  or My board change that couldn't reach your account said "Try again in a
+  moment" in red, beside a line saying it would be sent, and stayed after it
+  was. It now says it's kept and sent when it can be, and goes once it is.
+  (#1058)
+- **The header card's weather and clock reach its edges** on a wide card, such
+  as a wall tablet's, where their band sat inset with space either side of
+  the status line under it. (#1027)
+- **My account's save line is quieter and truer**: it says nothing until it
+  knows, where it said "Saved" for a moment before a waiting change went;
+  trying a change again every half minute no longer has a screen reader say
+  "Saving…" and "Not saved…" each time; and a proxy's own limit on a request
+  isn't told as your account being full. (#1044, #1059, #1060)
+- **Favorites are said to show where they do**: My account and the welcome
+  said your favorites come first on every board, though a board laid out by
+  hand shows them wherever its Favorites card is. They now say each board's
+  Favorites card. (#1041)
+- **Small words on My account**: the role under your name reads Admin or
+  Member, as its chip does, where it said "admin · admin"; and the weather's
+  place reads "The site's location", where "The site's" looked cut off; and
+  the menu heads your column with your name as written, where the account
+  named admin read "ADMIN", like a role. (#1054)
+- **Bigger targets on a phone**: the choices in a row (°F or °C, light or
+  dark, a status page's 1h to 90d), the status page's Refresh and My
+  account's way back are a finger's 44px tall, where some were 24px; and a
+  choice's keyboard focus ring shows whole, where it was clipped to a thin
+  line. (#1042, #979, #1025)
+- **A calendar that can't be read says so**: the Upcoming card said "No
+  upcoming events" when its feed failed, the same as a quiet week. It says
+  "This calendar couldn't be read just now." instead, without its address,
+  and one that answered before keeps its last events. (#954)
+- **The Help's search narrows as you type** on its front page, where it waited
+  for Enter. (#1039)
+- **A time zone typed but not picked isn't taken as chosen**: "Berlin" showed
+  in My account's summary as your zone, though it isn't one. Now it says it
+  isn't a time zone yet, suggests the one it may mean (Europe/Berlin), and
+  keeps using the one you had. (#1038)
+- **Alerts names an ntfy, Discord or Slack channel as one**: a webhook in
+  one of those formats, such as one brought in from Uptime Kuma, was listed
+  as a plain Webhook, as if its kind had been lost. (#965)
+- **Sonarr's and Radarr's queue is called Queue**: its stat and section said
+  Downloading, while counting what's queued and waiting to import too. (#987)
+- **A new item's form says what it still needs once you press Add**, not
+  from the first thing you type: a new announcement said "It needs a title
+  or a message." while you were writing one, and a new account's first
+  password said it needed 12 characters until it had them. After Add, it
+  says what's missing as you fix it. (#969, #1063)
+- **My account gives an app's name two lines on a phone**, where Home
+  Assistant read "Home As…", and the hidden list gives its descriptions two
+  lines too, as Favorites does; a long word, such as an address, breaks
+  rather than clips. (#1065)
+- **The welcome keeps its step and Skip on one line**: with a long name,
+  "Step 2 of 3" and "Skip the rest" each wrapped onto two; the name gives
+  way now. (#1034)
+- **A long name in the greeting wraps on a phone**, where it ran off the
+  right edge. (#1036)
+- **A board says only what it hides itself**: one with no apps, such as a
+  kitchen's, said "1 app hidden from your dashboard" for an app hidden
+  elsewhere. (#1026)
+- **A favorite's description gets two lines on a phone.** Plex read "Movies
+  and s…" beside the three 44px buttons; it now wraps to a second line before it
+  is cut. (#984) Thanks, @Beehtrix.
+
+## [3.7.0] - 2026-12-13
+
+Before going back to 3.6 from here, see
+[Upgrading](https://boostctrl.github.io/ctrlcenter/start/upgrading/#going-back):
+two-factor and the inbound webhooks, which have moved, need a step there.
+
 ### Added
 
+- **See what a member sees.** An account in **Admin → Accounts &
+  groups** has a **What they see** section: the boards it can open, and
+  its apps and bookmarks under each heading they have on the boards, naming
+  any hidden from it. It follows a change of role or groups as you make it,
+  and shows before a new account is added. **View as**, there
+  or in the account's menu, opens their board as they see it, read-only and
+  for you alone, with a bar that stays at the top naming them and their
+  other boards and pages.
+  Their status, weather and calendar pages are there too, as they see them.
+  On a phone, so is their bottom bar, with their search: Home, Menu, Search
+  and Status, each staying in View as. On a larger screen, **Search** in the
+  bar, or Ctrl K, opens their search.
+  What's theirs alone, such as their account, their favorites and what they
+  hid, stays out of it. (#786, #948, #953)
+- **Bring in your setup from Flame.** Flame has no export, so the
+  importer on **Admin → Backup** (and in setup's apps step) reads its
+  database instead: choose `db.sqlite` from Flame's `data` folder, or a zip
+  of the whole folder to bring the icons you uploaded to it too. Apps come
+  in, in Flame's order, in a group of their own, with a card for it on the
+  home page when it doesn't show them already, and each category becomes a group with its bookmarks.
+  Everything comes in for members, as every import does, unless you tick
+  **Show them to everyone**, which keeps what Flame showed to everyone
+  public here too. An app with the name of one you have, at another
+  address, now says so in any import's preview. (#756)
 - **Thirteen more services on the Integrations page.** Pi-hole, Uptime
   Kuma, Speedtest Tracker, Glances, Beszel, Scrutiny, Immich,
   Audiobookshelf, Lidarr, Readarr, Prowlarr, Transmission and Deluge
@@ -40,9 +687,9 @@ here.
   they're for. (#790)
 - **The Security checklist says what signed-out visitors see**: how many
   apps and bookmarks, and which boards, with every widget on them, are for
-  everyone. It asks for a
-  look once someone has signed in from outside your network, so it shows on
-  the Overview then. (#785)
+  everyone, and whether someone has signed in from outside your network. It
+  says so as information, never as a warning on the Overview: showing some
+  things to visitors is your choice to make. (#785, #1008)
 - **The home page says when setup isn't finished.** An admin who left the
   guided setup half-way sees "Setup isn't finished" at the top of the home
   page, with **Continue setup**, on a phone too. (#789)
@@ -80,9 +727,51 @@ here.
   page for every integration, a reference for `config.yaml`, and all of the
   in-app Help to read before you install. The app's links to the README go
   there now. (#856)
+- **The Security checklist says when an old copy of your config holds
+  passwords or keys in plain text.** Encrypting them covers `config.yaml`,
+  but `config.yaml.bak`, kept from before the last import, and
+  `config.v2.bak.yaml`, kept from the upgrade to 3.0, still hold what they
+  were written with, and a copy of the config folder carries them. Each
+  gets a row saying when it was kept and what it holds, a two-factor secret
+  among them, with **Delete**, which deletes that file once you've said yes,
+  and confirmed it's you if you haven't lately. A copy that can't be read
+  is named too. Nothing else deletes one, but an import replaces
+  `config.yaml.bak` with a new one. (#888)
 
 ### Changed
 
+- **Signing in on a new browser no longer asks which look to keep.** Your
+  account's look, settings and dashboard come first, on every browser you
+  sign in on; an account with none kept yet takes that browser's, and
+  signing out puts the browser's own back. To keep a browser's own look and
+  settings instead, the ones it shows signed out, choose **Use this browser's
+  own** under My account, Preferences, **On this browser**; your dashboard,
+  favorites included, still follows your account. (#1020)
+- **On a phone, the bottom bar's Boards is now Menu**, named for what it
+  holds: Sign in or the admin portal first, then the boards and pages, and
+  Help. It takes the keyboard's focus while it's open, and a long board name
+  shows whole. An admin's account page has a way to the **Admin portal**
+  too, and the admin's own button for its pages on a phone is now called
+  **Admin pages**. (#793)
+- **Nine palettes have new names**, each for its colours rather than
+  another project's theme: Gruvbox is now **Harvest**, Everforest **Moss**,
+  Monokai **Neon Night**, Solarized **Shoal**, Nord **Fjord**, Tokyo
+  **Midnight**, Dracula **Nightshade**, Catppuccin **Pastel** and Rosé
+  **Blush**. All but Blush have had their colours moved a little too,
+  keeping their character and contrast in light and dark. A look you made
+  from one keeps its colours as they were; pick the palette again on the
+  theme editor's **Colors** tab to take its new ones. (#919)
+- **An *arr warning that stops downloads is worth a look.** An indexer or a
+  download client that's unavailable, or a root folder that's missing, shows
+  amber on the Integrations deck and the Overview, and Sonarr's and Radarr's
+  cards count their warnings even when something landed
+  recently. Routine warnings, such as an update, stay quiet. A service whose
+  only trouble is worth a look (this, a torrent in error in qBittorrent, a TrueNAS
+  warning) now has an amber dot on its card and on a board tile only you see, an amber arc
+  on the deck's ring and a place on the deck's list under the red, shows
+  under **Problems**, and is counted apart from the healthy ones on the
+  Overview. One that needs fixing has a red dot on its card, where it was
+  green. (#804)
 - **Each Sonarr, Radarr and Seerr has its own inbound webhook.** With two
   Sonarrs, such as one for 4K, each now has its own address on **Inbound
   webhooks**, with its own token: its reports carry its name ("Sonarr 4K
@@ -144,7 +833,8 @@ here.
     lists side by side turn together. Dots say which page is on: under the
     panels, beside a panel's heading, and under the favorites. Text stays
     at a size to read across a room (a very long headline or event name is
-    shortened), and a short note is set large enough to fill its panel.
+    shortened), or a little under it where that keeps a panel to one page,
+    and a short note is set large enough to fill its panel.
     What room a list has left over is shared out between its items, and a
     wide panel sets them side by side, so no panel is a list at the top of
     an empty box. On a tablet on its side the clock, the world clocks, the
@@ -162,15 +852,20 @@ here.
     middle of the screen where they're all there is, and otherwise over a
     week of weather that takes the rest of it, each day with its sky in
     words and its high and low.
-  - **It doesn't wait for what's slow.** The clock is up at once, and the
-    week, the panels and the favorites a moment later, once they've been
-    laid out for the tablet's screen, so they're first shown as they'll
-    stay. A calendar, feed or service slower than a second joins the screen
-    when it answers. A calendar or a feed keeps its place until then and
-    says it's being read: the week stands as tall as an ordinary week, and
-    the favorites have their room from the start, so little moves when the
-    events arrive, or when the status ring or the favorites do. A week that turns out much fuller or emptier than most
-    takes its own room when the pages next turn, not while you're reading.
+  - **It doesn't wait for what's slow.** The clock is up at once, with
+    the week's and the panels' cards in their places on a tablet on its
+    side, and what's in them, and the favorites, a moment later, once
+    they've been laid out for the tablet's screen, so they're first shown
+    as they'll stay. A calendar, feed or service slower than a second
+    joins the screen when it answers. A calendar or a feed keeps its place
+    until then and says it's being read, in the size of what will take its
+    place: the week stands as tall as an ordinary week and stays that tall
+    once its events arrive, its days turning through what doesn't fit, and
+    the favorites have their room from the start, so the week's card, the
+    panels and the favorites stay where they are when the events arrive,
+    or when the status ring or the favorites do (only the days inside the
+    week make room for what came). A week that turns out to have nothing on takes its own
+    room when the pages next turn, not while you're reading. (#926)
   - **It says when something's wrong**: "Can't read the calendar" in place
     of a quiet week, and the same for a feed.
   - **On every kiosk, a corner reached with the keyboard shows its ring in
@@ -234,6 +929,90 @@ here.
 
 ### Fixed
 
+- **My account says whether your account has a change.** The line under
+  Look, Preferences and Your dashboard said "Saved to your account" whatever
+  happened; it now says when a change is on its way, when it couldn't be
+  saved yet (it's kept in the browser and tried again, at once when you're
+  back online), when you've been signed out (it's sent when you sign in
+  there again), and when some of it is more than an account keeps, and how
+  much. So does the badge by your name. (#1022)
+- **An account that's too full says so, and keeps the rest.** Past a
+  certain size, one kind of choice (most often hundreds of saved themes)
+  was refused as "Not a set of preferences", and from then on nothing more
+  from that browser reached the account. Now the page says how much it
+  comes to, once, keeps that in the browser without sending it again until
+  it changes, and still sends everything else. (#1023, #1053)
+- **A change that waited doesn't undo a newer one.** A change a browser
+  couldn't send went once it could, even hours later, over anything set
+  since on another device. Now the newer one stays, on a page left open
+  too, and the page says so. (#1024)
+- **An account isn't greeted by a browser's name.** An account with no
+  display name took the greeting name of the browser it first signed in on,
+  and was greeted by it on every device. Signed in, the greeting uses only
+  your display name. (#1029)
+- **Enter on Cancel cancels**: in a dialog asking you to confirm, pressing
+  Enter with Cancel focused made the change instead. (#1021)
+- **Revealing an inbound webhook's token keeps your place**: the focus moves
+  to the URL's **Copy**, where it fell to the top of the page when
+  **Reveal** went away. (#928)
+- **An icon or a wallpaper that's too big says how big it is**: "That image
+  is 6.1 MB; an icon can be at most 512 KB." It read "Image must be 1 byte
+  to 512 KB.", and an icon's is now said before anything is sent, and to a
+  screen reader as well. The Help's link to the third-party notices, a long
+  text file, opens it in a new tab. (#913)
+- **An import with more integrations than fit says what to unpick on its
+  held button**, "Unpick 15 integrations", rather than offering "Add 32
+  items" it won't do. (#914)
+- **The importer's preview says plainly why there's nothing to add.** Its
+  button read "Nothing picked" for a file with nothing in it and for one
+  whose every item is here already; it says which now. An app that comes
+  without a status check says "no status check" beside its ticked box, not
+  "not checked". Ticking a kind's box no longer ticks what's here already
+  too, which made second copies. (#934)
+- **The admin's list of pages on a phone holds the keyboard while it's
+  open**, from its first entry, and Tab no longer walks out into the page
+  behind it, which is dimmed now. A press outside it closes it, the bottom
+  bar's Menu included, which opened its own sheet over it. Its rows are
+  44px tall, Menu's **Admin portal** is marked as where you are in the
+  admin, and **My account**'s label lines up with the others. (#940)
+- **A news feed card's editor keeps a box to type its address into.** A card
+  added and left empty came back without one, and its buttons named each
+  address "RSS feed feed 1" for a screen reader; they say "URL 1" now. (#951)
+- **A slow calendar or news feed no longer holds up the whole board.** The
+  board appears straight away; a card whose source takes longer than a
+  second says it's loading, and fills in when the source answers. A
+  calendar set to hide when it's empty stays hidden until it does. (#955)
+- **The security log lets go of entries older than 90 days as it's
+  written.** On a server that ran for months without a restart,
+  `security-events.jsonl` kept older addresses and browsers until the next
+  one. (#931)
+- **The Integrations deck's "and 10 more" opens the rest.** It was plain
+  text that couldn't be pressed or reached with the keyboard; it now shows
+  the **Problems** filter and takes you to it. The focus ring on the deck's
+  list is drawn whole. In light mode, amber dots, bars and the ring's arcs
+  are a brighter amber that can't be taken for red, as the dark brown they
+  were could. The ring tells a screen reader what's offline, red or amber,
+  not only how many answer; the Overview's rows for an integration open the
+  deck with **Problems** on, and say "worth a look" once; and a phone's
+  bottom bar no longer lets the page's text show through it. (#936)
+- **The Integrations deck's totals count the lighter integrations.** DNS
+  queries adds Pi-hole's to AdGuard's, and Downloads adds Transmission's and
+  Deluge's speeds to qBittorrent's; each shows with only a lighter one
+  connected, too. A lighter integration that reports a problem has a red
+  dot, as the deck's ring already had it, rather than a green one. (#916)
+- **A Test from Sonarr, Radarr or Seerr fails when no alert channel could
+  send it.** The webhook answered that it had delivered the message even when
+  every channel refused it, so the Test button read as a success. It now
+  fails and says to look in **Admin → Alerts**, which shows what each channel
+  did. A real event is still accepted, so the sender keeps sending, and no
+  longer reads as delivered. (#928)
+- **Skip to content takes the focus to the page's content**, so the next
+  Tab goes on from there; it stayed at the top of the page. On a kiosk, a
+  corner's ring for the keyboard is larger and darker, and "Nothing on this
+  week" is no louder than the date over it. (#947)
+- **An app's name shows on a phone in Admin → Apps** when it's private and
+  not monitored, as an imported one is: the two labels pushed the name out
+  of sight, and now go under it. (#756)
 - **A feed card's “Entries to show” field stops at 15 as it is typed**, rather
   than accepting a larger number and silently saving 15. (#921) Thanks,
   @bugs0000.
@@ -308,14 +1087,23 @@ here.
 
 ### Security
 
+- **Push check tokens and calendar addresses are encrypted in `config.yaml`.**
+  Anyone with a push check's token can send it false reports, and a Google or
+  iCloud calendar's secret address is all it takes to read the calendar. Like
+  your stored passwords, both are now encrypted the next time a change is saved,
+  and the admin still shows them as before. Before going back to an older
+  version, see [Upgrading](https://boostctrl.github.io/ctrlcenter/start/upgrading/). (#889)
 - **Two-factor secrets are encrypted in `config.yaml`.** They were in plain
   text, so anyone who could read the file, in a git repository or a backup,
   could make your sign-in codes. They're now encrypted like your stored
   passwords, the next time someone signs in or saves a change. If someone else
   may have seen your `config.yaml` or a copy of it, turn two-factor off and on
   again for a new secret. Keep `config.key` with your backups: without it, only
-  a recovery code gets you past two-factor. Before going back to an older
-  version, turn two-factor off, or put back the config folder it had. (#886)
+  a recovery code gets you past two-factor. Older copies beside it,
+  `config.yaml.bak` and `config.v2.bak.yaml`, may still hold your old
+  secrets in plain text: the Security checklist says which, and can delete
+  them. Before going back to an older version, turn two-factor off, or put
+  back the config folder it had. (#886)
 
 ## [3.6.0] - 2026-12-06
 
@@ -5996,7 +6784,8 @@ Initial release.
 - Vitest test suite covering config read/write and merge semantics, schema
   validation, authentication, and login rate limiting.
 
-[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.4.1...v3.5.0

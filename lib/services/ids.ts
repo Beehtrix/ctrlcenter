@@ -304,7 +304,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     label: "Seerr",
     credentials: "apiKey",
     intro:
-      "Pending requests and their status on its page. Turn on actions to approve or deny requests. Seerr is the merged successor to Overseerr and Jellyseerr.",
+      "Pending requests and their status on its page. Turn on actions to approve or decline requests. Seerr is the merged successor to Overseerr and Jellyseerr.",
     urlLabel: "URL",
     placeholder: "http://192.168.1.10:5055",
     keyHint: "Seerr → Settings → General → API Key.",
@@ -356,7 +356,9 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     actions: true,
     group: "Storage & Containers",
     tagline: "Containers",
-    icon: "docker",
+    // The whale in Docker's blue (#914): the set's "docker" is a flat shape,
+    // a dark blob on a light surface and a white one on a dark.
+    icon: "docker-engine",
     // Docker isn't a container.
     images: [],
     liveMs: 15_000,
@@ -569,4 +571,21 @@ export function integrationLabels(
     out[i.id] = n === 1 ? base[idx] : `${base[idx]} ${n}`;
   });
   return out;
+}
+
+// The list after a change (`after`), with each integration named for its
+// type that a rename in it would renumber given the name it had (#916):
+// renaming the first of two unnamed Audiobookshelfs made the second
+// "Audiobookshelf", and a second rename meant for it hit the other. Only a
+// rename's shift is kept from happening, worked out on the list as it was
+// (`before`), so an addition, removal or reorder in the same change
+// numbers as ever; one given a name in the change keeps that.
+export function keepNumberedNames<T extends { id: string; type: ServiceId; name: string }>(before: readonly T[], after: readonly T[]): T[] {
+  const named = new Map(after.map((i) => [i.id, i.name]));
+  const renamed = new Set(before.filter((i) => named.has(i.id) && named.get(i.id)!.trim() !== i.name.trim()).map((i) => i.id));
+  if (renamed.size === 0) return [...after];
+  const was = integrationLabels(before);
+  const now = integrationLabels(before.map((i) => (renamed.has(i.id) ? { ...i, name: named.get(i.id)! } : i)));
+  const pin = new Map(before.filter((i) => !renamed.has(i.id) && !i.name.trim() && now[i.id] !== was[i.id]).map((i) => [i.id, was[i.id]]));
+  return after.map((i) => (pin.has(i.id) && !i.name.trim() ? { ...i, name: pin.get(i.id)! } : i));
 }

@@ -81,13 +81,15 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           Put any service from <strong>Admin → Integrations</strong> on a
           board as a tile — the same one that page shows. The quickest way is
           the integration&apos;s own editor there: under{" "}
-          <strong>Page and tile</strong>, switch it on for each board. Or, on{" "}
+          <strong>Page and tile</strong> (<strong>Tile</strong> for a lighter
+          one), switch it on for each board. Or, on{" "}
           <strong>Admin → Boards &amp; widgets</strong>, <strong>Add widget</strong>{" "}
           → <strong>Integration</strong> and pick the service.
         </P>
         <P>
           A tile is yours alone by default: signed-out visitors don&apos;t get
-          it at all, and for you it opens the integration&apos;s own page.
+          it at all, and for you it opens the integration&apos;s own page, or
+          the service itself for a lighter one, which has no page.
           Set it to <strong>Everyone</strong> and visitors see a reduced tile
           made only of counts and states — torrents downloading, streams
           playing, queries blocked — never a name, title, host, user or error

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "./Toast";
+import { ConfirmProvider } from "./Confirm";
 import SecurityChecklist from "./SecurityChecklist";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -34,3 +35,89 @@ describe("SecurityChecklist", () => {
     screen.getByText("Something new");
   });
 });
+
+// #888: an old copy holding credentials in plaintext is deleted only when
+// the admin presses its row's Delete and says yes.
+describe("SecurityChecklist's old copies", () => {
+  it("asks before deleting one, deletes that one, and reads the rows again", async () => {
+    const copy = { id: "copy:config.v2.bak.yaml", level: "warn", title: "config.v2.bak.yaml", detail: "Holds 12 stored credentials in plaintext.", file: "config.v2.bak.yaml" };
+    let deleted = false;
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+      if (url === "/api/security/old-copies") {
+        deleted = true;
+        return Response.json({ ok: true });
+      }
+      return Response.json({ rows: deleted ? [] : [copy] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const button = await screen.findByRole("button", { name: "Delete config.v2.bak.yaml" });
+    // No: nothing is deleted.
+    fireEvent.click(button);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/security/old-copies")).toBe(false);
+    // Yes.
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Delete config.v2.bak.yaml?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete config.v2.bak.yaml" })).toBeNull());
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/security/old-copies")!;
+    expect(call[1]?.method).toBe("POST");
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ file: "config.v2.bak.yaml" });
+  });
+});
+
+// #888's try-out: cancelling "Confirm it's you" said it as an error, and a
+// copy already deleted from another tab said it wasn't there.
+describe("SecurityChecklist's old copies, from the try-out", () => {
+  const copy = { id: "copy:config.yaml.bak", level: "warn", title: "config.yaml.bak holds credentials in plain text", detail: "", file: "config.yaml.bak" };
+  const mount = (answer: () => Response) => {
+    let gone = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url !== "/api/security/old-copies") return Response.json({ rows: gone ? [] : [copy] });
+        const res = answer();
+        if (res.status === 404) gone = true;
+        return res;
+      })
+    );
+    const onChange = vi.fn();
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} onChange={onChange} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    return onChange;
+  };
+  const press = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Delete config.yaml.bak" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+  };
+
+  it("says nothing when \"Confirm it's you\" is cancelled, and keeps the row", async () => {
+    const onChange = mount(() => Response.json({ error: "Confirm it's you to continue", reauthRequired: true }, { status: 403 }));
+    await press();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Delete config.yaml.bak" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/Confirm it's you to continue/)).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("takes a copy deleted from another tab as done", async () => {
+    const onChange = mount(() => Response.json({ error: "That copy isn't there" }, { status: 404 }));
+    await press();
+    expect(await screen.findByText("config.yaml.bak is already gone")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete config.yaml.bak" })).toBeNull());
+    expect(onChange).toHaveBeenCalled();
+  });
+});
+

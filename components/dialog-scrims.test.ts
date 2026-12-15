@@ -21,7 +21,8 @@ describe("dialogs over a scrim", () => {
     const dialogs = [...files(path.join(ROOT, "components")), ...files(path.join(ROOT, "app"))].filter((f) =>
       SCRIM.test(fs.readFileSync(f, "utf8"))
     );
-    expect(dialogs.length).toBeGreaterThan(5);
+    // The scan finds them: there are five (#1020 took the sixth away).
+    expect(dialogs.length).toBeGreaterThanOrEqual(5);
     const bare = dialogs
       .filter((f) => !fs.readFileSync(f, "utf8").includes("rounded-[var(--surface-radius)] bg-background"))
       .map((f) => path.relative(ROOT, f));

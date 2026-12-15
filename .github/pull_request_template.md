@@ -3,7 +3,7 @@
 Closes #
 
 - [ ] Branched from `develop`, and this pull request targets `develop`
-- [ ] `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run smoke` pass
+- [ ] I ran the change, and `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run smoke` pass (or I say which I couldn't run: CI runs them all)
 - [ ] A line under `## [Unreleased]` in `CHANGELOG.md` for people running CtrlCenter, or a `Changelog: none (…)` line in the commit message saying why not
 - [ ] For a new or changed feature: the Help (`app/help/`) or the documentation site (`site/`) says so, or a `Docs: none (…)` line in the commit message says why not
 - [ ] One closing keyword per issue: `Closes #<one>, Closes #<another>`

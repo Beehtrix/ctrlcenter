@@ -10,6 +10,7 @@ import {
   alertAfterMinutes,
   guardedBy,
   integrationLabels,
+  keepNumberedNames,
   servicesByGroup,
   type ServiceId,
 } from "@/lib/services/ids";
@@ -28,6 +29,7 @@ import { useViewerZone } from "@/components/PrefsProvider";
 import CommandDeck from "@/components/monitor/CommandDeck";
 import Complication from "@/components/monitor/Complication";
 import { tileContent } from "@/components/monitor/glances";
+import { worthALook } from "@/components/monitor/trouble";
 import { LiveDot } from "@/components/monitor/kit";
 import { sinceLabel } from "@/components/monitor/state";
 import { useAdmin } from "../AdminContext";
@@ -205,11 +207,16 @@ export default function IntegrationsManager({
       return integrations.find((i) => i.id === target.id) ?? null;
     },
     stored: integrationPayload,
+    // Another service chosen, with nothing typed: still a blank form.
+    untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
     save: async (id, d, opts) => {
       const next = integrationPayload(d);
       await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
-      adoptIntegrations((list) => list.map((i) => (i.id === id ? asStored(next) : i)));
+      // Another of its type named for it ("Audiobookshelf 2") keeps that
+      // name when this rename would renumber it (#916). The server stores
+      // it so, from what it holds; this copy follows suit.
+      adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(next) : i))));
       void refresh();
     },
     add: async (d) => {
@@ -297,11 +304,33 @@ export default function IntegrationsManager({
   const ordered = orderIntegrations(integrations, moving ?? settings.settings.integrationOrder);
   const cards = ordered.map((i) => {
     const entry = byId.get(i.id);
-    const content = entry ? tileContent(entry, now, "admin", timezone) : null;
-    return { integration: i, entry, content, problem: !!content && (content.state === "unreachable" || content.state === "stale" || content.alert === true) };
+    // Amber when its trouble is all worth a look (#804), and a problem too.
+    const content = entry ? { ...tileContent(entry, now, "admin", timezone), warn: worthALook(entry, now) } : null;
+    return {
+      integration: i,
+      entry,
+      content,
+      problem: !!content && (content.state === "unreachable" || content.state === "stale" || content.alert === true || content.warn),
+    };
   });
   const problems = cards.filter((c) => c.problem).length;
   const [view, setView] = useState<"all" | "problems">("all");
+  // Opened at ?show=problems, from the Overview's rows (#936): Problems on.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, from the address it opened at
+    if (new URLSearchParams(window.location.search).get("show") === "problems") setView("problems");
+  }, []);
+  // The deck's "and N more" (#936): the Problems filter, and the reader
+  // taken to it, keyboard focus and all.
+  const cardsHeading = useRef<HTMLHeadingElement>(null);
+  const showProblems = () => {
+    setView("problems");
+    setPinned(null);
+    requestAnimationFrame(() => {
+      cardsHeading.current?.closest("section")?.scrollIntoView({ block: "start" });
+      cardsHeading.current?.focus({ preventScroll: true });
+    });
+  };
   // The card last opened stays whatever the view (rule 5 of #585).
   const [pinned, setPinned] = useState<string | null>(null);
   const shown = cards.filter((c) => view === "all" || c.problem || c.integration.id === openId || c.integration.id === pinned);
@@ -408,7 +437,7 @@ export default function IntegrationsManager({
         id: "connection",
         label: "Connection",
         summary: summaries.connection,
-        dot: content?.state === "unreachable" ? "bg-status-down" : content?.state === "stale" ? "bg-status-warning" : undefined,
+        dot: content?.state === "unreachable" ? "bg-status-down" : content?.state === "stale" ? "bg-status-warning-mark" : undefined,
         content: (
           <>
             {isNew && (
@@ -420,12 +449,17 @@ export default function IntegrationsManager({
               >
                 {servicesByGroup().map(({ group, types }) => (
                   <optgroup key={group} label={group}>
-                    {types.map((t) => (
-                      <option key={t} value={t}>
-                        {SERVICE_META[t].label}
-                        {integrations.some((i) => i.type === t) ? " (another)" : ""}
-                      </option>
-                    ))}
+                    {types.map((t) => {
+                      // How many are connected already: "(another)" on
+                      // each, with every one connected, said nothing (#916).
+                      const n = integrations.filter((i) => i.type === t).length;
+                      return (
+                        <option key={t} value={t}>
+                          {SERVICE_META[t].label}
+                          {n > 0 ? ` (${n} connected)` : ""}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 ))}
               </SelectField>
@@ -573,8 +607,9 @@ export default function IntegrationsManager({
               <Hint>
                 A {meta.credentials === "apiKey" && !/password/i.test(meta.keyLabel ?? "") ? "key" : "password"} is stored
                 encrypted and never shown again{isNew ? "" : "; leave the field blank to keep the one saved"}. Any field can name an environment variable instead: write{" "}
-                <code>{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that variable for the
-                container.
+                {/* A long name breaks where it must: on a phone it ran off the editor's edge (#916). */}
+                <code className="[overflow-wrap:anywhere]">{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that
+                variable for the container.
                 {legacy && <> The {legacy} variable, if set, wins over this field.</>}
               </Hint>
             )}
@@ -582,7 +617,24 @@ export default function IntegrationsManager({
         ),
       },
     ];
-    if (meta.alertConditions) {
+    if (!meta.alertConditions) {
+      // Nothing of its own to alert on: an Alerts tab that says so, where
+      // there was none and nothing said why (#916).
+      sections.push({
+        id: "alerts",
+        label: "Alerts",
+        summary: "None to set",
+        content: (
+          <Hint>
+            {meta.label} reports nothing here to alert on. To hear when it can&apos;t be reached, give it an{" "}
+            <Link href="/admin/apps" className="underline underline-offset-2 hover:text-ink-80">
+              app
+            </Link>{" "}
+            whose uptime check watches the same address.
+          </Hint>
+        ),
+      });
+    } else {
       sections.push({
         id: "alerts",
         label: "Alerts",
@@ -642,7 +694,8 @@ export default function IntegrationsManager({
     }
     sections.push({
       id: "dashboard",
-      label: "Page and tile",
+      // A lighter integration has no page, only a tile (#916).
+      label: meta.lite ? "Tile" : "Page and tile",
       summary: summaries.dashboard,
       content: (
         <>
@@ -737,7 +790,14 @@ export default function IntegrationsManager({
             "It gets a card once connected."
           ) : (
             <>
-              {content && <LiveDot state={content.state === "stale" ? "stale" : content.state === "live" ? "live" : "unreachable"} />}
+              {content && (
+                <LiveDot
+                  state={content.state === "stale" ? "stale" : content.state === "live" ? "live" : "unreachable"}
+                  warn={!!entry && worthALook(entry, now)}
+                  // Red as its card's dot is (#936).
+                  alert={content.alert === true}
+                />
+              )}
               <span className="truncate">
                 {label === meta.label ? meta.tagline : `${meta.label} · ${meta.tagline}`}
                 {hostOf(draft.url) ? ` · ${hostOf(draft.url)}` : ""}
@@ -807,8 +867,14 @@ export default function IntegrationsManager({
         </button>
       </div>
 
+      {/* A new one's form under the button that opened it: Connect a
+          service's here, not under every card, some 2,500px down on a full
+          page (#881); a suggestion's (+ Portainer) under the cards, where
+          it was pressed. */}
+      {target?.kind === "new" && !target.at && editorNode}
+
       <div data-steps-aside>
-        <CommandDeck snapshot={live} now={now} />
+        <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} />
       </div>
 
       {/* The cards, up to three across (the admin's own width allows no
@@ -816,9 +882,9 @@ export default function IntegrationsManager({
           in the markup and spans every column; the grid is dense, so the
           cards after it fill the rest of the opened card's row and the editor
           sits under that row, whatever the column count. */}
-      <section aria-labelledby="integration-cards" className="@container">
-        <h2 id="integration-cards" className="sr-only">
-          Services
+      <section aria-labelledby="integration-cards" className="@container scroll-mt-20">
+        <h2 id="integration-cards" ref={cardsHeading} tabIndex={-1} className="sr-only outline-none">
+          {view === "problems" ? "Problems" : "Services"}
         </h2>
         {cards.length > 0 && shown.length === 0 && (
           <p className="rounded-[var(--surface-radius)] border border-dashed border-fg/15 px-5 py-6 text-sm text-ink-60">
@@ -902,8 +968,9 @@ export default function IntegrationsManager({
               </Fragment>
             );
           })}
-          {/* A new service's editor opens at the end, where its card will be. */}
-          {target?.kind === "new" && <div className="col-span-full">{editorNode}</div>}
+          {/* A suggestion's new service opens at the end, where its card
+              will be, near the suggestion pressed. */}
+          {target?.kind === "new" && target.at && <div className="col-span-full">{editorNode}</div>}
         </div>
         {drag && dragged && (
           <DragGhost

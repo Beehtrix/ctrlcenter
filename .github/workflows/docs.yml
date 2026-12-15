@@ -1,15 +1,19 @@
 name: Docs
 
 # Publishes the documentation site (site/, #856) to GitHub Pages:
-# https://boostctrl.github.io/ctrlcenter/. main moves only at a release, so
-# what's published describes the release people run. CI builds it on every
-# push and pull request (ci.yml), so a page that's broken is found there.
+# https://boostctrl.github.io/ctrlcenter/, from a release's tag once the
+# Release workflow has published it, so what's published describes the
+# release people run. Not when main moves: a release can still fail or be
+# cancelled after that, as 3.7.0's first was (#1011). A release candidate
+# doesn't publish it. CI builds it on every push and pull request (ci.yml),
+# so a page that's broken is found there.
 #
 # Started by hand on develop, it publishes what the next release will have,
 # and each page says so.
 on:
-  push:
-    branches: [main]
+  workflow_run: # zizmor: ignore[dangerous-triggers] only a release tag of this repository is checked out, once its own Release run has passed
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -22,13 +26,25 @@ concurrency:
 
 jobs:
   build:
-    # main moves for a release candidate too, which isn't what people run.
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '-rc.')
+    # A release that went out, pushed here as a v tag; not a candidate's,
+    # which isn't what people run.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'v') &&
+        !contains(github.event.workflow_run.head_branch, '-rc.'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The release's own commit: run from Release, the workflow is on
+          # develop's tip, which describes the next one.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -43,7 +59,7 @@ jobs:
         working-directory: site
       - run: npm run build
         working-directory: site
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
 
@@ -58,4 +74,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

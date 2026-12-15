@@ -31,6 +31,7 @@ export const speedtest = defineLite({
   // thresholds set.
   health: [
     { from: "latest", path: "$.data.status", test: '== "failed"', says: "The last speed test failed" },
-    { from: "latest", path: "$.data.healthy", test: "== false", says: "The last test was below its thresholds" },
+    // Where the thresholds are set, which nothing here offers (#916).
+    { from: "latest", path: "$.data.healthy", test: "== false", says: "The last test was below the thresholds set in Speedtest Tracker" },
   ],
 });

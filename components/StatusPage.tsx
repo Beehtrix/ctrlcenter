@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import Link from "next/link";
+import { SiteLink } from "./SiteHref";
 import Icon from "./Icon";
 import StatusAnnouncements from "./StatusAnnouncements";
 import { ChipGroup } from "./ChipGroup";
@@ -30,6 +30,7 @@ import {
   type UptimeWindows,
   type LatencyWindows,
   inPlainWords,
+  WAITING_WORDS,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { activeIncidents } from "@/lib/status-announcements";
@@ -143,7 +144,7 @@ export default function StatusPage({
                 : !allUp
                   ? "bg-status-down"
                   : incidents.length
-                    ? "bg-status-warning"
+                    ? "bg-status-warning-mark"
                     : maintenanceNames.length
                     ? "bg-status-info"
                     : "bg-status-up"
@@ -165,7 +166,7 @@ export default function StatusPage({
           type="button"
           onClick={() => void refresh()}
           disabled={loading}
-          className="shrink-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-1.5 text-xs text-ink-70 transition-colors hover:bg-fg/10 disabled:opacity-50"
+          className="min-h-11 shrink-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-1.5 text-xs text-ink-70 transition-colors hover:bg-fg/10 disabled:opacity-50 md:min-h-0"
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>
@@ -196,7 +197,7 @@ export default function StatusPage({
           </div>
 
           {/* A phone's list (#645): a row an app, by group. */}
-          <PhoneList apps={apps} order={groups} statuses={statuses} history={history} range={range} isAdmin={isAdmin} />
+          <PhoneList apps={apps} order={groups} statuses={statuses} loaded={checkedAt !== null} history={history} range={range} isAdmin={isAdmin} />
 
           {/* From sm up the cards, by the same groups as a phone's list
               (#782), each under its name. */}
@@ -244,20 +245,22 @@ export default function StatusPage({
                   // outage shows here is how long it's been going.
                   const figures = (
                     <>
-                      {/* Uptime % and its range-average latency share one line
-                          (#137) — the % anchors it in semibold, the latency trails
-                          muted, so a healthy mature app's column is two lines, not
-                          four. flex-wrap lets an outsized latency value wrap under
-                          the % (still right-aligned) instead of truncating the
-                          fixed-width column. Latency renders only when the range has
-                          a sample, so a range with no latency data shows nothing
-                          (not a dash). */}
-                      <p className="flex flex-wrap items-baseline justify-end gap-x-1 tabular-nums">
+                      {/* Uptime % and its range-average latency (#137): the %
+                          anchors it in semibold, the latency trails muted. From
+                          lg up they share a line, the latency in a fixed width
+                          so every row's % lines up (#917: "· avg 89 ms" moved
+                          it by its width); below, the latency takes a line of
+                          its own under the %, both right-aligned. Latency
+                          renders only when the range has a sample, so a range
+                          with no latency data shows nothing (not a dash). */}
+                      <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
                         <span className="font-semibold">{fmtPct(uptime)}</span>
-                        {latency && (
-                          <span className="text-xs text-ink-45">
-                            · avg {latency.avg} ms
+                        {latency ? (
+                          <span className="text-xs whitespace-nowrap text-ink-45 lg:w-[5.75rem] lg:text-left">
+                            <span className="max-lg:hidden">· </span>avg {latency.avg} ms
                           </span>
+                        ) : (
+                          <span className="hidden lg:block lg:w-[5.75rem]" aria-hidden />
                         )}
                       </p>
                       {/* How far back the data actually reaches, shown only when the
@@ -272,10 +275,24 @@ export default function StatusPage({
                           since {formatSince(coverageSince, timezone, range, zoneTag)}
                         </p>
                       )}
-                      {s?.maintenance && (
+                    </>
+                  );
+                  // The row's state in words, under its address, where it has
+                  // the row's room (#917: in the figures' narrow column a
+                  // reason broke mid-phrase). For an admin, the check's own
+                  // answer as a phone's row gives it ("Up · HTTP 403"), and
+                  // for an outage how long and why: the code or the reason
+                  // it got no answer (#666), the clue to fixing it. The
+                  // household reads the one plain word its phone does
+                  // (#803). Loaded with no reading, a push app waiting for
+                  // its first ping says so as everywhere else (#873).
+                  const state = (
+                    <>
+                      {!s ? (
+                        checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>
+                      ) : s.maintenance ? (
                         <p className="text-xs text-status-info">Under maintenance</p>
-                      )}
-                      {s && isOutage(s) && (
+                      ) : isOutage(s) ? (
                         <p
                           // Absolute outage start on hover, in the visitor's zone,
                           // so "Down for 23m" reveals exactly when it began. Before
@@ -288,19 +305,12 @@ export default function StatusPage({
                           }
                           className="text-xs text-status-down"
                         >
-                          {/* For an admin, how long and why: the check's code
-                              or the reason it got no answer (#666), the clue
-                              to fixing it. The household reads the one plain
-                              word its phone does (#803). */}
                           {isAdmin
                             ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
                             : inPlainWords(s)}
                         </p>
-                      )}
-                      {/* A working app says so to the household in words,
-                          not only by its dot (#803). */}
-                      {!isAdmin && s && !isOutage(s) && !s.maintenance && (
-                        <p className="text-xs text-ink-55">{inPlainWords(s)}</p>
+                      ) : (
+                        <p className="text-xs text-ink-55">{isAdmin ? lastAnswer(s) : inPlainWords(s)}</p>
                       )}
                       {s?.up && s.warning && (
                         <p className="text-xs text-status-warning">{s.warning}</p>
@@ -309,6 +319,8 @@ export default function StatusPage({
                   );
                   // One strip element for both layouts (like `figures` above), so
                   // the desktop and mobile mounts can't drift apart prop by prop.
+                  // Not a Tab stop of its own (#917): the row's link is, and
+                  // the app's page has the strip to read bar by bar.
                   const timeline = series.length > 0 && (
                     <StatusTimeline
                       points={series}
@@ -317,6 +329,7 @@ export default function StatusPage({
                       range={range}
                       uptimePct={uptime}
                       since={h?.since ?? null}
+                      focusable={false}
                     />
                   );
                   return (
@@ -343,12 +356,13 @@ export default function StatusPage({
                               and stretches its hit area over the card (the card is
                               `relative`, the link's ::after overlays it), while
                               the heartbeat strip re-raises itself below so its
-                              per-pill tap/keyboard readouts (#116) keep receiving
-                              their own events instead of the link's. The name
+                              per-pill tap and hover readouts (#116) keep receiving
+                              their own events instead of the link's; the arrow
+                              keys' readout is the app's page's (#917). The name
                               underlines from the link's own hover — which the
                               overlay extends to the whole card — not the card's,
                               so it stays quiet while a visitor works the strip. */}
-                          <Link
+                          <SiteLink
                             href={`/status/${app.id}`}
                             aria-label={`${app.name} — uptime details`}
                             className="group/name accent-focus rounded-sm outline-none after:absolute after:inset-0"
@@ -356,12 +370,13 @@ export default function StatusPage({
                             <p className="truncate font-semibold text-ink-90 underline-offset-4 group-hover/name:underline group-focus-visible/name:underline">
                               {app.name}
                             </p>
-                          </Link>
+                          </SiteLink>
                           <p className="truncate text-sm text-ink-55">
                             {app.subtitle
                               ? `${app.subtitle} · ${host(app.url)}`
                               : host(app.url)}
                           </p>
+                          {state}
                         </div>
                         {/* Heartbeat sits inline with the rest of the row on wider
                             screens (left of the uptime figure); it drops to its own
@@ -388,14 +403,6 @@ export default function StatusPage({
                           {figures}
                         </div>
                       </div>
-                      <div className="mt-3 flex items-end gap-4 sm:hidden">
-                        {/* Same `relative` lift as the desktop strip mount. The
-                            figures stay under the overlay on purpose: they're
-                            display text, and a tap there should open the detail
-                            page like the rest of the card. */}
-                        <div className="relative min-w-0 flex-1">{timeline}</div>
-                        <div className="shrink-0 text-right">{figures}</div>
-                      </div>
                     </div>
                   );
                 })}
@@ -415,7 +422,7 @@ export default function StatusPage({
 // Everyone else reads it in plain words (inPlainWords, #803).
 export function lastAnswer(s: AppStatus | undefined): string {
   if (!s) return "Checking";
-  if (s.pending) return "Waiting for its first check";
+  if (s.pending) return WAITING_WORDS;
   if (s.maintenance) return "Under maintenance";
   const state = s.up ? "Up" : "Down";
   // A check that got no answer says why, when it knows (#666), in the
@@ -450,6 +457,7 @@ function PhoneList({
   apps,
   order,
   statuses,
+  loaded,
   history,
   range,
   isAdmin,
@@ -457,6 +465,9 @@ function PhoneList({
   apps: StatusAppMeta[];
   order: string[];
   statuses: Map<string, AppStatus>;
+  // The statuses have come: an app still without one is waiting for its
+  // first check (#917), not being checked.
+  loaded: boolean;
   history: Map<string, AppHistory>;
   range: StatusRangeKey;
   isAdmin: boolean;
@@ -482,7 +493,7 @@ function PhoneList({
                       : "text-ink-60";
               return (
                 <li key={app.id}>
-                  <Link
+                  <SiteLink
                     href={`/status/${app.id}`}
                     className="accent-focus flex min-h-13 items-center gap-3 px-4 py-2 outline-none hover:bg-fg/[0.04]"
                   >
@@ -492,7 +503,7 @@ function PhoneList({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink-90">{app.name}</span>
                       <span className={`block text-xs tabular-nums ${tone}`} title={s?.warning}>
-                        {isAdmin ? lastAnswer(s) : inPlainWords(s)}
+                        {!s && loaded ? WAITING_WORDS : isAdmin ? lastAnswer(s) : inPlainWords(s)}
                       </span>
                     </span>
                     <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">
@@ -501,7 +512,7 @@ function PhoneList({
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="-mr-1 shrink-0 text-ink-40">
                       <path d="M9 18l6-6-6-6" />
                     </svg>
-                  </Link>
+                  </SiteLink>
                 </li>
               );
             })}

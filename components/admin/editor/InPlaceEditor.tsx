@@ -25,6 +25,11 @@ export type EditorSection = {
 
 const TONE = { quiet: "text-ink-50", ok: "text-status-up", warn: "text-status-warning", down: "text-status-down" };
 
+// A field where Enter means "done" rather than a new line or a choice.
+const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "number", "tel"]);
+const isLineField = (t: EventTarget | null): boolean =>
+  t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
+
 export default function InPlaceEditor({
   label,
   icon,
@@ -97,6 +102,10 @@ export default function InPlaceEditor({
       e.preventDefault();
       if (isNew) onAdd();
       else onSaveNow();
+    } else if (isNew && e.key === "Enter" && !e.defaultPrevented && !e.shiftKey && !e.nativeEvent.isComposing && isLineField(e.target)) {
+      // Enter in a one-line field adds it, as a form's would (#881).
+      e.preventDefault();
+      if (!adding) onAdd();
     }
   }
 
@@ -221,14 +230,16 @@ export default function InPlaceEditor({
             {line.text}
           </span>
           {isNew ? (
-            <>
+            // Together, Add after Cancel, when the line wraps on a phone,
+            // where Add went to the left of the next line (#881).
+            <span className="ml-auto flex shrink-0 gap-2">
               <button type="button" onClick={onClose} className={buttonClasses("ghost", "sm")}>
                 Cancel
               </button>
               <button type="button" onClick={onAdd} disabled={adding} className={buttonClasses("primary", "sm")}>
                 {addLabel ?? `Add ${noun}`}
               </button>
-            </>
+            </span>
           ) : (
             <>
               <button

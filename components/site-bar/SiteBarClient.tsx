@@ -6,11 +6,11 @@ import Icon from "@/components/Icon";
 import { useEditMode } from "@/components/EditMode";
 import { useCustomize } from "@/components/Customize";
 import { signOut } from "@/lib/sign-out";
-import type { SearchIndex } from "@/lib/site-search";
+import { searchFieldName, type SearchIndex } from "@/lib/site-search";
 import type { SearchAlign, SiteBarBackdrop } from "@/lib/schema";
 import { Glyph, type GlyphName } from "./glyphs";
 import { ResultsList, optionId, useSiteSearchState } from "./Results";
-import { CURRENT, DROP, GROUP, ITEM, ITEM_ICON } from "./styles";
+import { CURRENT, DROP, GROUP, GROUP_NAME, ITEM, ITEM_ICON } from "./styles";
 import BottomBar from "./BottomBar";
 import { BellBadge, NotificationsItem, unreadWords, useUnread } from "./Bell";
 import PlaceNote from "./PlaceNote";
@@ -199,7 +199,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                 ref={inputRef}
                 type="text"
                 role="combobox"
-                aria-label="Search apps, bookmarks, boards and pages"
+                aria-label={searchFieldName(Boolean(index.admin))}
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"
@@ -311,7 +311,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                 ))}
               </div>
               <div className="flex flex-col">
-                <div className={`${GROUP} truncate normal-case tracking-normal`}>{you ? you.name : "Not signed in"}</div>
+                <div className={GROUP_NAME}>{you ? you.name : "Not signed in"}</div>
                 {you ? (
                   <>
                     <Link href="/account" className={ITEM}>

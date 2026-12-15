@@ -54,7 +54,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const field = () => screen.getByRole("combobox", { name: "Search apps, bookmarks, boards and pages" });
+// An admin's says it finds settings too (#875).
+const field = () => screen.getByRole("combobox", { name: /^Search apps, bookmarks, boards and pages/ });
+
+// The site bar's Menu, not the bottom bar's of the same name (#793), which
+// CSS hides on a wide screen and jsdom doesn't.
+const siteMenu = () =>
+  screen.getAllByRole("button", { name: /^Menu/ }).find((b) => !b.closest('nav[aria-label="Main"]'))!;
 
 describe("the site bar's search", () => {
   it("lists what matches under the field, and Enter opens the first", async () => {
@@ -179,6 +185,28 @@ describe("an admin's search (#669)", () => {
     await user.type(field(), "time zone");
     await user.keyboard("{Enter}");
     expect(push).toHaveBeenCalledWith("/admin/general#settings-card-site");
+  });
+
+  // #875: the field's name left the settings out, and every admin result
+  // wore the admin's shield, Sonarr too.
+  it("says it finds settings, and shows an integration by its logo and a channel by a bell", async () => {
+    const user = userEvent.setup();
+    const own = [
+      { id: "integration:sonarr", label: "Sonarr", where: "Integration", href: "/admin/integrations?edit=sonarr", words: "sonarr", kind: "setting" as const, icon: "sonarr" },
+      { id: "channel:c1", label: "Phone", where: "Alert channel", href: "/admin/alerts?edit=c1", words: "telegram", kind: "setting" as const, channel: true as const },
+    ];
+    // jsdom has no image decoding, which the logo asks for.
+    Object.defineProperty(HTMLImageElement.prototype, "decode", { value: () => Promise.resolve(), configurable: true });
+    render(<SiteBarClient {...base} admin index={{ ...base.index, admin: { first: true, own } }} current="admin" />);
+    expect(field().getAttribute("aria-label")).toBe("Search apps, bookmarks, boards and pages, and settings");
+    await user.type(field(), "sonarr");
+    const sonarr = await screen.findByRole("option", { name: /^Sonarr/ });
+    const shield = "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z";
+    expect([...sonarr.querySelectorAll("svg path")].map((p) => p.getAttribute("d"))).not.toContain(shield);
+    await user.clear(field());
+    await user.type(field(), "phone");
+    const phone = await screen.findByRole("option", { name: /^Phone/ });
+    expect(phone.querySelector("svg path")?.getAttribute("d")).toMatch(/^M6 8a6 6 0 0 1 12 0/);
   });
 
   it("marks the Admin portal in the menu while in the admin", async () => {
@@ -402,7 +430,7 @@ describe("the site bar's menu", () => {
   it("offers a visitor Settings and Sign in, back to this page", async () => {
     const user = userEvent.setup();
     render(<SiteBarClient {...base} you={null} here="/status" />);
-    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(siteMenu());
     const menu = screen.getByRole("navigation", { name: "Site menu" });
     expect(within(menu).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/account");
     expect(within(menu).getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?next=%2Fstatus");
@@ -411,7 +439,7 @@ describe("the site bar's menu", () => {
   it("marks My board as only theirs (#643)", async () => {
     const user = userEvent.setup();
     render(<SiteBarClient {...base} boards={[...base.boards, { id: "@mine", name: "My board", href: "/mine", glyph: "board", current: false, note: "Only you" }]} />);
-    await user.click(screen.getByRole("button", { name: /^Menu/ }));
+    await user.click(siteMenu());
     expect(screen.getByRole("link", { name: /^My board, ?Only you$/ }).getAttribute("href")).toBe("/mine");
   });
 
@@ -424,7 +452,7 @@ describe("the site bar's menu", () => {
         <Shown />
       </CustomizeProvider>
     );
-    await user.click(screen.getByRole("button", { name: /^Menu/ }));
+    await user.click(siteMenu());
     // A visitor's too: pinning needs no account.
     await user.click(screen.getByRole("button", { name: "Customize" }));
     screen.getByText("Customizing");

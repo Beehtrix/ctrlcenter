@@ -1,23 +1,51 @@
 name: Assign
 
 # Claiming an issue (#811): comment `/assign` on an open issue nobody has,
-# and it's yours; `/unassign` gives it back. Pull requests and bots are left
-# alone. The comment reaches the script only as an environment variable,
-# never as part of it, and nothing from the repository is checked out.
+# and it's yours; `/unassign` gives it back. An open pull request that closes
+# an issue claims it too (#999): `/assign` says so, and the pull request's
+# author is assigned wherever GitHub allows it, which is only someone who
+# opened the issue or has commented on it. Bots are left alone, and so are
+# the project's own pull requests. What people wrote reaches the scripts only
+# as environment variables, never as part of them, and nothing from the
+# repository is checked out.
+#
+# Nobody outside the project holds more than five issues at once, or ten once
+# two of their pull requests have shipped in a release (#1015). An issue is
+# held when it's assigned to them or one of their open pull requests closes
+# it. `/assign` past that is refused, and a pull request past it waits its
+# turn: it gets the `claim limit` label, claims nothing, and isn't reviewed
+# until triage lifts the label once they're under the limit again. One
+# closed without merging frees the issues it claimed (#1018).
+#
+# The pull requests are looked at whenever CI finishes (on a pull request or
+# develop), when triage starts a pass every two hours, and on a half-hourly
+# schedule, not as they open and close: GitHub keeps `pull_request_target`
+# off on public repositories by default, so the jobs it started never ran
+# (#1068). The schedule is only a backup: GitHub started this repository's
+# schedules 12 to 17 hours late in December 2026, and this one not at all.
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] the comment reaches the script only through env, and nothing is checked out
     types: [created]
+  workflow_run: # zizmor: ignore[dangerous-triggers] nothing from the triggering run is used: each pass reads the open pull requests from the API, and nothing is checked out
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
 
-permissions:
-  issues: write
+permissions: {}
 
 jobs:
   assign:
     if: >-
+      github.event_name == 'issue_comment' &&
       !github.event.issue.pull_request &&
       github.event.comment.user.type != 'Bot' &&
       (startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unassign'))
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
     concurrency:
       group: assign-${{ github.event.issue.number }}
     steps:
@@ -26,6 +54,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
           AUTHOR: ${{ github.event.comment.user.login }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
           BODY: ${{ github.event.comment.body }}
           GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/develop/CONTRIBUTING.md
         run: |
@@ -39,6 +68,81 @@ jobs:
           read -r state assignees < <(gh issue view "$ISSUE" --json state,assignees \
             --jq '[.state, ([.assignees[].login] | join(","))] | join(" ")')
           has() { [[ ",$assignees," == *",$1,"* ]]; }
+          # Someone else's open pull requests that close the issue (#999), as
+          # "#12 by name", named rather than mentioned. One waiting its turn
+          # (`claim limit`) claims nothing. A lookup that fails doesn't stand
+          # in the way of a claim.
+          claiming() {
+            local found
+            # shellcheck disable=SC2016 # the $s are GraphQL's and jq's own
+            if found=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -F issue="$ISSUE" -f query='
+              query($owner: String!, $name: String!, $issue: Int!) {
+                repository(owner: $owner, name: $name) {
+                  issue(number: $issue) {
+                    closedByPullRequestsReferences(first: 20, includeClosedPrs: false) {
+                      nodes { number author { login } baseRepository { nameWithOwner } labels(first: 20) { nodes { name } } }
+                    }
+                  }
+                }
+              }' --jq '[.data.repository.issue.closedByPullRequestsReferences.nodes[]
+                | select(.baseRepository.nameWithOwner == env.GH_REPO)
+                | select([.labels.nodes[].name] | index("claim limit") | not)
+                | (.author.login // "someone") as $by | select($by != env.AUTHOR)
+                | "#\(.number) by \($by)"] | join(", ")' 2> /dev/null); then
+              printf '%s' "$found"
+            else
+              echo "::warning::Couldn't look up the pull requests that close #$ISSUE" >&2
+            fi
+          }
+          # The open issues here that $AUTHOR holds (#1015), one number a
+          # line: assigned to them, or closed by an open pull request of
+          # theirs that isn't waiting its turn. Kept in step with the claim
+          # job's copy below.
+          held() {
+            # shellcheck disable=SC2016 # the $s are GraphQL's and jq's own
+            gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f who="$AUTHOR" \
+              -f q="repo:$GH_REPO is:pr is:open author:$AUTHOR" -f query='
+              query($owner: String!, $name: String!, $who: String!, $q: String!) {
+                repository(owner: $owner, name: $name) {
+                  issues(states: OPEN, first: 100, filterBy: {assignee: $who}) { nodes { number } }
+                }
+                search(query: $q, type: ISSUE, first: 50) {
+                  nodes {
+                    ... on PullRequest {
+                      labels(first: 20) { nodes { name } }
+                      closingIssuesReferences(first: 20) { nodes { number state repository { nameWithOwner } } }
+                    }
+                  }
+                }
+              }' --jq '[.data.repository.issues.nodes[].number]
+                + [.data.search.nodes[] | select([.labels.nodes[].name] | index("claim limit") | not)
+                   | .closingIssuesReferences.nodes[]
+                   | select(.state == "OPEN" and .repository.nameWithOwner == env.GH_REPO) | .number]
+                | unique | .[]'
+          }
+          # The most they may hold: ten once two of their pull requests were
+          # merged before the latest release went out, five until then. (By
+          # date: a release of fixes alone counts what was merged before it.)
+          # A search that fails makes this fail, rather than answer five.
+          limit() {
+            local since shipped=0
+            since=$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2> /dev/null) || since=""
+            if [ -n "$since" ]; then
+              shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count) || return 1
+            fi
+            if [ "${shipped:-0}" -ge 2 ]; then echo 10; else echo 5; fi
+          }
+          # "<held> <limit>" when $AUTHOR can't take this issue on top of what
+          # they hold, nothing otherwise. The project's own people have no
+          # limit, and a count that fails doesn't stand in the way of a claim.
+          over_limit() {
+            local list n max
+            case "$ASSOCIATION" in OWNER | MEMBER | COLLABORATOR) return 0 ;; esac
+            list=$(held) || { echo "::warning::Couldn't count the issues $AUTHOR holds" >&2; return 0; }
+            n=$(grep -cvx -e "$ISSUE" -e '' <<< "$list" || true)
+            max=$(limit) || { echo "::warning::Couldn't work out $AUTHOR's limit" >&2; return 0; }
+            if [ "$n" -ge "$max" ]; then echo "$n $max"; fi
+          }
 
           if [ "$command" = /assign ]; then
             if [ "$state" != OPEN ]; then
@@ -52,6 +156,16 @@ jobs:
               # Named, not mentioned: the holder isn't pinged each time someone asks.
               verb=has; [[ "$assignees" == *,* ]] && verb=have
               reply "@$AUTHOR, this one is taken: ${assignees//,/, } $verb it. A claim with no pull request or word for a week gets a check-in, and it's freed a week after that if nobody answers."
+            elif prs=$(claiming) && [ -n "$prs" ]; then
+              reply "@$AUTHOR, this one is taken: a pull request for it is open already ($prs). If it's set aside, the issue is free again."
+            elif over=$(over_limit) && [ -n "$over" ]; then
+              read -r n max <<< "$over"
+              if [ "$max" -ge 10 ]; then
+                why="the most anyone holds at once"
+              else
+                why="the most anyone holds at once until two of their pull requests have shipped in a release"
+              fi
+              reply "@$AUTHOR, you hold $n issues already, $why ($max). Once one of them is merged or closed, or you comment \`/unassign\` on one you can't get to, this one can be yours."
             else
               gh api -X POST "repos/$GH_REPO/issues/$ISSUE/assignees" -f "assignees[]=$AUTHOR" > /dev/null
               # GitHub drops an assignee it won't accept instead of failing.
@@ -68,3 +182,214 @@ jobs:
               reply "Unassigned, @$AUTHOR: it's open for anyone again. Thanks for letting us know."
             fi
           fi
+
+  # An outside pull request claims the open issues it closes that nobody has
+  # (#999). GitHub links them when the pull request's text names them with a
+  # closing keyword and it goes into the default branch. Each pass looks at
+  # every open one again, so one whose base moves there, or whose text gains
+  # a keyword, is taken up, and claiming again changes nothing.
+  claim:
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: assign-pulls
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # One pull request's claims, PR and AUTHOR in the environment, run
+          # on its own so one that fails doesn't stop the others.
+          cat > "$RUNNER_TEMP/claim.sh" << 'SCRIPT'
+          set -euo pipefail
+          # The open issues here that it closes, with whether anyone has them
+          # and whose other open pull requests close them too.
+          # shellcheck disable=SC2016 # the $s are GraphQL's own
+          pr=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  labels(first: 20) { nodes { name } }
+                  closingIssuesReferences(first: 20) {
+                    nodes {
+                      number state repository { nameWithOwner } assignees(first: 1) { totalCount }
+                      closedByPullRequestsReferences(first: 20, includeClosedPrs: false) {
+                        nodes { author { login } baseRepository { nameWithOwner } labels(first: 20) { nodes { name } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }')
+          refs='.data.repository.pullRequest.closingIssuesReferences.nodes[]
+            | select(.repository.nameWithOwner == env.GH_REPO and .state == "OPEN")'
+          # All of them, then the ones it can claim: nobody has them, and no one
+          # else's open pull request closes them too, unless that one waits its
+          # turn. The one that came first keeps it (#1000).
+          own=$(jq -r "$refs | .number" <<< "$pr")
+          issues=$(jq -r "$refs | select(.assignees.totalCount == 0)
+            | select([.closedByPullRequestsReferences.nodes[]
+                | select(.baseRepository.nameWithOwner == env.GH_REPO and .author.login != env.AUTHOR)
+                | select([.labels.nodes[].name] | index(\"claim limit\") | not)] | length == 0)
+            | .number" <<< "$pr")
+          waiting=$(jq -r '[.data.repository.pullRequest.labels.nodes[].name] | index("claim limit") != null' <<< "$pr")
+          if [ -z "$issues" ]; then
+            echo "#$PR closes no open issue here that nobody has."
+            exit 0
+          fi
+
+          # What its author holds besides this pull request's own issues
+          # (#1015); kept in step with the assign job's copy above. With its
+          # own, more than the limit and it waits its turn. A count that fails
+          # doesn't stand in its way: it claims as it would without the limit.
+          held="" shipped=""
+          # shellcheck disable=SC2016 # the $s are GraphQL's and jq's own
+          if held=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f who="$AUTHOR" \
+            -f q="repo:$GH_REPO is:pr is:open author:$AUTHOR" -f query='
+            query($owner: String!, $name: String!, $who: String!, $q: String!) {
+              repository(owner: $owner, name: $name) {
+                issues(states: OPEN, first: 100, filterBy: {assignee: $who}) { nodes { number } }
+              }
+              search(query: $q, type: ISSUE, first: 50) {
+                nodes {
+                  ... on PullRequest {
+                    labels(first: 20) { nodes { name } }
+                    closingIssuesReferences(first: 20) { nodes { number state repository { nameWithOwner } } }
+                  }
+                }
+              }
+            }' --jq '[.data.repository.issues.nodes[].number]
+              + [.data.search.nodes[] | select([.labels.nodes[].name] | index("claim limit") | not)
+                 | .closingIssuesReferences.nodes[]
+                 | select(.state == "OPEN" and .repository.nameWithOwner == env.GH_REPO) | .number]
+              | unique | .[]'); then
+            since=$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2> /dev/null) || since=""
+            shipped=0
+            if [ -n "$since" ]; then
+              shipped=$(gh api -X GET search/issues -f q="repo:$GH_REPO is:pr is:merged author:$AUTHOR merged:<=$since" --jq .total_count) || shipped=""
+            fi
+          else
+            held=""
+          fi
+          if [ -z "$shipped" ]; then
+            echo "::warning::Couldn't count what $AUTHOR holds; #$PR claims as it would without the limit" >&2
+            n=0 max=999
+          else
+            n=0
+            for i in $held; do
+              grep -qx -e "$i" <<< "$own" || n=$((n + 1))
+            done
+            max=5; [ "$shipped" -ge 2 ] && max=10
+          fi
+          n=$((n + $(wc -w <<< "$issues")))
+          if [ "$n" -gt "$max" ]; then
+            # Over the limit: it waits its turn, labelled so the runs and
+            # /assign can tell. Triage lifts the label once they're under.
+            if [ "$waiting" != true ]; then
+              gh api -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=claim limit" > /dev/null
+            fi
+            echo "#$PR waits its turn: with its own, $AUTHOR would hold $n issues, past the most for now ($max)."
+            exit 0
+          fi
+          if [ "$waiting" = true ]; then
+            gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/claim%20limit" > /dev/null
+            echo "#$PR no longer waits: with its own, $AUTHOR holds $n issues, within $max."
+          fi
+          for issue in $issues; do
+            # GitHub assigns only someone who opened the issue, has commented
+            # on it or can push here. Otherwise the pull request is the claim,
+            # and /assign says so.
+            if ! gh api "repos/$GH_REPO/issues/$issue/assignees/$AUTHOR" --silent 2> /dev/null; then
+              echo "#$issue: GitHub won't assign $AUTHOR, who hasn't commented on it; #$PR is the claim."
+              continue
+            fi
+            gh api -X POST "repos/$GH_REPO/issues/$issue/assignees" -f "assignees[]=$AUTHOR" > /dev/null
+            echo "#$issue: assigned to $AUTHOR, whose #$PR closes it."
+          done
+          SCRIPT
+          # The open pull requests from outside the project, bots' aside.
+          gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate --jq '.[]
+            | select(.user.type != "Bot" and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR") | not))
+            | "\(.number) \(.user.login)"' |
+            while read -r pr author; do
+              PR="$pr" AUTHOR="$author" bash -euo pipefail "$RUNNER_TEMP/claim.sh" < /dev/null ||
+                echo "::warning::Couldn't look at #$pr's claims"
+            done
+
+  # A pull request closed without merging frees the issues it held (#1018):
+  # its author is unassigned from each one that no other open pull request of
+  # theirs closes, so the issue doesn't sit assigned until the Claims
+  # workflow's two weeks run out. The ones closed in the last six hours, so a
+  # pass GitHub runs late still finds them; one already freed holds nothing.
+  free:
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    concurrency:
+      group: assign-pulls-free
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/free.sh" << 'SCRIPT'
+          set -euo pipefail
+          # The open issues here it closes, assigned to its author, that no
+          # other open pull request of theirs closes.
+          # shellcheck disable=SC2016 # the $s are GraphQL's own
+          issues=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  closingIssuesReferences(first: 20) {
+                    nodes {
+                      number state repository { nameWithOwner } assignees(first: 20) { nodes { login } }
+                      closedByPullRequestsReferences(first: 20, includeClosedPrs: false) {
+                        nodes { number author { login } baseRepository { nameWithOwner } }
+                      }
+                    }
+                  }
+                }
+              }
+            }' --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
+              | select(.repository.nameWithOwner == env.GH_REPO and .state == "OPEN")
+              | select([.assignees.nodes[].login] | index(env.AUTHOR))
+              | select([.closedByPullRequestsReferences.nodes[]
+                  | select(.baseRepository.nameWithOwner == env.GH_REPO and .author.login == env.AUTHOR
+                      and (.number | tostring) != env.PR)] | length == 0)
+              | .number')
+          if [ -z "$issues" ]; then
+            echo "#$PR held nothing to free."
+            exit 0
+          fi
+          for issue in $issues; do
+            # Claimed again since the pull request closed (with /assign, as
+            # the comment below invites): theirs again, not freed at the
+            # next pass. The events come oldest first.
+            again=$(gh api --paginate "repos/$GH_REPO/issues/$issue/events?per_page=100" \
+              --jq '.[] | select(.event == "assigned" and .assignee.login == env.AUTHOR) | .created_at' | tail -n 1)
+            if [ -n "$again" ] && [[ "$again" > "$CLOSED_AT" ]]; then
+              echo "#$issue: claimed again since #$PR was closed."
+              continue
+            fi
+            gh api -X DELETE "repos/$GH_REPO/issues/$issue/assignees" -f "assignees[]=$AUTHOR" > /dev/null
+            gh issue comment "$issue" --body "@$AUTHOR, your pull request #$PR was closed without merging, so this issue is free for anyone again. Comment \`/assign\` if you're still on it."
+            echo "#$issue: freed, since #$PR was closed."
+          done
+          SCRIPT
+          gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=100" --jq '.[]
+            | select(.merged_at == null and .user.type != "Bot"
+                and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
+                and (.closed_at | fromdateiso8601) > (now - 21600))
+            | "\(.number) \(.user.login) \(.closed_at)"' |
+            while read -r pr author closed; do
+              PR="$pr" AUTHOR="$author" CLOSED_AT="$closed" bash -euo pipefail "$RUNNER_TEMP/free.sh" < /dev/null ||
+                echo "::warning::Couldn't look at #$pr's claims to free"
+            done

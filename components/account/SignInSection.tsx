@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import ChangePassword from "@/components/admin/ChangePassword";
 import TwoFactor from "@/components/admin/TwoFactor";
@@ -39,6 +40,10 @@ export default function SignInSection({
   provider: { label: string; connected: { name: string; linkedAt: number } | null } | null;
 }) {
   const second = secondFactorSummary(twoFactor, passkeys, required);
+  // A password set or changed here (#909): the section said ADMIN_PASSWORD,
+  // or that the password was set for you, until the page loaded again.
+  const [ownPassword, setOwnPassword] = useState(false);
+  const mustChange = mustChangePassword && !ownPassword;
   return (
     <>
       {/* Held for a second factor first (#449), a new account goes on to
@@ -51,13 +56,13 @@ export default function SignInSection({
           </Link>
         </div>
       )}
-      {welcome && !mustChangePassword && !welcomePending && (
+      {welcome && !mustChange && !welcomePending && (
         <p role="status" className="mb-5 rounded-xl border border-status-up/40 bg-status-up/10 px-4 py-3 text-sm text-ink-90">
           Your password is set, and you&apos;re signed in.
           {second.on ? "" : " Add an authenticator app below, so a password alone can't sign in as you."}
         </p>
       )}
-      {mustChangePassword && (
+      {mustChange && (
         <p role="status" className={`${NOTE} mb-5`}>
           The password you signed in with was set for you. Choose your own below before you go on.
         </p>
@@ -82,13 +87,13 @@ export default function SignInSection({
         </div>
       )}
       <p className="flex items-center gap-2 pb-5 text-sm">
-        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning"}`} />
+        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${second.on ? "bg-status-up" : "bg-status-warning-mark"}`} />
         <span data-second-factor className={second.on ? "text-ink-90" : "text-status-warning"}>
           {second.text}
         </span>
       </p>
       <Row>
-        <ChangePassword envPassword={envPassword} />
+        <ChangePassword envPassword={envPassword} onChanged={() => setOwnPassword(true)} />
       </Row>
       <Row>
         <TwoFactor enabled={twoFactor} onChange={setTwoFactor} required={required} />

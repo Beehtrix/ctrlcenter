@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Settings } from "@/lib/schema";
 import { alertChannelSchema, ALERT_TYPES, type AlertType } from "@/lib/schema";
-import { packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { DEFAULT_THEME_NAME, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { SETUP_STEPS, appNameFromUrl, parsePasted } from "@/lib/setup";
@@ -83,11 +83,18 @@ export default function SetupWizard({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   const reached = useRef(settings.setupStep);
+  // How each step was left on this visit, saved or skipped, for the step
+  // list: a skipped step read "(done)" (#871, #910). One passed on an
+  // earlier visit isn't known, and says neither.
+  const [left, setLeft] = useState<Record<number, "done" | "skipped">>({});
 
   // Each new step's heading takes focus, so a screen reader hears where it is.
+  // Opened, it does when focus is on nothing: Continue setup on the home
+  // page left it there, a link that had gone (#910).
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
+      if (document.activeElement === null || document.activeElement === document.body) headingRef.current?.focus({ preventScroll: true });
       return;
     }
     headingRef.current?.focus();
@@ -109,11 +116,11 @@ export default function SetupWizard({
   // The setup ends on the dashboard it made (#687), with a word on where the
   // admin is. Skipping it altogether goes to the Overview (#591): someone
   // who'd rather set things up by hand.
-  const next = () => (step === STEPS.length - 1 ? finish(SETUP_DONE) : advance(step + 1));
+  const next = (how: "done" | "skipped") => (step === STEPS.length - 1 ? finish(SETUP_DONE) : advance(step + 1, how));
 
   // Record the step reached before showing it, so leaving now comes back
   // here. Going Back records nothing: the furthest step is where it resumes.
-  async function advance(to: number) {
+  async function advance(to: number, how: "done" | "skipped") {
     setSaving(true);
     setError(null);
     try {
@@ -121,6 +128,8 @@ export default function SetupWizard({
         await saveSettingsPatch({ setupStep: to }, { fallback: "Couldn't save your progress" });
         reached.current = to;
       }
+      // Saved once, it stays saved though skipped after Back.
+      setLeft((was) => ({ ...was, [step]: was[step] === "done" ? "done" : how }));
       setStep(to);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save your progress");
@@ -134,7 +143,7 @@ export default function SetupWizard({
     try {
       await save();
       setSaving(false);
-      await next();
+      await next("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save that");
       setSaving(false);
@@ -144,7 +153,7 @@ export default function SetupWizard({
   const props: StepProps = { settings, onSave, saving, onImport: () => void finish(IMPORTER) };
 
   return (
-    <main id="main-content" className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-6 px-6 pt-12 pb-24">
+    <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-6 px-6 pt-12 pb-24">
       <ReauthDialog />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -167,7 +176,7 @@ export default function SetupWizard({
             />
             <span className="sr-only">
               {name}
-              {i < step ? " (done)" : ""}
+              {i < step && left[i] ? ` (${left[i]})` : ""}
             </span>
           </li>
         ))}
@@ -202,7 +211,7 @@ export default function SetupWizard({
             </Button>
           )}
           <span aria-hidden className="hidden sm:block sm:flex-1" />
-          <Button variant="ghost" type="button" disabled={saving} onClick={next} className={step > 0 ? "" : "col-span-2"}>
+          <Button variant="ghost" type="button" disabled={saving} onClick={() => void next("skipped")} className={step > 0 ? "" : "col-span-2"}>
             {step === STEPS.length - 1 ? "Skip and finish" : "Skip this step"}
           </Button>
           <Button type="submit" form="setup-step" disabled={saving} className="col-span-2">
@@ -357,7 +366,7 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
   // What this step has already added, so a retry after one add fails picks up
   // where it stopped instead of adding the earlier apps a second time (#464).
   const added = useRef(new Set<string>());
-  const { urls, skipped, names: given } = parsePasted(text);
+  const { urls, skipped, names: given, repeated } = parsePasted(text);
   const names = urls.map((url) => given[url] ?? appNameFromUrl(url));
   const addOnce = async (key: string, app: Record<string, unknown>) => {
     if (added.current.has(key)) return;
@@ -386,7 +395,7 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
         placeholder={"http://jellyfin.lan:8096\nAdGuard Home http://192.168.1.2"}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        hint="One per line, with its name first if you like. Without one, each is named after its address, or its port when that's well known, with its icon when the name has one. Rename any of them later."
+        hint="One per line, with its name before or after it if you like. Without one, each is named after its address, or its port when that's well known, with its icon when the name has one. Rename any of them later."
       />
       <div aria-live="polite" className="flex flex-col gap-1 empty:hidden">
         {urls.length > 0 && (
@@ -400,10 +409,23 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
             {skipped.slice(0, 3).map((t, i) => (
               <span key={i}>
                 {i > 0 && ", "}
-                <q className="break-all">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
+                <q className="[overflow-wrap:anywhere]">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
               </span>
             ))}
             {skipped.length > 3 && ` and ${skipped.length - 3} more`}
+          </p>
+        )}
+        {/* A line given twice was left out without a word (#871). */}
+        {repeated.length > 0 && (
+          <p className="text-sm text-ink-60">
+            {repeated.length === 1 ? "Listed more than once, added once: " : `${repeated.length} listed more than once, each added once: `}
+            {repeated.slice(0, 3).map((t, i) => (
+              <span key={t}>
+                {i > 0 && ", "}
+                <q className="[overflow-wrap:anywhere]">{t.length > 60 ? `${t.slice(0, 60)}…` : t}</q>
+              </span>
+            ))}
+            {repeated.length > 3 && ` and ${repeated.length - 3} more`}
           </p>
         )}
       </div>
@@ -417,8 +439,8 @@ function AppsStep({ onSave, onImport, saving }: StepProps) {
           to the importer from here. */}
       <div className="flex flex-col items-start gap-2 border-t border-fg/10 pt-4">
         <p className="text-sm text-ink-60">
-          Moving from Homepage, Dashy, Homer, Heimdall or Uptime Kuma? Bring in their apps, bookmarks, checks and alert
-          channels from their files instead.
+          Moving from Homepage, Dashy, Homer, Heimdall, Flame or Uptime Kuma? Bring in their apps, bookmarks, checks and
+          alert channels from their files instead.
         </p>
         <Button variant="ghost" type="button" disabled={saving} onClick={onImport}>
           Finish setup and open the importer
@@ -527,17 +549,22 @@ function SecurityStep({
 }
 
 function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[] }) {
-  // By the pack's gallery key, as the admin records it (#446).
-  const [chosen, setChosen] = useState(() => {
-    const pack = packByRef(packs, settings.theme.preset);
+  // By the pack's gallery key, as the admin records it (#446). What the
+  // site wears now is chosen to start with: its pack, or Default on a fresh
+  // install, which names none (#964).
+  const [current] = useState(() => {
+    const pack = packByRef(packs, settings.theme.preset ?? DEFAULT_THEME_NAME);
     return pack ? packKey(pack) : "";
   });
+  const [chosen, setChosen] = useState(current);
   const picked = chosen ? packByRef(packs, chosen) : null;
   return (
     <StepForm
       onSubmit={() => {
         const pack = packByRef(packs, chosen);
-        if (!pack) return void onSave(async () => {});
+        // The one already worn is no change: applying it again would only
+        // undo the admin's own touches to it.
+        if (!pack || chosen === current) return void onSave(async () => {});
         // As the admin's Site look page applies a pack: both modes from it.
         return void onSave(() =>
           saveSettingsPatch(

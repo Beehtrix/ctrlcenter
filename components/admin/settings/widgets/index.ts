@@ -34,7 +34,8 @@ export type InstanceEditorProps<T extends WidgetType> = {
   groups: Group[];
   tags: string[];
   // The integrations, for the integration tiles (#301).
-  integrations: { id: string; label: string }[];
+  // `lite`: a lighter integration, with no page of its own (#755).
+  integrations: { id: string; label: string; lite?: boolean }[];
 };
 
 export type InstanceGroup = {

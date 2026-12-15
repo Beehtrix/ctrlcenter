@@ -43,7 +43,7 @@ const cases = [
   ["world clocks", WorldClocksSettings, newInstance("worldClocks", "w1"), "+ Add time zone", /^Remove Card clock/],
   ["countdown dates", CountdownSettings, newInstance("countdown", "c1"), "+ Add date", /^Remove Card date/],
   ["system stats disks", SystemStatsSettings, newInstance("systemStats", "s1"), "+ Add disk", /^Remove Card disk/],
-  ["feed URLs", FeedSettings, newInstance("feed", "f1"), "+ Add feed", /^Remove Card feed/],
+  ["feed URLs", FeedSettings, newInstance("feed", "f1"), "+ Add feed", /^Remove Card URL/],
   ["API headers", ApiSettings, newInstance("api", "a1"), "+ Add header", /^Remove header/],
   ["API rows", ApiSettings, { ...newInstance("api", "a2"), display: "kv" as const }, "+ Add row", /^Remove field/],
 ] as const;

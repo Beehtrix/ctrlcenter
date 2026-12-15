@@ -69,7 +69,20 @@ ${MENU}
   });
 
   it("won't lose something in Unreleased that isn't an entry", () => {
-    expect(() => released(changelog("\nA word about this one.\n"), [], { version: "3.6.1", prev: "3.6.0", today: "" })).toThrow(/besides/);
+    expect(() => released(changelog(`\n### Fixed\n\nA word about this one.\n${MENU}\n`), [], { version: "3.6.1", prev: "3.6.0", today: "" })).toThrow(/besides/);
+  });
+
+  // A note at the top, for everyone upgrading, is about the release to come:
+  // it stays in Unreleased and never goes out with a patch of fixes.
+  it("keeps the note above Unreleased's headings with Unreleased", () => {
+    const note = "Going back to 3.6 needs a step: see [Upgrading](https://example.test/).";
+    const noted = BOTH.replace("## [Unreleased]\n", `## [Unreleased]\n\n${note}\n`);
+    const fixes = unreleased(noted).filter((e) => e.heading === "Fixed");
+    expect(unreleased(noted)).toEqual(unreleased(BOTH));
+    expect(withUnreleased(noted, unreleased(noted))).toBe(noted);
+    const onDevelop = released(noted, fixes, { version: "3.6.1", prev: "3.6.0", today: "2026-12-08" });
+    expect(onDevelop).toContain(`## [Unreleased]\n\n${note}\n\n### Added\n\n${FEATURE}\n\n## [3.6.1] - 2026-12-08\n\n### Fixed\n`);
+    expect(onDevelop.split(note)).toHaveLength(2);
   });
 
   it("can move the changelog's own Unreleased without losing any of it", () => {

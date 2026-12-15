@@ -1,6 +1,6 @@
-// A copy of someone's preferences in three short lines (#637), for the
-// question asked when a browser's own choices meet an account's: which
-// theme in which mode, the density, units and place, and the favorites.
+// A copy of someone's preferences in three short lines (#637): which theme
+// in which mode, the density, units and place, and the favorites. The
+// account page sums up the look with it.
 import {
   ACTIVE_THEME_KEY,
   DENSITY_KEY,
@@ -94,12 +94,4 @@ export function summarizePrefs(
         ? { background: opts.site[m].background ?? STYLESHEET_BACKGROUND[m], accent: opts.site[m].accent }
         : null,
   };
-}
-
-// "Sonarr, Radarr, Grafana" or "Sonarr, Radarr, Grafana and 2 more", by
-// the names of the apps this person can see; ids that aren't one are left
-// out.
-export function favoriteNames(ids: string[], names: Record<string, string>): string {
-  const known = ids.map((id) => names[id]).filter((n): n is string => Boolean(n));
-  return known.length <= 3 ? known.join(", ") : `${known.slice(0, 3).join(", ")} and ${known.length - 3} more`;
 }

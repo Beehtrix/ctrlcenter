@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { History } from "@/lib/monitor-history";
 import { usePolling } from "@/components/usePolling";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
+import type { LiteSnapshot } from "@/lib/services/registry";
 import { formatBytes, formatSpeed } from "@/lib/format";
 import { integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
 import { shadowedTautullis } from "@/lib/streams";
@@ -13,7 +14,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
-import { integrationTrouble, TROUBLE_ORDER, type TroubleKind } from "./trouble";
+import { integrationTrouble, TROUBLE_ORDER, worthALook, type TroubleKind } from "./trouble";
 import { useViewerZone } from "@/components/PrefsProvider";
 
 // The Monitor's command deck (#520, after the health bar of #208 and #509):
@@ -29,7 +30,7 @@ const page = integrationPath;
 
 const STATE_ARC: Record<ServiceState, string> = {
   live: "text-status-up",
-  stale: "text-status-warning",
+  stale: "text-status-warning-mark",
   unreachable: "text-status-down",
   disabled: "text-fg/25",
   unconfigured: "text-fg/15",
@@ -50,7 +51,7 @@ function StatusCore({
   online,
   tone,
 }: {
-  entries: { label: string; state: ServiceState; alert: boolean }[];
+  entries: { label: string; state: ServiceState; alert: boolean; warn: boolean }[];
   online: number;
   tone: Tone;
 }) {
@@ -59,11 +60,29 @@ function StatusCore({
   const n = entries.length;
   const slot = n > 0 ? C / n : C;
   const gap = n > 1 ? Math.min(5, slot * 0.18) : 0;
-  const glow = tone === "down" ? "bg-status-down" : tone === "warn" ? "bg-status-warning" : tone === "up" ? "bg-status-up" : "bg-fg";
+  const glow = tone === "down" ? "bg-status-down" : tone === "warn" ? "bg-status-warning-mark" : tone === "up" ? "bg-status-up" : "bg-fg";
   return (
     <div
       role="img"
-      aria-label={n > 0 ? `${online} of ${n} services answering` : "No services connected"}
+      // What the arcs' colours say too (#936): the count answering said
+      // nothing of what's red or amber among them.
+      aria-label={
+        n > 0
+          ? [
+              `${online} of ${n} services answering`,
+              // Counted as the legend beside it counts them.
+              ...(
+                [
+                  [entries.filter((e) => e.state === "live" && e.alert).length, "need fixing"],
+                  [entries.filter((e) => e.state === "live" && e.warn && !e.alert).length, "worth a look"],
+                  [entries.filter((e) => e.state === "unreachable").length, "offline"],
+                ] as const
+              ).map(([count, what]) => count > 0 && `${count} ${what}`),
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : "No services connected"
+      }
       className="relative mx-auto h-28 w-28 shrink-0 sm:h-44 sm:w-44 lg:h-48 lg:w-48"
     >
       <span aria-hidden className={`absolute inset-6 rounded-full opacity-25 blur-2xl ${glow}`} />
@@ -94,8 +113,9 @@ function StatusCore({
                 strokeWidth="7"
                 strokeDasharray={`${(slot - gap).toFixed(2)} ${(C - slot + gap).toFixed(2)}`}
                 strokeDashoffset={(-(i * slot) - gap / 2).toFixed(2)}
-                // Red where its tile's gauge is: answering, but with trouble.
-                className={`chart-motion ${e.alert ? "text-status-down" : STATE_ARC[e.state]}`}
+                // Red where its tile's gauge is: answering, but with trouble;
+                // amber where its trouble is all worth a look (#804).
+                className={`chart-motion ${e.alert ? "text-status-down" : e.warn ? "text-status-warning-mark" : STATE_ARC[e.state]}`}
               />
             ))
           )}
@@ -132,6 +152,11 @@ const TREND: Partial<Record<MonitorEntry["type"], { key: string; combine: "sum" 
   seerr: { key: "pending", combine: "sum" },
 };
 type Trends = Partial<Record<MonitorEntry["type"], number[]>>;
+
+// A lighter integration's field (#755), by the label its definition gives
+// it, as a number: what the totals add of Pi-hole, Transmission and Deluge
+// (#916). Null when it didn't say.
+const liteNumber = (d: LiteSnapshot, label: string): number | null => d.fields.find((f) => f.label === label)?.number ?? null;
 
 
 // The last hour of each trend, fetched once a minute for the integrations
@@ -223,17 +248,23 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       trend: trends.tautulli,
     });
   }
+  // AdGuard's and Pi-hole's together (#916). Pi-hole's health rules are
+  // its blocking being off or failed to start: protection off either way.
   const ag = ofType("adguard");
-  if (ag.length) {
-    const queries = sum(ag.map((e) => e.data!.totalQueries));
-    const blocked = sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio));
-    const off = ag.some((e) => !e.data!.protectionEnabled);
+  const ph = ofType("pihole").filter((e) => liteNumber(e.data!, "Queries today") !== null);
+  if (ag.length || ph.length) {
+    const piQueries = (d: LiteSnapshot) => liteNumber(d, "Queries today") ?? 0;
+    const queries = sum(ag.map((e) => e.data!.totalQueries)) + sum(ph.map((e) => piQueries(e.data!)));
+    const blocked =
+      sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio)) +
+      sum(ph.map((e) => (piQueries(e.data!) * (liteNumber(e.data!, "Blocked") ?? 0)) / 100));
+    const off = ag.some((e) => !e.data!.protectionEnabled) || ph.some((e) => e.data!.trouble.length > 0);
     out.push({
       label: "DNS queries",
       value: formatCount(queries),
       sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`,
       tone: off ? "down" : undefined,
-      href: page(ag[0].id),
+      href: page((ag[0] ?? ph[0]).id),
     });
   }
   const un = ofType("unifi");
@@ -318,18 +349,29 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       href: page(arrs[0].id),
     });
   }
-  // Last, as downloads are among the cards (#876).
+  // Last, as downloads are among the cards (#876). qBittorrent's,
+  // Transmission's and Deluge's together (#916).
   const qb = ofType("qbittorrent");
-  if (qb.length) {
-    const downloading = sum(qb.map((e) => e.data!.counts.downloading));
+  const tr = ofType("transmission").filter((e) => liteNumber(e.data!, "Down") !== null);
+  const dl = ofType("deluge").filter((e) => liteNumber(e.data!, "Down") !== null);
+  if (qb.length || tr.length || dl.length) {
+    const lite = [...tr, ...dl];
+    const rate = (label: string) => sum(lite.map((e) => liteNumber(e.data!, label) ?? 0));
+    // "downloading", not "active", which Gluetun's page says of seeding
+    // and stalled torrents too (#733). Transmission says only how many are
+    // active, seeding among them, so with one the count is left out rather
+    // than said short.
+    const downloading = tr.length
+      ? null
+      : sum(qb.map((e) => e.data!.counts.downloading)) + sum(dl.map((e) => liteNumber(e.data!, "Downloading") ?? 0));
     out.push({
       label: "Downloads",
-      value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)))}`,
-      // "downloading", not "active", which Gluetun's page says of seeding
-      // and stalled torrents too (#733).
-      sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)))} · ${downloading} downloading`,
-      href: page(qb[0].id),
-      trend: trends.qbittorrent,
+      value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}`,
+      sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`,
+      href: page((qb[0] ?? lite[0]).id),
+      // The trend is qBittorrent's history alone: with another client in
+      // the total, it would end somewhere else.
+      trend: lite.length ? undefined : trends.qbittorrent,
     });
   }
   return out;
@@ -345,6 +387,20 @@ function hiddenFrom(rest: Problem[]): string {
   return `, from ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
 }
 
+// The few problems the list shows (#804): the red first, up to five, and
+// only when every red one is shown, up to three worth a look after them, so
+// amber never takes the place of something that needs fixing. The rest are
+// named under them. Exported for the unit tests.
+const PROBLEM_CAP = 5;
+const AMBER_ROOM = 3;
+export function listedProblems(problems: Problem[]): { shown: Problem[]; rest: Problem[] } {
+  const allRed = problems.filter((p) => p.tone === "down");
+  const red = allRed.slice(0, PROBLEM_CAP);
+  const amber = allRed.length > PROBLEM_CAP ? [] : problems.filter((p) => p.tone === "warn").slice(0, Math.max(AMBER_ROOM, PROBLEM_CAP - red.length));
+  const shown = [...red, ...amber];
+  return { shown, rest: problems.filter((p) => !shown.includes(p)) };
+}
+
 // What the deck says is wrong, each linking to the page that shows it: a
 // VPN guard tripped, the TrueNAS alerts, any integration that can't be
 // reached (#509) or that answered and refused its key (#704), whatever
@@ -352,7 +408,8 @@ function hiddenFrom(rest: Problem[]): string {
 // torrents (#722). The judgement is integrationTrouble's, which the
 // Overview reads too. `attention` is the deck's red: anything red on the
 // list, so the ring, the verdict and the list agree. `degraded` is its
-// amber: an integration answering with old data, or torrents in error.
+// amber: an integration answering with old data, or anything amber on the
+// list (torrents in error, an *arr that can't fetch, #804).
 // Exported for the unit tests.
 export function deckTrouble(
   snapshot: MonitorSnapshot,
@@ -364,7 +421,12 @@ export function deckTrouble(
   problems: Problem[];
 } {
   const stale = snapshot.filter((e) => serviceState(e) === "stale").length;
-  const found = snapshot.flatMap((e) => integrationTrouble(e, now).map((t) => ({ ...t, entry: e })));
+  // A red integration's amber trouble isn't listed: it's red, and says why.
+  const found = snapshot.flatMap((e) => {
+    const all = integrationTrouble(e, now);
+    const isRed = all.some((t) => t.tone === "down");
+    return all.filter((t) => !isRed || t.tone === "down").map((t) => ({ ...t, entry: e }));
+  });
   const rank = (k: TroubleKind) => TROUBLE_ORDER.indexOf(k);
   // Red first, as only the first few show: then by kind, each kind in the
   // integrations' order.
@@ -377,16 +439,28 @@ export function deckTrouble(
   return {
     counts,
     attention: found.some((t) => t.tone === "down"),
-    degraded: stale > 0 || counts.errored > 0,
+    degraded: stale > 0 || found.some((t) => t.tone === "warn"),
     problems: sorted.map((t) => ({ tone: t.tone, message: t.message, source: t.entry.label, href: page(t.entry.id) })),
   };
 }
 
-export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapshot; now: number | null }) {
+// `onShowProblems` makes the list's "and N more" a button that shows the
+// rest (#936): the Integrations page's Problems filter.
+export default function CommandDeck({
+  snapshot,
+  now,
+  onShowProblems,
+}: {
+  snapshot: MonitorSnapshot;
+  now: number | null;
+  onShowProblems?: () => void;
+}) {
   const entries = snapshot.map((e) => ({
     label: e.label,
     state: serviceState(e),
     alert: tileContent(e, now, "admin").alert === true,
+    warn: worthALook(e, now),
+    red: integrationTrouble(e, now).some((t) => t.tone === "down"),
   }));
   const n = (s: ServiceState) => entries.filter((x) => x.state === s).length;
   const live = n("live");
@@ -405,12 +479,14 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
         ? "All systems normal"
         : "No integrations connected";
   const showProblems = (attention || degraded) && problems.length > 0;
-  const PROBLEM_CAP = 5;
+  const listed = listedProblems(problems);
   const summary = attention
     ? [
         offline ? `${offline} offline` : null,
         counts.guard ? "VPN guard" : null,
-        counts.alert ? `${counts.alert} alert${counts.alert === 1 ? "" : "s"}` : null,
+        // TrueNAS's own alerts, the only ones counted here, said as whose
+        // they are: "2 alerts" didn't say (#936).
+        counts.alert ? `${counts.alert} TrueNAS alert${counts.alert === 1 ? "" : "s"}` : null,
         // A red tile for another reason (#743).
         counts.tile ? `${counts.tile} ${counts.tile === 1 ? "problem" : "problems"}` : null,
       ]
@@ -422,8 +498,12 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
   const trends = useTrends(snapshot);
   const { timezone } = useViewerZone();
   const vitals = vitalsOf(snapshot, now, trends, timezone);
+  // Live and worth a look counted apart, as the ring draws them (#804).
+  // Answering, but red or worth a look: counted apart from the live ones.
+  const red = entries.filter((x) => x.state === "live" && x.red).length;
+  const amber = entries.filter((x) => x.state === "live" && x.warn && !x.red).length;
   const legend: [ServiceState, number][] = [
-    ["live", live],
+    ["live", live - red - amber],
     ["stale", stale],
     ["unreachable", offline],
     ["disabled", disabled],
@@ -457,6 +537,18 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
                     </li>
                   )
               )}
+              {red > 0 && (
+                <li className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-down" />
+                  <span className="tabular-nums">{red} need fixing</span>
+                </li>
+              )}
+              {amber > 0 && (
+                <li className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-warning-mark" />
+                  <span className="tabular-nums">{amber} worth a look</span>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -475,10 +567,11 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
                     <span className="mt-0.5 block text-lg font-semibold tracking-tight tabular-nums text-ink-90 max-sm:line-clamp-2 sm:truncate">
                       {v.value}
                     </span>
+                    {/* Two lines at any width: Library's "grabbed or
+                        imported this week" was cut short on a desktop's
+                        four across (#878, #936). */}
                     {v.sub && (
-                      <span
-                        className={`block text-xs max-sm:line-clamp-2 sm:truncate ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}
-                      >
+                      <span className={`line-clamp-2 text-xs ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}
@@ -494,14 +587,14 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
 
       {showProblems && (
         <ul className="divide-y divide-fg/[0.07] border-t border-fg/[0.07]">
-          {problems.slice(0, PROBLEM_CAP).map((p, i) => (
+          {listed.shown.map((p, i) => (
             <li key={`${p.href}-${i}`}>
-              <Link href={p.href} className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-fg/[0.03] lg:px-8">
+              <Link href={p.href} className="flex items-center gap-3 px-6 py-3 transition-colors -outline-offset-2 hover:bg-fg/[0.03] lg:px-8">
                 <span className={`shrink-0 ${TONE_TEXT[p.tone]}`}>
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block text-sm text-ink-85" title={p.message}>
+                  <span className="line-clamp-2 text-sm text-ink-85" title={p.message}>
                     {/* The icon's color says how bad; a screen reader hears it (#518). */}
                     <span className="sr-only">{p.tone === "down" ? "Critical: " : "Warning: "}</span>
                     {p.message}
@@ -514,9 +607,27 @@ export default function CommandDeck({ snapshot, now }: { snapshot: MonitorSnapsh
               </Link>
             </li>
           ))}
-          {problems.length > PROBLEM_CAP && (
-            <li className="px-6 py-2.5 text-xs text-ink-50 lg:px-8">
-              and {problems.length - PROBLEM_CAP} more{hiddenFrom(problems.slice(PROBLEM_CAP))}
+          {listed.rest.length > 0 && (
+            <li>
+              {onShowProblems ? (
+                // Pressed, by mouse or keyboard, it opens them all (#936).
+                <button
+                  type="button"
+                  onClick={onShowProblems}
+                  className="flex min-h-11 w-full items-center gap-3 px-6 py-2.5 text-left text-xs text-ink-60 transition-colors -outline-offset-2 hover:bg-fg/[0.03] hover:text-ink-85 lg:px-8"
+                >
+                  <span className="min-w-0 flex-1">
+                    and {listed.rest.length} more{hiddenFrom(listed.rest)}
+                  </span>
+                  <span className="shrink-0 text-ink-40">
+                    <Glyph name="chevron" />
+                  </span>
+                </button>
+              ) : (
+                <p className="px-6 py-2.5 text-xs text-ink-50 lg:px-8">
+                  and {listed.rest.length} more{hiddenFrom(listed.rest)}
+                </p>
+              )}
             </li>
           )}
         </ul>

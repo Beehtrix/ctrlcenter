@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
-import { isValidElement, type ReactElement } from "react";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { Suspense, isValidElement, type ReactElement } from "react";
 import { useScratchConfig } from "@/lib/testing/routes";
-import { newInstance } from "@/lib/schema";
+import { newInstance, type WidgetInstance } from "@/lib/schema";
 
 // What a board's data carries for its widgets: a visitor gets what each one
 // shows, never the settings behind it — an API widget's request (#302), a
@@ -137,5 +137,95 @@ describe("loadHomeData: what a visitor's page carries (#380)", () => {
     expect(data.instances.cal).toMatchObject({ url: CAL_URL, count: 5 });
     expect(data.instances.news).toMatchObject({ urls: [FEED_URL] });
     expect(data.instances.stats).toMatchObject({ disks: [{ label: "Media", path: DISK_PATH }] });
+  });
+});
+
+// #955: a slow calendar or feed held the whole board. Past a short wait the
+// board is drawn without it, its card saying it's loading, and the card
+// streams in when the source answers.
+describe("loadHomeData: a slow calendar or feed (#955)", () => {
+  // Addresses of their own: the ones above are cached by now, and a cached
+  // source answers at once.
+  const SLOW_CAL = "https://calendar.slow.test/basic.ics";
+  const SLOW_FEED = "https://feeds.slow.test/rss";
+  let before: WidgetInstance[];
+  beforeAll(async () => {
+    const { replaceWidgets, readConfigInternal } = await import("@/lib/config");
+    before = (await readConfigInternal()).widgets;
+    await replaceWidgets([
+      ...before,
+      { ...newInstance("calendar", "slowcal"), url: SLOW_CAL },
+      { ...newInstance("calendar", "slowhide"), url: `${SLOW_CAL}?hide`, hideWhenEmpty: true },
+      { ...newInstance("feed", "slownews"), title: "Town news", urls: [SLOW_FEED] },
+    ]);
+  });
+  afterAll(async () => {
+    await (await import("@/lib/config")).replaceWidgets(before);
+  });
+
+  // Fetches of these that answer only when let go.
+  function slowSources() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.startsWith(SLOW_CAL)) return gate.then(() => new Response(ICS));
+        if (url === SLOW_FEED) return gate.then(() => new Response(RSS, { headers: { "content-type": "application/rss+xml" } }));
+        return Response.json({ used: 42 });
+      })
+    );
+    return release;
+  }
+  const loadWith = async (widgets: { id: string; type: "calendar" | "feed"; hideLabel?: boolean }[]) => {
+    const { stripSecrets, readConfigInternal } = await import("@/lib/config");
+    const config = stripSecrets(await readConfigInternal());
+    return loadHomeData({
+      settings: config.settings,
+      instances: config.widgets,
+      apps: [],
+      bookmarks: [],
+      groups: [],
+      widgets: widgets.map((w) => ({ span: 8, hidden: false, ...w })),
+      isAdmin: false,
+      now: new Date(),
+    });
+  };
+  // What a late card turns into once its source answers.
+  const arrived = async (node: unknown) => {
+    const late = node as ReactElement<{ fallback: ReactElement<{ title: string; showTitle: boolean; height: string }>; children: ReactElement<Record<string, unknown>> }>;
+    const child = late.props.children;
+    const out = (await (child.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<Record<string, unknown>> }>>)(child.props)).props.children;
+    return { fallback: late.props.fallback.props, card: out.props };
+  };
+
+  it("draws the board without them, and streams each card in when it answers", async () => {
+    const release = slowSources();
+    const started = Date.now();
+    const data = await loadWith([
+      { id: "slowcal", type: "calendar" },
+      { id: "slownews", type: "feed", hideLabel: true },
+    ]);
+    expect(Date.now() - started).toBeLessThan(3_000);
+    for (const id of ["slowcal", "slownews"]) expect((data.nodes[id] as ReactElement).type).toBe(Suspense);
+    release();
+    const cal = await arrived(data.nodes.slowcal);
+    // Its heading as the card's, and about its height: an agenda of five.
+    expect(cal.fallback).toEqual({ title: "Upcoming", showTitle: true, height: "20rem" });
+    expect((cal.card.events as { summary: string }[])[0].summary).toBe("Standup");
+    expect(cal.card.showTitle).toBe(true);
+    const news = await arrived(data.nodes.slownews);
+    // Its name as given, and its heading off as the layout has it.
+    expect(news.fallback).toMatchObject({ title: "Town news", showTitle: false });
+    expect((news.card.feed as { items: { title: string }[] }).items[0].title).toBe("Headline");
+    expect(news.card.showTitle).toBe(false);
+  });
+
+  it("keeps a calendar set to hide when empty hidden while it's slow", async () => {
+    const release = slowSources();
+    const data = await loadWith([{ id: "slowhide", type: "calendar" }]);
+    expect(data.nodes.slowhide).toBeUndefined();
+    release();
   });
 });

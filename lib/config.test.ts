@@ -107,7 +107,7 @@ describe("comment-preserving writes (#279)", () => {
     expect(read.boards[0].layout.sections).toHaveLength(raw.boards[0].layout.sections.length);
     expect(read.settings.alerts.channels).toHaveLength(raw.settings.alerts.channels.length);
     expect(read.settings.alerts.channels.find((c) => c.id === "phone")?.quiet.enabled).toBe(true);
-    expect(read.settings.webhooks.sonarr.enabled).toBe(true);
+    expect(read.settings.webhooks.enabled).toBe(true);
     expect(read.settings.weather.enabled).toBe(true);
   });
 
@@ -130,6 +130,13 @@ describe("readConfigInternal", () => {
     // The file should now exist on disk.
     const onDisk = YAML.load(await fs.readFile(configPath, "utf8"));
     expect(onDisk).toBeTruthy();
+  });
+
+  it("creates it whole when several read it first at once, and leaves nothing beside it (#923)", async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => config.readConfigInternal()));
+    expect(results.every((r) => r.settings.title === "Home")).toBe(true);
+    const beside = (await fs.readdir(path.dirname(configPath))).filter((n) => n.startsWith(path.basename(configPath)));
+    expect(beside).toEqual([path.basename(configPath)]);
   });
 
   it("treats an empty or comment-only file as all defaults", async () => {
@@ -310,6 +317,97 @@ describe("what the read can't take (#885)", () => {
     ]);
   });
 
+  it("names the rows a list inside settings, a theme list or a row leaves out (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      YAML.dump({
+        schemaVersion: 3,
+        settings: {
+          alerts: { channels: [{ id: "home", type: "webhook", url: "https://hook.example.com" }, { id: "pager", type: "carrier pigeon" }] },
+          statusAnnouncements: [{ title: "No id" }],
+          search: { bangs: "!g" },
+        },
+        themes: [{ key: "mine", name: "Mine", hidden: "no" }],
+        widgets: [{ id: "trips", type: "countdown", items: [{ label: "Trip", date: "2027-01-02" }, 7] }],
+        auth: { users: [{ id: "sam", username: "sam", role: "member", passkeys: [{ id: "x" }] }] },
+      }),
+      "utf8"
+    );
+    await config.readConfigInternal();
+    const unread = await config.unreadConfigEntries();
+    expect(unread.map((e) => e.what)).toEqual([
+      "settings.search.bangs",
+      'settings.alerts.channels "pager"',
+      "settings.statusAnnouncements, item 1",
+      'themes "mine"',
+      'card "trips".items, item 2',
+      'account "sam".passkeys "x"',
+    ]);
+  });
+
+  it("keeps a theme with a mistake, and a row sharing a valid row's id, through a save (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "settings:",
+        "  title: Home",
+        "groups:",
+        "  - { id: g, name: 5 } # the typo",
+        "  - { id: g, name: G }",
+        "  - { id: g, name: G again }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).groups.map((g) => g.name)).toEqual(["G"]);
+    await config.updateSettings(settingsInput({ title: "Renamed" }));
+    let after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Renamed");
+    expect(after).toContain("- { id: g, name: 5 } # the typo");
+    expect(after).toContain("- { id: g, name: G }");
+    expect(after).toContain("- { id: g, name: G again }");
+    // A theme of one's own, the gallery as a save writes it, then a theme
+    // with a mistake in it.
+    await fs.writeFile(configPath, `${after}themes:\n  - { key: dusk, name: Dusk }\n`, "utf8");
+    await config.updateSettings(settingsInput({ title: "Gallery" }));
+    after = await fs.readFile(configPath, "utf8");
+    expect(after.trimEnd().endsWith("builtin: Terminal")).toBe(true);
+    await fs.writeFile(configPath, `${after}  - { key: mine, name: Mine, hidden: no }\n`, "utf8");
+    expect((await config.unreadConfigEntries()).map((e) => e.what)).toContain('themes "mine"');
+    await config.updateSettings(settingsInput({ title: "Again" }));
+    after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Again");
+    expect(after).toContain("builtin: Terminal\n  - { key: mine, name: Mine, hidden: no }\n");
+  });
+
+  it("keeps rows alike sharing an id as they are, and a nested list's unread rows, through saves (#890)", async () => {
+    await fs.writeFile(
+      configPath,
+      YAML.dump({
+        schemaVersion: 3,
+        settings: { title: "Home", statusAnnouncements: [{ title: "No id" }] },
+        groups: [
+          { id: "g", name: "G" },
+          { id: "g", name: "G" },
+          { id: "h", name: "H" },
+        ],
+        widgets: [{ id: "trips", type: "countdown", items: [{ label: "Trip", date: "2027-01-02" }, 7] }],
+      }),
+      "utf8"
+    );
+    for (const title of ["One", "Two", "Three"]) await config.updateSettings(settingsInput({ title }));
+    const raw = YAML.load(await fs.readFile(configPath, "utf8")) as {
+      settings: { title: string; statusAnnouncements: unknown[] };
+      groups: { id: string }[];
+      widgets: { items: unknown[] }[];
+    };
+    expect(raw.settings.title).toBe("Three");
+    expect(raw.groups.map((g) => g.id)).toEqual(["g", "g", "h"]);
+    expect(raw.settings.statusAnnouncements).toEqual([{ title: "No id" }]);
+    expect(raw.widgets[0].items).toHaveLength(2);
+  });
+
   it("keeps a row that isn't a record, and a list that isn't a list", async () => {
     await fs.writeFile(configPath, `${file}bookmarks: {}\n`.replace('  - { id: three', "  - oops\n  - { id: three"), "utf8");
     await config.readConfigInternal();
@@ -417,6 +515,10 @@ describe("apps CRUD", () => {
     const apps = await config.listApps();
     expect(apps).toHaveLength(1);
     expect(apps[0]).toMatchObject({ name: "Plex", id: created.id });
+    // Without the settings of checks it doesn't use (#897).
+    const text = await fs.readFile(configPath, "utf8");
+    expect(text).toContain("name: Plex");
+    expect(text).not.toMatch(/keyword|jsonQuery|pushToken/);
   });
 
   it("partially updates an app, leaving other fields untouched", async () => {
@@ -1307,6 +1409,8 @@ describe("readConfigInternal stays off public surfaces", () => {
     "app/api/tokens/route.ts",
     // Admin-only security checklist (#367): reads once, then gates on the hash.
     "app/api/security/credentials/route.ts",
+    // Deletes an old config copy (#888): admin-only, behind a recent confirmation.
+    "app/api/security/old-copies/route.ts",
     "app/api/security/route.ts",
     // Admin-only step-up confirmation (#366): verifies the credentials.
     "app/api/reauth/route.ts",

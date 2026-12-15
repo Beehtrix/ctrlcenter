@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { useFavorites, useLookPrefs } from "@/components/PrefsProvider";
 import { ToastProvider } from "@/components/admin/Toast";
@@ -17,6 +18,7 @@ import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { passkeyObstacle } from "@/lib/passkey-obstacles";
+import { useDisplayName } from "@/components/account/ProfileCard";
 
 export type WelcomeApp = { id: string; name: string; icon: string };
 type StepId = "password" | "look" | "pins" | "passkey" | "done";
@@ -27,6 +29,10 @@ type StepId = "password" | "look" | "pins" | "passkey" | "done";
 // can be skipped, and all of it is on My account afterwards.
 export default function WelcomeFlow(props: {
   name: string;
+  // The account's own display name, "" when it has none (#1062), and its
+  // sign-in name.
+  displayName?: string;
+  id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
   theme: { packs: ThemePack[]; policy: VisitorTheming };
@@ -43,30 +49,41 @@ export default function WelcomeFlow(props: {
 
 function Flow({
   name,
+  displayName,
+  id,
   choosePassword,
   apps,
   theme,
 }: {
   name: string;
+  displayName?: string;
+  id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
   theme: { packs: ThemePack[]; policy: VisitorTheming };
 }) {
   // Whether a passkey can be made here (#573), as the passkey list judges
   // it: a secure page, at a domain name, where the server expects it, in a
-  // browser that has them. Known after mount; the step is left out else.
-  const [passkeysHere, setPasskeysHere] = useState(false);
+  // browser that has them. Known after mount (null till then); the step is
+  // left out else.
+  const [passkeysHere, setPasskeysHere] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!window.isSecureContext || !browserSupportsWebAuthn()) return;
+    if (!window.isSecureContext || !browserSupportsWebAuthn()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- what the browser can do, known only after mount
+      setPasskeysHere(false);
+      return;
+    }
     let live = true;
     void fetch("/api/passkeys")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { host?: string; origin?: string } | null) => {
-        if (!live || !data?.host) return;
-        const obstacle = passkeyObstacle({ secure: true, supported: true, host: data.host, expectedOrigin: data.origin, origin: window.location.origin });
-        setPasskeysHere(obstacle === null);
+        if (!live) return;
+        setPasskeysHere(
+          Boolean(data?.host) &&
+            passkeyObstacle({ secure: true, supported: true, host: data!.host!, expectedOrigin: data!.origin, origin: window.location.origin }) === null
+        );
       })
-      .catch(() => undefined);
+      .catch(() => live && setPasskeysHere(false));
     return () => {
       live = false;
     };
@@ -83,7 +100,36 @@ function Flow({
   const { favorites } = useFavorites();
   const index = steps.indexOf(at);
   const next = () => setAt(steps[Math.min(index + 1, steps.length - 1)]);
-  const counted = steps.length - 1;
+  // The steps counted are the ones that can be skipped (#1062): the
+  // password comes before them, so the count is the same whether or not
+  // it's still to choose, as when the welcome is opened again after it.
+  // Shown once it's known whether a passkey is one of them, so it doesn't
+  // change as you read it.
+  const counted: StepId[] = steps.filter((s) => s !== "password" && s !== "done");
+  // Asked as the welcome opens, of an account with no display name
+  // (#1062), and kept: one saved here mustn't take the field away.
+  const [askName] = useState(() => (displayName === "" && id ? id : null));
+  const place = counted.indexOf(at);
+  const known = passkeysHere !== null;
+
+  // Left part-way, past its password, the welcome is set aside as if
+  // skipped (#1047): it came back on every new browser until finished. One
+  // finished says so itself (Done).
+  const atNow = useRef(at);
+  useEffect(() => {
+    atNow.current = at;
+  }, [at]);
+  useEffect(() => {
+    const setAside = () => {
+      if (atNow.current === "password" || atNow.current === "done") return;
+      void fetch("/api/account/welcome", { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", setAside);
+    return () => {
+      window.removeEventListener("pagehide", setAside);
+      setAside();
+    };
+  }, []);
 
   // A new screen is announced by its heading, which takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -96,25 +142,34 @@ function Flow({
     heading.current?.focus();
   }, [at]);
 
-  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} />;
+  if (at === "done") return <Done name={name} heading={heading} passkeys={passkeys} askName={askName} />;
 
   const frame = (title: string, blurb: ReactNode, body: ReactNode, footer: ReactNode) => (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
       <div className="flex items-center justify-between gap-3 text-xs text-ink-60">
-        <span>
-          Welcome, {name} · Step {index + 1} of {counted}
+        {/* A long name gives way, not the step or Skip (#1034). */}
+        <span data-welcome-step className="flex min-w-0 whitespace-nowrap">
+          <span className="truncate">Welcome, {name}</span>
+          {at === "password" ? (
+            <span className="shrink-0">&nbsp;· Before you start</span>
+          ) : (
+            known && (
+              <span className="shrink-0">
+                &nbsp;· Step {place + 1} of {counted.length}
+              </span>
+            )
+          )}
         </span>
         {/* The password comes first and can't be skipped; the rest can. */}
         {at !== "password" && (
-          <button type="button" onClick={() => setAt("done")} className="min-h-11 rounded-lg px-1 text-sm font-medium text-ink-70 underline underline-offset-4 hover:text-fg md:min-h-0">
+          <button type="button" onClick={() => setAt("done")} className="min-h-11 shrink-0 rounded-lg px-1 text-sm font-medium whitespace-nowrap text-ink-70 underline underline-offset-4 hover:text-fg md:min-h-0">
             Skip the rest
           </button>
         )}
       </div>
-      <ol aria-hidden className="-mt-3 flex gap-1.5">
-        {Array.from({ length: counted }, (_, i) => (
-          <li key={i} className={`h-1 flex-1 rounded-full ${i <= index ? "bg-[var(--accent-from)]" : "bg-fg/10"}`} />
-        ))}
+      <ol aria-hidden className="-mt-3 flex min-h-1 gap-1.5">
+        {known &&
+          counted.map((s, i) => <li key={s} className={`h-1 flex-1 rounded-full ${i <= place ? "bg-[var(--accent-from)]" : "bg-fg/10"}`} />)}
       </ol>
       <div className="space-y-2">
         <h1 id="welcome-step" ref={heading} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none sm:text-3xl">
@@ -159,7 +214,7 @@ function Flow({
   if (at === "pins") {
     return frame(
       "Pin what you use",
-      "Your favorites come first on every board. Pin the apps you open most; you can reorder them later.",
+      "Your favorites show in each board's Favorites card. Pin the apps you open most; you can reorder them later.",
       <Pins apps={apps} />,
       onward(apps.some((a) => favorites.includes(a.id)))
     );
@@ -228,7 +283,7 @@ function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming }
       <div className="space-y-2">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-ink-90">Light or dark</h2>
-          <p className="text-[0.8125rem] leading-relaxed text-ink-60">What this browser shows. System follows your device.</p>
+          <p className="text-[0.8125rem] leading-relaxed text-ink-60">Kept with your account. System follows each device&apos;s own.</p>
         </div>
         <ChipGroup
           label="Light or dark"
@@ -288,8 +343,22 @@ function Pins({ apps }: { apps: WelcomeApp[] }) {
 
 // The end: the welcome is over (it isn't offered again), and the
 // dashboard is next.
-function Done({ name, heading, passkeys }: { name: string; heading: React.RefObject<HTMLHeadingElement | null>; passkeys: number }) {
+// An account with no display name is asked for one here, if it likes
+// (#1062): signed in, the greeting says only that, so it greeted no one.
+function Done({
+  name,
+  heading,
+  passkeys,
+  askName,
+}: {
+  name: string;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+  passkeys: number;
+  // The account's id, when it has no display name to greet it by.
+  askName: string | null;
+}) {
   const { favorites } = useFavorites();
+  const router = useRouter();
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
@@ -297,6 +366,20 @@ function Done({ name, heading, passkeys }: { name: string; heading: React.RefObj
     void fetch("/api/account/welcome", { method: "POST" }).catch(() => undefined);
     heading.current?.focus();
   }, [heading]);
+  // With a name given here, leaving waits for it to reach the account,
+  // then renders the next page again for it: the greeting's name comes
+  // with the page's frame, which a move within the page keeps (#1062).
+  const nameGivenRef = useRef<(() => Promise<boolean>) | null>(null);
+  function leave(e: React.MouseEvent<HTMLAnchorElement>) {
+    const settle = nameGivenRef.current;
+    if (!settle || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    const href = e.currentTarget.getAttribute("href") ?? "/";
+    void settle().then(() => {
+      router.push(href);
+      router.refresh();
+    });
+  }
   return (
     <section aria-labelledby="welcome-step" className="glass-card flex w-full max-w-xl flex-col gap-6 p-6 text-center sm:p-10">
       <span aria-hidden className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--accent-from)_18%,transparent)] text-[color:var(--accent-from)]">
@@ -309,21 +392,49 @@ function Done({ name, heading, passkeys }: { name: string; heading: React.RefObj
           You&apos;re set, {name}
         </h1>
         <p className="text-sm leading-relaxed text-ink-70">
-          {favorites.length > 0 ? `${favorites.length === 1 ? "1 favorite" : `${favorites.length} favorites`} first on every board. ` : ""}
+          {favorites.length > 0 ? `${favorites.length === 1 ? "1 favorite" : `${favorites.length} favorites`} pinned. ` : ""}
           {passkeys > 0 ? "Your passkey signs you in. " : ""}
           Everything you chose here, and more, is on the My account page.
         </p>
       </div>
+      {askName && <NameField id={askName} givenRef={nameGivenRef} />}
       <div className="flex flex-wrap justify-center gap-3">
         {/* Moves within the page, not loads: what was just chosen is in this
             browser, on its way to the account (#637). */}
-        <Link href="/account" className={buttonClasses("ghost", "md")}>
+        <Link href="/account" onClick={leave} className={buttonClasses("ghost", "md")}>
           Open My account
         </Link>
-        <Link href="/" className={buttonClasses("primary", "md")}>
+        <Link href="/" onClick={leave} className={buttonClasses("primary", "md")}>
           Go to your dashboard
         </Link>
       </div>
     </section>
+  );
+}
+
+// The name the greeting uses, saved to the account as it's typed, as on My
+// account's Profile, without rendering the page again: /welcome, over by
+// now, would send it home (#1062). Once one is given, `givenRef` holds what
+// waits for it.
+function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(() => Promise<boolean>) | null> }) {
+  const { name, setName, line, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
+  useEffect(() => {
+    givenRef.current = status === "idle" ? null : settle;
+  }, [givenRef, status, settle]);
+  return (
+    <div className="flex flex-col gap-1.5 text-left">
+      <TextField
+        label="Your name, if you like"
+        placeholder="How the greeting says hello"
+        maxLength={80}
+        autoComplete="name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        hint="The greeting on your dashboard uses it: “Good morning, Sam!”. Change it any time on the My account page."
+      />
+      <span role="status" className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`}>
+        {line}
+      </span>
+    </div>
   );
 }

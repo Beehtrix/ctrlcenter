@@ -78,6 +78,7 @@ describe("SetupWizard", () => {
     await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://192.168.1.20:8096\nhttps://nextcloud.home.lan\nnot a url\n10.0.0.9:8080");
     expect(screen.getByText(/^3 apps:/).textContent).toBe("3 apps: Jellyfin, Nextcloud, 10.0.0.9");
     expect(screen.getByText(/Skipped, not an address/).textContent).toBe("Skipped, not an address: not a url");
+    expect(screen.queryByText(/listed more than once/i)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
     await screen.findByText("Step 3 of 5");
     expect(posted).toEqual([
@@ -87,19 +88,53 @@ describe("SetupWizard", () => {
     ]);
   });
 
+  // #871: a name after the address, and a line given twice, are read and said.
+  it("names an app from after its address, and says what was listed twice", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />);
+    await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://10.0.0.7 NAS\nhttp://10.0.0.9\nhttp://10.0.0.9");
+    expect(screen.getByText(/^2 apps:/).textContent).toBe("2 apps: NAS, 10.0.0.9");
+    expect(screen.queryByText(/Skipped/)).toBeNull();
+    expect(screen.getByText(/more than once/).textContent).toBe("Listed more than once, added once: http://10.0.0.9");
+  });
+
   // #686: a theme is chosen on what it looks like, not its colours alone.
   it("previews the chosen theme, dark and light", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4, theme: { ...settings.theme, preset: "Gone" } }} packs={packs} twoFactorEnabled={false} />);
     expect(screen.queryAllByTestId("pack-preview")).toHaveLength(0);
     expect(screen.getByText(/Pick one to see it/)).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: packs[1].name }));
     expect(screen.getAllByTestId("pack-preview")).toHaveLength(2);
     expect(screen.getByLabelText("Preview of the dark theme")).toBeTruthy();
     expect(screen.getByLabelText("Preview of the light theme")).toBeTruthy();
+  });
+
+  // #964: a fresh install names no theme, though it wears Default; finishing
+  // without a change still changes nothing.
+  it("starts with Default chosen on a fresh install, and saves no theme unchanged", async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/settings" && init?.method === "PUT") saved.push(JSON.parse(String(init.body)));
+        return Response.json({});
+      })
+    );
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    expect(settings.theme.preset).toBeUndefined();
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByTestId("pack-preview")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    await vi.waitFor(() => expect(saved.some((b) => b.setupComplete === true)).toBe(true));
+    expect(saved.some((b) => "theme" in b)).toBe(false);
   });
 
   // #725: what's previewed is what's stored, the light accent too.
@@ -152,6 +187,44 @@ describe("SetupWizard", () => {
     render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
     expect(screen.getByText("Step 3 of 5")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Status and alerts");
+  });
+
+  // #871, #910: a skipped step was listed as "(done)".
+  it("lists a skipped step as skipped, and a saved one as done", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 2 of 5");
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+    await screen.findByText("Step 3 of 5");
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(["Location and time (skipped)", "Your first apps (done)", "Status and alerts", "Protect the portal", "A theme"]);
+    // Saved once, it stays saved, though skipped after Back.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 3 of 5");
+    expect(screen.getAllByRole("listitem")[1].textContent).toBe("Your first apps (done)");
+  });
+
+  // A step passed on an earlier visit isn't known to be either.
+  it("says neither of a step passed before the setup was resumed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Location and time",
+      "Your first apps",
+      "Status and alerts",
+      "Protect the portal",
+      "A theme",
+    ]);
+  });
+
+  // #910: arriving by Continue setup, focus was on nothing in particular.
+  it("puts focus on the step's heading when it opens", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Status and alerts" }));
   });
 
   // #687: the end of setup is the dashboard it made; skipping it all is the

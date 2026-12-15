@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { WidgetInstance } from "@/lib/schema";
 import { GROUP_COLORS, MAX_GROUP_NAME, type GroupColor } from "@/lib/schema";
 import { findGroupByName, groupUsage } from "@/lib/groups";
@@ -9,7 +9,7 @@ import { useConfirm } from "./Confirm";
 import { useToast } from "./Toast";
 import type { GroupsState } from "./useGroups";
 import type { ItemsState } from "./useAdminData";
-import { Card, Hint, ListPanel, MoveButtons, RemoveButton, controlClasses } from "./ui";
+import { Card, Hint, ListPanel, MaxLengthNote, MoveButtons, RemoveButton, controlClasses } from "./ui";
 
 const COLOR_LABELS: Record<GroupColor, string> = {
   violet: "Violet",
@@ -36,6 +36,8 @@ export default function GroupsCard({
   const { groups, save } = groupsState;
   // Names being typed, by group id, until committed on blur or Enter.
   const [names, setNames] = useState<Record<string, string>>({});
+  // Each row's limit note, which describes its name's box.
+  const noteId = useId();
   const dropName = (id: string) =>
     setNames((n) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== id)));
   const confirm = useConfirm();
@@ -122,18 +124,23 @@ export default function GroupsCard({
                   label={`Icon for the ${g.name} group`}
                   name={g.name}
                 />
-                <input
-                  value={names[g.id] ?? g.name}
-                  maxLength={MAX_GROUP_NAME}
-                  onChange={(e) => setNames((n) => ({ ...n, [g.id]: e.target.value }))}
-                  onBlur={() => void commitName(g.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") dropName(g.id);
-                  }}
-                  aria-label={`Name of the ${g.name} group`}
-                  className={`${controlClasses} min-w-0 flex-1 basis-40`}
-                />
+                {/* Says so at its limit, which it stopped at without a word. */}
+                <span className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                  <input
+                    value={names[g.id] ?? g.name}
+                    maxLength={MAX_GROUP_NAME}
+                    onChange={(e) => setNames((n) => ({ ...n, [g.id]: e.target.value }))}
+                    onBlur={() => void commitName(g.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") dropName(g.id);
+                    }}
+                    aria-label={`Name of the ${g.name} group`}
+                    aria-describedby={`${noteId}-${g.id}`}
+                    className={`${controlClasses} min-w-0`}
+                  />
+                  <MaxLengthNote id={`${noteId}-${g.id}`} value={names[g.id] ?? g.name} max={MAX_GROUP_NAME} />
+                </span>
                 <select
                   value={g.color ?? ""}
                   onChange={(e) =>

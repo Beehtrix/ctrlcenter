@@ -155,8 +155,15 @@ describe("the in-place editor's rules (#585)", () => {
     expect(at([edited(), { type: "saveStarted" }, { type: "saveSucceeded", dirty: false }])).toBe("Saved");
     expect(at([edited("Name is required.")])).toBe("Not saved: Name is required.");
     expect(at([edited(), { type: "saveStarted" }, { type: "saveFailed", message: "Offline" }])).toBe("Couldn't save: Offline");
-    // A new item only says what is missing once something was entered.
+    // A new item says what is missing once Add was pressed, not while it's
+    // being filled in (#969), and then as it changes.
     expect(saveLine(run([leave(open(NEW))]).state).text).toBe("");
-    expect(saveLine(run([leave(open(NEW)), edited("Name is required.")]).state).text).toBe("Name is required.");
+    expect(saveLine(run([leave(open(NEW)), edited("Name is required.")]).state).text).toBe("");
+    const tried: EditorEvent[] = [leave(open(NEW)), edited("Name is required."), { type: "addRefused", invalid: "Name is required." }];
+    expect(saveLine(run(tried).state).text).toBe("Name is required.");
+    expect(saveLine(run([...tried, edited("A URL is required.")]).state).text).toBe("A URL is required.");
+    expect(saveLine(run([...tried, edited(null)]).state).text).toBe("");
+    // Opening another starts afresh.
+    expect(saveLine(run([...tried, leave(open(item("a"))), { type: "discard" }, leave(open(NEW))]).state).text).toBe("");
   });
 });

@@ -145,6 +145,7 @@ describe("Accounts: the list (#590)", () => {
     await user.click(screen.getByRole("button", { name: "More for Sam" }));
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
       "Edit",
+      "View as",
       "Send reset link",
       "Sign out everywhere",
       "Disable",
@@ -166,7 +167,7 @@ describe("Accounts: the list (#590)", () => {
 });
 
 describe("Accounts: an account's editor (#590)", () => {
-  it("opens where its row was, with its three sections", async () => {
+  it("opens where its row was, with its four sections", async () => {
     const user = userEvent.setup();
     mount();
     await user.click(await screen.findByRole("button", { name: "Edit Sam" }));
@@ -175,11 +176,27 @@ describe("Accounts: an account's editor (#590)", () => {
     await waitFor(() =>
       expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual([
         "ProfileMember · family",
+        "What they see1/1 board",
         "Sign-in1 passkey · required",
         "Sessions & tokens2 sessions · 1 token",
       ])
     );
     expect(window.location.search).toBe("?edit=sam");
+  });
+
+  it("says what they see, and offers to view it as them (#786)", async () => {
+    const user = userEvent.setup();
+    mount("sam");
+    const editor = await screen.findByRole("region", { name: "Edit Sam" });
+    await user.click(within(editor).getByRole("tab", { name: /What they see/ }));
+    expect(within(editor).getByText("Boards they can open (1 of 1)")).toBeTruthy();
+    expect(within(editor).getByRole("link", { name: "View as Sam" }).getAttribute("href")).toBe("/admin/view-as/sam");
+    // An admin sees everything, and has no View as.
+    await user.click(within(editor).getByRole("tab", { name: /Profile/ }));
+    await user.selectOptions(within(editor).getByRole("combobox", { name: /^Role/ }), "admin");
+    await user.click(within(editor).getByRole("tab", { name: /What they see/ }));
+    await waitFor(() => expect(within(editor).getByText(/Admins see every board/)).toBeTruthy());
+    expect(within(editor).queryByRole("link", { name: "View as Sam" })).toBeNull();
   });
 
   it("saves the name, role, groups and requirement as they change, and nothing else", async () => {
@@ -275,9 +292,9 @@ describe("Accounts: adding one (#579, #590)", () => {
         ? Response.json({ ...account({ id: "ned", name: "Ned" }), invite: { token: "cci_cccccccc_" + "d".repeat(40), purpose: "invite", expiresAt: Date.now() + 72 * 3_600_000 } }, { status: 201 })
         : null;
     mount();
-    await user.click(await screen.findByRole("button", { name: "Add account" }));
+    await user.click(await screen.findByRole("button", { name: "New account" }));
     const editor = editorOf("New account");
-    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["ProfileMember · no groups", "AccessInvite link"]);
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["ProfileMember · no groups", "What they see1/1 board", "AccessInvite link"]);
     // Nothing is sent until it has a sign-in name that can be one.
     await user.click(within(editor).getByRole("button", { name: "Add account" }));
     within(editor).getByText("It needs a sign-in name.");
@@ -300,7 +317,7 @@ describe("Accounts: adding one (#579, #590)", () => {
     const user = userEvent.setup();
     respond = (s) => (s.url === "/api/accounts" && s.method === "POST" ? Response.json({ ...account({ id: "ned" }), invite: null }, { status: 201 }) : null);
     mount();
-    await user.click(await screen.findByRole("button", { name: "Add account" }));
+    await user.click(await screen.findByRole("button", { name: "New account" }));
     const editor = editorOf("New account");
     await user.type(within(editor).getByRole("textbox", { name: /^Sign-in name/ }), "ned");
     await user.click(within(editor).getByRole("tab", { name: /^Access/ }));
@@ -344,7 +361,7 @@ describe("Groups (#505)", () => {
   it("adds a group", async () => {
     const user = userEvent.setup();
     const view = await groups(user);
-    await user.click(screen.getByRole("button", { name: "Add group" }));
+    await user.click(screen.getByRole("button", { name: "New group" }));
     await user.type(view.getByRole("textbox", { name: /^New group/ }), " Guests ");
     await user.click(view.getByRole("button", { name: "Add group" }));
     await waitFor(() => expect(to("/api/account-groups", "POST")[0]?.body).toEqual({ id: "guests" }));

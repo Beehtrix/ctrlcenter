@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
 import { CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
 import { DOCS_PLACES } from "@/lib/docs-site";
-import { DNS_REASONS } from "@/lib/check-failure";
+import { DNS_REASONS, PING_REASONS } from "@/lib/check-failure";
 import { ChipGroup } from "@/components/ChipGroup";
 import { StateDot, StatusTimeline } from "@/components/StatusTimeline";
 import { useLocalePrefs } from "@/components/PrefsProvider";
@@ -125,26 +125,50 @@ function checkTypeHint(t: CheckType): string {
 }
 
 // A push-checked app's secret URL (#294), once the app is stored (the server
-// mints the token).
+// mints the token). How to set its interval shows before then too (#873),
+// while the app is being added.
 function PushUrl({ token }: { token: string }) {
   const origin = useOrigin();
-  if (!token) return <Hint>Add the app to get its push URL.</Hint>;
-  const url = origin ? `${origin}/api/push/${token}` : "";
+  const url = origin && token ? `${origin}/api/push/${token}` : "";
   return (
     <div className="flex flex-col gap-2">
-      <CopyUrlField label="Push URL" ariaLabel="Push URL" url={url} />
+      {token && <CopyUrlField label="Push URL" ariaLabel="Push URL" url={url} />}
       <Hint>
-        Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script — and
-        set the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run
-        plus a minute counts as down.
+        {token ? (
+          <>
+            Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script —
+            and set
+          </>
+        ) : (
+          <>
+            Add the app to get its push URL, for your job to call each time it runs. Set
+          </>
+        )}{" "}
+        the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run plus
+        a minute counts as down.
       </Hint>
     </div>
   );
 }
 
+// A failed ping's next step (#875), by its reason (#781); a name not found
+// has the DNS note above.
+function pingNextStep(reason: string | undefined): string | null {
+  if (reason === PING_REASONS.missing) {
+    return "CtrlCenter's server has no ping command to run. CtrlCenter's image has one; run elsewhere, install your system's ping, or use a TCP check.";
+  }
+  if (reason === PING_REASONS.notAllowed) {
+    return "The container may not send pings: add NET_RAW to its cap_add in docker-compose.yml, or use a TCP check.";
+  }
+  if (reason && /^No reply in /.test(reason)) {
+    return "The host may be off, or set not to answer pings, as many firewalls and Windows are: a TCP check on a port it serves tells which.";
+  }
+  return null;
+}
+
 // How the app stands now and how it has held up: the live state, and the
 // last 30 days as the status page draws them.
-function Uptime({ id, status, checkType }: { id: string; status: AppStatus | undefined; checkType: CheckType }) {
+function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: boolean; checkType: CheckType }) {
   const { timezone, zoneTag } = useLocalePrefs();
   const [history, setHistory] = useState<{ points: BarPoint[]; uptime: number | null; since: number | null } | null>(null);
   const load = useCallback(
@@ -175,7 +199,7 @@ function Uptime({ id, status, checkType }: { id: string; status: AppStatus | und
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
         <span className="flex items-center gap-2 font-medium text-ink-90">
           <StateDot status={status} />
-          {stateWord(status)}
+          {stateWord(status, loaded)}
           {stateDetail(status) && <span className="font-normal text-ink-50">· {stateDetail(status)}</span>}
         </span>
         <span className="text-xs text-ink-50">
@@ -194,6 +218,17 @@ function Uptime({ id, status, checkType }: { id: string; status: AppStatus | und
           explains the fix.
         </p>
       )}
+      {/* A ping that couldn't be sent, or got no reply: what to do next
+          (#875). */}
+      {status && !status.up && checkType === "icmp" && pingNextStep(status.reason) && (
+        <p className="text-xs text-ink-60">
+          {pingNextStep(status.reason)}{" "}
+          <a href={DOCS_PLACES.ping} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-fg">
+            The documentation
+          </a>{" "}
+          says more.
+        </p>
+      )}
       {history && history.points.length > 0 ? (
         <StatusTimeline points={history.points} timeZone={timezone} zoneTag={zoneTag} range="d30" uptimePct={history.uptime} since={history.since} />
       ) : (
@@ -208,6 +243,7 @@ export function AppMonitoring({
   set,
   id,
   status,
+  statusLoaded,
   pushToken,
   checksOn,
   defaultInterval,
@@ -217,6 +253,9 @@ export function AppMonitoring({
   // The stored app's id, or null for one being added.
   id: string | null;
   status: AppStatus | undefined;
+  // Whether the statuses have come (#1074): until then, no state is
+  // "Checking", not waiting for a first check.
+  statusLoaded: boolean;
   pushToken: string;
   // Whether status checks are on at all, and their interval (minutes).
   checksOn: boolean;
@@ -247,7 +286,7 @@ export function AppMonitoring({
               .
             </p>
           ) : (
-            id && <Uptime id={id} status={status} checkType={d.checkType} />
+            id && <Uptime id={id} status={status} loaded={statusLoaded} checkType={d.checkType} />
           )}
           <SelectField
             label="Check method"
@@ -394,28 +433,35 @@ export function AppMonitoring({
                 value={d.interval}
                 onChange={(e) => set({ ...d, interval: e.target.value })}
               />
-              <TextField
-                label="Timeout (s)"
-                type="number"
-                min={1}
-                max={60}
-                placeholder="5 (default)"
-                value={d.timeout}
-                onChange={(e) => set({ ...d, timeout: e.target.value })}
-              />
-              <TextField
-                label="Retries"
-                type="number"
-                min={0}
-                max={5}
-                placeholder="0 (default)"
-                value={d.retries}
-                onChange={(e) => set({ ...d, retries: e.target.value })}
-              />
+              {/* A push check sends nothing, so it has nothing to time or
+                  retry (#873). */}
+              {d.checkType !== "push" && (
+                <>
+                  <TextField
+                    label="Timeout (s)"
+                    type="number"
+                    min={1}
+                    max={60}
+                    placeholder="5 (default)"
+                    value={d.timeout}
+                    onChange={(e) => set({ ...d, timeout: e.target.value })}
+                  />
+                  <TextField
+                    label="Retries"
+                    type="number"
+                    min={0}
+                    max={5}
+                    placeholder="0 (default)"
+                    value={d.retries}
+                    onChange={(e) => set({ ...d, retries: e.target.value })}
+                  />
+                </>
+              )}
             </div>
             <Hint>
-              How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets
-              before it counts as down. Leave blank to use the defaults.
+              {d.checkType === "push"
+                ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
+                : "How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets before it counts as down. Leave blank to use the defaults."}
             </Hint>
             {watchesCert(d.checkType) && isHttps(d.url) && (
               <div className="mt-3">

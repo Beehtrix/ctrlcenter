@@ -394,7 +394,7 @@ async function adminPhase(scheme, run) {
       await page.getByRole("tab", { name: /^Monitoring/ }).click();
     });
     await run(ctx, "/admin/apps", `admin-apps-new-${scheme}`, async (page) => {
-      await page.getByRole("button", { name: "Add app", exact: true }).click();
+      await page.getByRole("button", { name: "New app", exact: true }).click();
       await page.getByRole("region", { name: "New app" }).getByRole("tab", { name: /^Visibility/ }).click();
     });
     await run(ctx, "/admin/bookmarks", `admin-bookmarks-editor-${scheme}`, async (page) => {
@@ -785,7 +785,7 @@ async function adminNarrow(scheme, run) {
       if (!seen.h1) failures.push(`/admin/apps editor at ${width}px: the page has lost its heading`);
     });
     await run(ctx, "/admin/apps", `admin-menu-${name}-${scheme}`, async (page) => {
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("button", { name: "Admin pages", exact: true }).click();
       const menu = page.getByRole("navigation", { name: "Admin" });
       await menu.getByRole("link", { name: "Backup" }).waitFor({ timeout: 5_000 });
       const box = await menu.boundingBox();
@@ -865,7 +865,7 @@ async function inPlaceEditor(ctx) {
     if ((await focusLabel()) !== row) say(`closing left the focus on ${await focusLabel()}, not the row`);
     if (new URL(page.url()).searchParams.has("edit")) say("the address still names the app after closing");
 
-    await page.getByRole("button", { name: "Add app", exact: true }).click();
+    await page.getByRole("button", { name: "New app", exact: true }).click();
     const blank = page.getByRole("region", { name: "New app" });
     await blank.getByRole("textbox", { name: "Name", exact: true }).fill("Smoke added");
     await blank.getByRole("textbox", { name: "URL", exact: true }).fill("smoke-added.example.com");
@@ -1349,7 +1349,7 @@ async function statusPhase(run) {
       await editor.getByLabel("From").waitFor({ timeout: 5_000 });
     });
     await run(ctx, "/admin/alerts", `admin-alerts-new-${scheme}`, async (page) => {
-      await page.getByRole("button", { name: "Add channel", exact: true }).click();
+      await page.getByRole("button", { name: "New channel", exact: true }).click();
       await page.getByRole("region", { name: "New channel" }).waitFor({ timeout: 5_000 });
     });
     await run(ctx, "/admin/announcements?edit=smoke-window", `admin-announcements-editor-${scheme}`, async (page) => {
@@ -1826,11 +1826,14 @@ async function ambientPhase(run) {
         }
         // A panel's text is never under what a wall is read at (#883: it
         // followed its box down to 14px whenever the top of the screen
-        // grew). The stylesheet's --amb-text.
+        // grew). The stylesheet's --amb-text; a little under it (0.85 of
+        // it, NEAR_LEAST) only where that keeps the panel to one page, so
+        // with no dots beside its heading (#947).
         const least = Math.max(0.025 * Math.min(innerWidth, innerHeight), 17);
         for (const body of document.querySelectorAll('[data-ambient-page="on"] .ambient-panel-body')) {
           const size = parseFloat(getComputedStyle(body).fontSize);
-          if (size < least - 0.5) wrong.push(`a panel's text is ${size}px, under the ${least}px a wall is read at`);
+          const paged = body.closest("[data-ambient-panel]").querySelector("[data-on]") !== null;
+          if (size < least - 0.5 && (paged || size < 0.85 * least - 0.5)) wrong.push(`a panel's text is ${size}px, under the ${least}px a wall is read at`);
         }
         return wrong;
       });
@@ -2350,9 +2353,21 @@ async function ambientPhase(run) {
               await page.evaluate(() => document.fonts.ready);
               drawn = await places(page);
               // Laid out, and kept out of sight until the page's script
-              // has measured it (#905): the clock is all that's shown.
+              // has measured it (#905): the clock is all that's shown, and
+              // where the cards are drawn where they'll stand (the week
+              // over a row of panels, on a tablet on its side), their
+              // frames with nothing in them (#926).
               const seen = await page.evaluate(() => ["[data-ambient-clock]", "[data-ambient-stage]", "[data-ambient-foot]"].map((part) => getComputedStyle(document.querySelector(part)).opacity).join(" "));
-              if (seen !== "1 0 0") failures.push(`${where}: before the page's script has run, the clock, the stage and the foot are shown at ${seen}`);
+              const early = await page.evaluate(() => document.querySelector("[data-ambient-stage]").hasAttribute("data-ambient-early"));
+              if (!early) failures.push(`${where}: the server didn't draw the week and the panels where they'll stand`);
+              if (seen !== (early ? "1 1 0" : "1 0 0")) failures.push(`${where}: before the page's script has run, the clock, the stage and the foot are shown at ${seen}`);
+              if (early) {
+                const frames = await page.evaluate(() =>
+                  [...document.querySelectorAll('[data-ambient-stage] .glass-card')].filter((c) => !c.closest('[data-ambient-page="off"]')).map((card) => ({ card: getComputedStyle(card).visibility, inside: [...card.children].map((c) => getComputedStyle(c).visibility).join(" ") }))
+                );
+                if (frames.length === 0 || frames.some((f) => f.card !== "visible")) failures.push(`${where}: before the page's script has run, the cards' frames aren't all shown`);
+                if (frames.some((f) => f.inside.split(" ").some((v) => v !== "hidden"))) failures.push(`${where}: before the page's script has run, what's in the cards is shown`);
+              }
               await page.screenshot({ path: path.join(OUT, `ambient-late-${width}x${height}-drawn.png`) });
             } finally {
               await still.close();
@@ -2405,20 +2420,20 @@ async function ambientPhase(run) {
               if ((await print()) !== held.print) failures.push(`${where}: while held, the panels' text went from ${held.print} to ${await print()}`);
               await hold.click();
             }
-            // Let go at the next turn (the news turns its pages), or at once
-            // where nothing does.
-            await page.locator("[data-ambient-week-box]").waitFor({ state: "detached", timeout: 20_000 });
-            await page.waitForTimeout(1_000);
+            // Past the next turn (the news turns its pages), or a while on
+            // where nothing turns. The week stays as tall as it stood
+            // (#926: it grew then, and the panels under it moved).
+            await page.waitForTimeout(11_000);
             const settled = await places(page);
+            if ((await page.locator("[data-ambient-week-box]").getAttribute("data-ambient-week-box")) !== "held") failures.push(`${where}: the week is let go of the height it stood at, past the turn after its events came`);
             await page.screenshot({ path: path.join(OUT, `ambient-late-${width}x${height}-settled.png`) });
-            // An ordinary week takes what was kept for it, give or take a
-            // line's rounding. The foot lets go then what it kept and
+            // The week keeps what was kept for it. The foot lets go then what it kept and
             // didn't need (a second line of names, where its favorites'
             // take one), and the panels have that: nothing else changes.
             const freed = arrived.foot[1] - settled.foot[1];
             if (freed < -4) failures.push(`${where}: the foot grew ${-freed}px at the turn after its events came`);
             const due = { ...arrived, foot: settled.foot, panels: arrived.panels.map(([top, tall, left, wide]) => [top, tall + freed, left, wide]) };
-            for (const what of moved(due, settled, 4)) failures.push(`${where}: at the turn after its events came, ${what}`);
+            for (const what of moved(due, settled, 1)) failures.push(`${where}: at the turn after its events came, ${what}`);
             for (const problem of await always(page)) failures.push(`${where}: ${problem}`);
           } catch (e) {
             await page.screenshot({ path: path.join(OUT, `ambient-late-${width}x${height}-failed.png`) }).catch(() => {});
@@ -2986,16 +3001,26 @@ async function webkitSizedCells() {
         throw new Error(`the arrow keys didn't scroll the card, or scrolled the page: ${JSON.stringify(down.state)}`);
       // WebKit's keyboard scroll animates on after the key comes up. A Home
       // pressed while it still runs can be cut short by it and leave the card
-      // part-way, for good (#674), so wait until it holds still for a frame.
+      // part-way, for good (#674), so wait until it holds still. One frame
+      // still wasn't enough (#749): its animation can skip a frame, so ten.
       let last = down.state.scrollTop;
+      let stillFor = 0;
       const still = await eventually(page, scrolled, (s) => {
-        const same = s.scrollTop === last;
+        stillFor = s.scrollTop === last ? stillFor + 1 : 0;
         last = s.scrollTop;
-        return same;
+        return stillFor >= 10;
       });
       if (!still.ok) throw new Error(`the card never came to rest after the arrow keys: ${JSON.stringify(still.state)}`);
       await page.keyboard.press("Home");
-      const home = await eventually(page, scrolled, (s) => s.scrollTop === 0);
+      let home = await eventually(page, scrolled, (s) => s.scrollTop === 0, 3_000);
+      // Cut short all the same, by WebKit's own animation rather than the
+      // card (it moved towards the top): a second Home, as a person would.
+      let homes = 1;
+      if (!home.ok && home.state.scrollTop < last) {
+        await page.keyboard.press("Home");
+        homes = 2;
+        home = await eventually(page, scrolled, (s) => s.scrollTop === 0);
+      }
       if (!home.ok || home.state.pageY !== 0) throw new Error(`Home didn't take the card back to its top: ${JSON.stringify(home.state)}`);
       await page.keyboard.press("End");
       const end = await eventually(page, scrolled, (s) => Math.abs(s.scrollTop - s.max) <= 1);
@@ -3055,7 +3080,10 @@ async function webkitSizedCells() {
       await untilFrame(page);
       const unclipped = await shot("unclipped");
       await tag.evaluate((el) => el.remove());
-      tag = await page.addStyleTag({ content: ".widget-centered .glass-card { box-shadow: none !important; }" });
+      // Without its transition: a card eases its shadow over 0.3 s, so a
+      // frame later the shadow was only part gone, and the difference came
+      // out near nothing in the dark, where it's faint (#989).
+      tag = await page.addStyleTag({ content: ".widget-centered .glass-card { box-shadow: none !important; transition: none !important; }" });
       await untilFrame(page);
       const noShadow = await shot("noshadow");
       await tag.evaluate((el) => el.remove());
@@ -3067,6 +3095,7 @@ async function webkitSizedCells() {
         throw new Error(`the header card's shadow is cut at the cell edge: mean pixel difference ${vsUnclipped.toFixed(3)} with the clip lifted`);
       console.log(
         `ok    WebKit (${scheme}): the cut-off card is a named Tab stop (press ${presses}) that scrolls from the keyboard, ` +
+          `${homes > 1 ? "Home took a second press, after WebKit's scroll cut the first short; " : ""}` +
           `drops the stop grown to fit (${grown.ms} ms) and takes it back cut short (${shrunk.ms} ms; sweep of ${sweep} presses); ` +
           `the header card's shadow survives its clip box (pixel difference ${vsNoShadow.toFixed(2)} without it, ${vsUnclipped.toFixed(3)} unclipped); ` +
           `${Math.round((Date.now() - t0) / 1000)} s`
@@ -3229,6 +3258,17 @@ async function signIn(ctx) {
 
 // Sign in through /login as a named account, once there is more than one:
 // the form then asks who. `lands` says where a successful sign-in arrives.
+// Where a new member's sign-in lands (#644): its welcome the first time;
+// after that page is left, the welcome is set aside (#1047), so a later
+// sign-in may go home instead.
+// A function declaration, so the phases above, which run first, can call it.
+function welcomeOrHome(id) {
+  welcomeOrHome.welcomed ??= new Set();
+  const seen = welcomeOrHome.welcomed.has(id);
+  welcomeOrHome.welcomed.add(id);
+  return (p) => p === "/welcome" || (seen && p === "/");
+}
+
 async function signInAs(ctx, username, password, lands) {
   const login = await ctx.newPage();
   try {
@@ -3276,6 +3316,9 @@ async function signInAs(ctx, username, password, lands) {
 // accounts are removed at the end, so the later phases sign in as before.
 async function accountsPhase(run) {
   const MEMBER = { id: "smoke-member", name: "Smoke Member", password: "smoke-member-password" };
+  // A second new member for the dark pass: the first's welcome is set aside
+  // once the light pass leaves it (#1047), and /welcome then goes home.
+  const MEMBER_DARK = { id: "smoke-member-dark", name: "Smoke Member Dark", password: "smoke-member-dark-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
@@ -3285,6 +3328,8 @@ async function accountsPhase(run) {
   try {
     const made = await api("post", "/api/accounts", { ...MEMBER, mustChangePassword: false });
     if (!made.ok()) say(`adding the member failed: HTTP ${made.status()}`);
+    const madeDark = await api("post", "/api/accounts", { ...MEMBER_DARK, mustChangePassword: false });
+    if (!madeDark.ok()) say(`adding the second member failed: HTTP ${madeDark.status()}`);
     const invited = await api("post", "/api/accounts", { id: "smoke-invited", name: "Smoke Invited", invite: true });
     if (!invited.ok()) say(`adding the invited account failed: HTTP ${invited.status()}`);
     const token = (await invited.json()).invite?.token;
@@ -3306,7 +3351,7 @@ async function accountsPhase(run) {
         await page.locator("[data-inplace-editor]").getByRole("tab", { name: /^Sessions/ }).click();
       });
       await run(a, "/admin/people", `admin-people-new-${scheme}`, async (page) => {
-        await page.getByRole("button", { name: "Add account", exact: true }).click();
+        await page.getByRole("button", { name: "New account", exact: true }).click();
         await page.getByRole("region", { name: "New account" }).getByRole("tab", { name: /^Access/ }).click();
       });
       await run(a, "/admin/people", `admin-people-groups-${scheme}`, async (page) => {
@@ -3318,9 +3363,9 @@ async function accountsPhase(run) {
       await run(a, "/account?section=sign-in", `account-admin-${scheme}`);
       await a.close();
       const m = await browser.newContext(opts);
-      // A new account's first sign-in opens its welcome (#644), still to
-      // come in the second scheme too: nothing here finishes it.
-      await signInAs(m, MEMBER.id, MEMBER.password, (p) => p === "/welcome");
+      // A new account's first sign-in opens its welcome (#644).
+      const member = scheme === "light" ? MEMBER : MEMBER_DARK;
+      await signInAs(m, member.id, member.password, welcomeOrHome(member.id));
       await run(m, "/welcome", `welcome-${scheme}`, async (page) => {
         await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 10_000 });
       });
@@ -3376,7 +3421,7 @@ async function accountsPhase(run) {
     failures.push(`accounts: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     // One account again, so the sign-in form asks for the password alone.
-    for (const id of ["smoke-member", "smoke-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
+    for (const id of ["smoke-member", "smoke-member-dark", "smoke-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
     await admin.close();
   }
 }
@@ -3417,8 +3462,8 @@ async function phonePhase(run) {
     for (const scheme of ["light", "dark"]) {
       for (const who of ["visitor", "member"]) {
         const ctx = await browser.newContext({ ...PHONE, colorScheme: scheme });
-        // A new member lands on its welcome (#644), still to come each time.
-        if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, (p) => p === "/welcome");
+        // A new member lands on its welcome (#644) the first time.
+        if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
         // A member's You with a section open, which hides the page's header
         // on a phone (#654).
         const own = who === "visitor" ? ["/login", `/invite/${token}`] : ["/welcome", "/account?section=dashboard"];
@@ -3426,15 +3471,15 @@ async function phonePhase(run) {
           const name = address === "/" ? "home" : address.startsWith("/invite/") ? "invite" : address.slice(1).replace(/[^a-z0-9]+/gi, "-");
           await run(ctx, address, `phone-${name}-${who}-${scheme}`, (page) => sideways(page, address));
         }
-        // The bottom bar, then the sheet its Boards tab opens (#641).
+        // The bottom bar, then the sheet its Menu tab opens (#641, #793).
         await run(ctx, "/", `phone-menu-${who}-${scheme}`, async (page) => {
           const tabs = await small(page, 'nav[aria-label="Main"] a, nav[aria-label="Main"] button');
           if (tabs.length) failures.push(`the bottom bar at 390px (${who}): tap targets under 44px: ${tabs.join(", ")}`);
-          await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Boards" }).click();
-          const sheet = page.getByRole("dialog", { name: "Boards and pages" });
+          await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Menu" }).click();
+          const sheet = page.getByRole("dialog", { name: "Menu" });
           await sheet.waitFor({ timeout: 5_000 });
-          const items = await small(page, '[role="dialog"][aria-label="Boards and pages"] a, [role="dialog"][aria-label="Boards and pages"] button');
-          if (items.length) failures.push(`the Boards sheet at 390px (${who}): tap targets under 44px: ${items.join(", ")}`);
+          const items = await small(page, '[role="dialog"][aria-label="Menu"] a, [role="dialog"][aria-label="Menu"] button');
+          if (items.length) failures.push(`the Menu sheet at 390px (${who}): tap targets under 44px: ${items.join(", ")}`);
         });
         // Customize's pins (#642), on the apps a phone shows.
         await run(ctx, "/", `phone-customize-${who}-${scheme}`, async (page) => {
@@ -3446,10 +3491,21 @@ async function phonePhase(run) {
           const tiny = await small(page, 'button[aria-label^="Pin "], button[aria-label^="Unpin "]');
           if (tiny.length) failures.push(`Customize at 390px (${who}): pins under 44px: ${tiny.join(", ")}`);
         });
+        // My account's choices and its way back to the list, and the status
+        // page's ranges and Refresh (#979, #1042).
+        for (const [address, name] of [["/account?section=preferences", "account"], ["/status", "status"]]) {
+          await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
+            const tiny = await small(
+              page,
+              '[role="group"] > button[aria-pressed], button:text-is("Refresh"), button:text-is("My account"), button:text-is("Settings")'
+            );
+            if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
+          });
+        }
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet and the pins");
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, My account's choices and the status page's");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {

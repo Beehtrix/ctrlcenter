@@ -1,0 +1,39 @@
+name: Pull request rules
+
+# CLAUDE.md's commit rules for a pull request (#1017). An outside one is
+# squash-merged with a message we write, so it's checked as it would land:
+# the merge checked out here, which follows its base as it is now (#1002),
+# with its title and description. The project's own, and Dependabot's, land
+# commit by commit, so each commit is checked. Apart from CI so that editing
+# the description checks it again without running everything else.
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commit-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: node scripts/commit-rules.mjs --pull-request
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_ASSOCIATION: ${{ github.event.pull_request.author_association }}

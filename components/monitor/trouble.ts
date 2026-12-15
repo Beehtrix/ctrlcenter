@@ -5,6 +5,7 @@
 //
 // No "use client": the Overview gathers it on the server.
 import type { MonitorEntry } from "@/lib/monitor";
+import type { DetailResult } from "@/lib/monitor-detail";
 import { serviceState } from "@/lib/monitor-state";
 import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
@@ -12,9 +13,23 @@ import { tileContent } from "./glances";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
 // then TrueNAS's own alerts, what can't be reached, a red tile's trouble,
-// and errored torrents last.
-export type TroubleKind = "guard" | "alert" | "offline" | "tile" | "errored";
-export const TROUBLE_ORDER: TroubleKind[] = ["guard", "alert", "offline", "tile", "errored"];
+// an *arr's warnings that stop downloads, and errored torrents last.
+export type TroubleKind = "guard" | "alert" | "offline" | "tile" | "health" | "errored";
+export const TROUBLE_ORDER: TroubleKind[] = ["guard", "alert", "offline", "tile", "health", "errored"];
+
+// An *arr health warning that means nothing can be fetched (#804): an
+// indexer or a download client unavailable, a root folder missing. Amber,
+// worth a look; the routine ones (an update, a branch) stay off the alarms,
+// as #491 chose.
+const STOPS_DOWNLOADS = [
+  /indexers?\b.*\bunavailable/i,
+  /no indexers? (are )?(available|enabled)/i,
+  /download clients?\b.*\bunavailable/i,
+  /no download clients? (is |are )?(available|enabled)/i,
+  /root folder.*\b(missing|unavailable|does not exist|doesn't exist)/i,
+  /missing root folder/i,
+];
+export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some((r) => r.test(message));
 
 // `down` is red (the deck's "Attention needed", the Overview's bad), `warn`
 // amber.
@@ -45,8 +60,52 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
     const list = rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.join(" and ");
     out.push({ kind: "errored", tone: "warn", message: count === 1 ? `A torrent errored: ${list}` : `${count} torrents errored: ${list}` });
   }
+  if (e.type === "sonarr" || e.type === "radarr")
+    for (const h of e.data.health)
+      if (h.type === "warning" && stopsDownloads(h.message)) out.push({ kind: "health", tone: "warn", message: h.message });
   // Whatever else turned its tile red, in its own words.
   const tile = tileContent(e, now, "admin");
   if (tile.alert && tile.trouble) out.push({ kind: "tile", tone: "down", message: tile.trouble });
   return out;
+}
+
+// The same judgement for an integration's own page (#936), whose status
+// read "Live" in green while its Health card warned that nothing could be
+// fetched: red, amber, or neither. A page's detail is its snapshot and
+// more, except qBittorrent's, which lists its torrents rather than naming
+// the errored ones; they're named from the list.
+export function detailLevel(result: DetailResult, now: number | null): "down" | "warn" | null {
+  if (result.data === null) return null;
+  const data =
+    result.service === "qbittorrent"
+      ? {
+          ...result.data,
+          errored: result.data.torrents.filter((t) => t.state === "error").map(({ hash, name }) => ({ hash, name })),
+          stalled: result.data.torrents.filter((t) => t.state === "stalled").map(({ hash, name }) => ({ hash, name })),
+          external: null,
+        }
+      : result.data;
+  const entry = {
+    id: result.id,
+    type: result.service,
+    label: result.label,
+    configured: true,
+    enabled: true,
+    urlSet: true,
+    actionsAllowed: result.actionsAllowed,
+    data,
+    error: result.error,
+    at: null,
+  } as MonitorEntry;
+  const trouble = integrationTrouble(entry, now);
+  return trouble.some((t) => t.tone === "down") ? "down" : trouble.length > 0 ? "warn" : null;
+}
+
+// Amber, worth a look (#804): an integration whose every trouble is amber,
+// none of it red. Its dot and the deck's ring go amber, the Integrations
+// page's Problems filter shows it, and a board tile of it for signed-in
+// people does the same.
+export function worthALook(e: MonitorEntry, now: number | null): boolean {
+  const trouble = integrationTrouble(e, now);
+  return trouble.length > 0 && trouble.every((t) => t.tone === "warn");
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { ADMIN_NAV, ADMIN_PAGES } from "@/lib/admin-nav";
@@ -109,13 +109,13 @@ describe("AdminShell", () => {
   it("opens the same list from the menu button on a narrow screen, and closes it on Escape or a choice", async () => {
     const user = userEvent.setup();
     render(frame());
-    const button = bar().getByRole("button", { name: "Menu" });
+    const button = bar().getByRole("button", { name: "Admin pages" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(bar().queryByRole("navigation")).toBeNull();
 
     await user.click(button);
     const menu = bar().getByRole("navigation", { name: "Admin" });
-    expect(bar().getByRole("button", { name: "Close menu" }).getAttribute("aria-expanded")).toBe("true");
+    expect(bar().getByRole("button", { name: "Close admin pages" }).getAttribute("aria-expanded")).toBe("true");
     expect(within(menu).getAllByRole("link").map((a) => a.textContent)).toEqual([
       ...ADMIN_PAGES.map((p) => p.label),
       "View dashboard",
@@ -128,13 +128,34 @@ describe("AdminShell", () => {
     within(menu).getByRole("link", { name: "Backup" }).focus();
     await user.keyboard("{Escape}");
     expect(bar().queryByRole("navigation")).toBeNull();
-    expect(document.activeElement).toBe(bar().getByRole("button", { name: "Menu" }));
+    expect(document.activeElement).toBe(bar().getByRole("button", { name: "Admin pages" }));
 
-    await user.click(bar().getByRole("button", { name: "Menu" }));
+    await user.click(bar().getByRole("button", { name: "Admin pages" }));
     const reopened = bar().getByRole("navigation", { name: "Admin" });
     // jsdom can't follow a link; the menu's own handler still runs.
     reopened.addEventListener("click", (e) => e.preventDefault());
     await user.click(within(reopened).getByRole("link", { name: "Themes" }));
+    expect(bar().queryByRole("navigation")).toBeNull();
+  });
+
+  // #940: the list on a phone took no focus, and stayed open under the
+  // bottom bar's Menu sheet.
+  it("takes the focus into the narrow screen's list, and closes it at a press outside", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        {frame()}
+        <button type="button">Menu</button>
+      </>
+    );
+    await user.click(bar().getByRole("button", { name: "Admin pages" }));
+    const menu = bar().getByRole("navigation", { name: "Admin" });
+    expect(menu.contains(document.activeElement)).toBe(true);
+    // A press inside it leaves it open; one outside, the bottom bar's Menu
+    // among them, closes it.
+    fireEvent.pointerDown(within(menu).getAllByRole("link")[0]);
+    expect(bar().queryByRole("navigation")).not.toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Menu" }));
     expect(bar().queryByRole("navigation")).toBeNull();
   });
 
@@ -312,7 +333,7 @@ describe("AdminShell under the site bar (#669)", () => {
     await user.keyboard("/");
     expect(document.activeElement).toBe(document.body);
     // The narrow screen's menu has the pages alone too.
-    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(screen.getByRole("button", { name: "Admin pages" }));
     // No second banner under the site bar.
     expect(screen.queryByRole("banner")).toBeNull();
     const menu = within(document.querySelector<HTMLElement>("[data-admin-bar]")!).getByRole("navigation", { name: "Admin" });

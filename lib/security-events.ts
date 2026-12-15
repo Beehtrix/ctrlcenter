@@ -66,6 +66,9 @@ export const SECURITY_EVENT_KINDS = [
   // account (`detail` names it and says invite or reset), and used.
   "invite.created",
   "invite.used",
+  // An old copy of the config deleted from the Security checklist (#888);
+  // `detail` names the file.
+  "copy.deleted",
 ] as const;
 export type SecurityEventKind = (typeof SECURITY_EVENT_KINDS)[number];
 
@@ -183,6 +186,17 @@ async function ready(): Promise<Store> {
   return store;
 }
 
+// What the log keeps, at each write as at load (#931): the last MAX_EVENTS,
+// none older than KEEP_MS by `now`. At load alone, an install that ran for
+// months without a restart rewrote addresses and browsers older than the
+// retention into the file with every entry.
+function trim(store: Store, now: number): void {
+  const cutoff = now - KEEP_MS;
+  const kept = store.events.filter((e) => e.at >= cutoff);
+  if (kept.length !== store.events.length) store.events.splice(0, store.events.length, ...kept);
+  if (store.events.length > MAX_EVENTS) store.events.splice(0, store.events.length - MAX_EVENTS);
+}
+
 // Rewrite the whole file atomically (temp + rename, mode 0600): at most
 // MAX_EVENTS short lines, and a fold edits the last entry in place.
 function persist(store: Store): Promise<void> {
@@ -259,6 +273,7 @@ export async function recordSecurityEvent(
       last.count = (last.count ?? 1) + 1;
       if (!same) last.addresses = (last.addresses ?? 1) + 1;
       if (last.account !== meta.account) last.manyAccounts = true;
+      trim(store, now);
       await persist(store);
       return last;
     }
@@ -281,7 +296,7 @@ export async function recordSecurityEvent(
     );
   }
   store.events.push(event);
-  if (store.events.length > MAX_EVENTS) store.events.splice(0, store.events.length - MAX_EVENTS);
+  trim(store, now);
   await persist(store);
   return event;
 }

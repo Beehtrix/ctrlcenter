@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  channelKind,
+  channelLabel,
   alertingWidgets,
   channelReady,
   missingFields,
@@ -12,6 +14,20 @@ import { alertChannelSchema, alertsSchema, newInstance, type InstanceOf } from "
 
 const channel = (over: Record<string, unknown>) =>
   alertChannelSchema.parse({ id: "c", type: "webhook", ...over });
+
+// #965: an ntfy or Discord channel brought in from Uptime Kuma was listed
+// as a plain Webhook.
+describe("channelKind", () => {
+  it("names a webhook by the service its format sends to", () => {
+    const hook = (format: string) => alertChannelSchema.parse({ id: "a", type: "webhook", format, url: "https://x.test" });
+    expect(channelKind(hook("ntfy"))).toBe("ntfy");
+    expect(channelKind(hook("discord"))).toBe("Discord");
+    expect(channelKind(hook("slack"))).toBe("Slack");
+    expect(channelKind(hook("generic"))).toBe("Webhook");
+    expect(channelLabel(hook("ntfy"))).toBe("ntfy");
+    expect(channelKind(alertChannelSchema.parse({ id: "b", type: "gotify" }))).toBe("Gotify");
+  });
+});
 
 describe("missingFields / channelReady", () => {
   it("names what each type still needs", () => {

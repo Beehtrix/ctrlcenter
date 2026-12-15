@@ -66,7 +66,8 @@ describe("who can see what (#423)", () => {
   it("asks a visitor kept from what exists to sign in, and offers adding only to an admin", () => {
     expect(emptyNote(null, 5)).toBe("signIn");
     expect(emptyNote(null, 5, true)).toBe("members");
-    expect(emptyNote(null, 0)).toBe("add");
+    // A visitor can't add any, so isn't offered to (#911).
+    expect(emptyNote(null, 0)).toBe("plain");
     expect(emptyNote(ADMIN_VIEW, 0)).toBe("add");
     expect(emptyNote(sam, 3)).toBe("plain");
   });

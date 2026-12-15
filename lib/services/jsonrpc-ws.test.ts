@@ -27,6 +27,18 @@ const answer = (ws: Ws, id: number, result: unknown) => ws.send(JSON.stringify({
 // `fetch` or `WebSocket` (#661). `untouched` runs `fn` as a process where it
 // isn't set yet: touching `WebSocket` sets it, as in Node.
 const DISPATCHER = Symbol.for("undici.globalDispatcher.1");
+// Whether this Node's client takes a limit of its own: 24.17 (undici 7.28)
+// and later do; 24.15 and 24.16, which package.json still allows, don't,
+// and there the handler's check stands alone (#906).
+const CLIENT_LIMIT = (() => {
+  void WebSocket;
+  const g = (globalThis as unknown as Record<PropertyKey, { constructor: new (o: unknown) => { webSocketOptions?: { maxPayloadSize?: number } } }>)[DISPATCHER];
+  try {
+    return new g.constructor({ webSocket: { maxPayloadSize: 1 } }).webSocketOptions?.maxPayloadSize === 1;
+  } catch {
+    return false;
+  }
+})();
 async function untouched<T>(fn: () => Promise<T>): Promise<T> {
   const g = globalThis as unknown as Record<PropertyKey, unknown>;
   const real = g[DISPATCHER];
@@ -124,7 +136,7 @@ describe("openRpc", () => {
   // #624: a server that has the client accept compression can send a small
   // frame that inflates to far more than the cap. The client must stop
   // inflating at the cap, not hand the whole message over to be measured.
-  it("stops a compressed message at the cap, before it is inflated whole", async () => {
+  it.runIf(CLIENT_LIMIT)("stops a compressed message at the cap, before it is inflated whole", async () => {
     const inflated = 64 * 1024 * 1024;
     let sent = 0;
     let peer: Duplex | null = null;
@@ -161,16 +173,20 @@ describe("openRpc", () => {
     expect(sent).toBeLessThan(1024 * 1024);
   });
 
-  it("has the client's own limit in a process nothing has opened a socket or fetched in yet (#661)", async () => {
+  it.runIf(CLIENT_LIMIT)("has the client's own limit in a process nothing has opened a socket or fetched in yet (#661)", async () => {
     vi.resetModules();
     const fresh = await import("./jsonrpc-ws");
     const made = await untouched(async () => fresh.payloadLimit(1234));
     expect(made).toMatchObject({ webSocketOptions: { maxPayloadSize: 1234 } });
   });
 
-  it("looks for the limit again after it couldn't be had (#661)", async () => {
+  it.runIf(CLIENT_LIMIT)("looks for the limit again after it couldn't be had (#661)", async () => {
     expect(await noLimit(async () => payloadLimit(4321))).toBeNull();
     expect(payloadLimit(4321)).toMatchObject({ webSocketOptions: { maxPayloadSize: 4321 } });
+  });
+
+  it.skipIf(CLIENT_LIMIT)("does without the client's limit where this Node has none (#906)", () => {
+    expect(payloadLimit(1234)).toBeNull();
   });
 
   // Without the client's limit, the handler's check stands alone.

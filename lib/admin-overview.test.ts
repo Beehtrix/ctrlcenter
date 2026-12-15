@@ -83,6 +83,10 @@ describe("the Overview (#591)", () => {
     // #666: and why it got no answer, when the check knows.
     const named = buildOverview(facts({ apps: [{ app: app("nas", "NAS"), status: { up: false, status: null, ms: 0, reason: "Name not found" } }] }));
     expect(named.attention[0].detail).toBe("Its last check got no answer: name not found.");
+    // #873: a push check's reason alone, since it asks nothing.
+    const job = { ...app("job", "Backups"), checkType: "push" as const };
+    const late = buildOverview(facts({ apps: [{ app: job, status: { up: false, status: null, ms: 0, untimed: true, reason: "Ping overdue" } }] }));
+    expect(late.attention[0].detail).toBe("Ping overdue.");
   });
 
   it("leaves out an app that is down for maintenance, one never checked, and every app while checks are off", () => {
@@ -165,7 +169,7 @@ describe("the Overview (#591)", () => {
         title: "Nginx Proxy Manager needs attention",
         detail: "A certificate has expired, and 2 proxy hosts are offline.",
         action: "Open Integrations",
-        href: "/admin/integrations",
+        href: "/admin/integrations?show=problems",
       }),
     ]);
     expect(o.stats[1]).toMatchObject({
@@ -200,15 +204,16 @@ describe("the Overview (#591)", () => {
       ["bad", "TrueNAS needs attention", "Pool 'tank' state is DEGRADED. Pool tank is 93% full."],
       ["warn", "qBittorrent is worth a look", "A torrent errored: Big.iso."],
     ]);
-    // Amber isn't unhealthy, as the deck's verdict isn't "Attention needed".
-    // #757: it said "1 of 3 healthy · 3 need a look"; the red and the
-    // amber are counted apart, so they add up.
-    expect(o.stats[1]).toMatchObject({ value: "1 of 3 healthy", detail: "2 need attention, 1 worth a look", level: "bad" });
-    // The red ones, as the Integrations page's Problems filter counts.
-    expect(o.badges.integrations).toEqual({ text: "2 problems", level: "bad" });
+    // Amber doesn't need attention, as the deck's verdict isn't "Attention
+    // needed". #757: it said "1 of 3 healthy · 3 need a look"; the red and
+    // the amber are counted apart, and neither is healthy, so they add up
+    // (#804: "17 of 28 healthy, 11 need attention, 3 worth a look").
+    expect(o.stats[1]).toMatchObject({ value: "0 of 3 healthy", detail: "2 need attention, 1 worth a look", level: "bad" });
+    // Red and amber, as the Integrations page's Problems filter counts.
+    expect(o.badges.integrations).toEqual({ text: "3 problems", level: "bad" });
 
     const amber = buildOverview(facts({ integrations: [{ id: "qb", label: "qBittorrent", error: null, trouble: [{ tone: "warn", message: "A torrent errored: Big.iso" }] }] }));
-    expect(amber.stats[1]).toMatchObject({ value: "1 of 1 healthy", level: "warn" });
+    expect(amber.stats[1]).toMatchObject({ value: "0 of 1 healthy", detail: "qBittorrent: A torrent errored: Big.iso", level: "warn" });
     expect(amber.badges.integrations).toEqual({ text: "1 problem", level: "warn" });
 
     const twoAmber = buildOverview(
@@ -220,7 +225,7 @@ describe("the Overview (#591)", () => {
         ],
       })
     );
-    expect(twoAmber.stats[1]).toMatchObject({ value: "3 of 3 healthy", detail: "2 worth a look", level: "warn" });
+    expect(twoAmber.stats[1]).toMatchObject({ value: "1 of 3 healthy", detail: "2 worth a look", level: "warn" });
   });
 
   // #757: "9 of 15 healthy · 7 need a look" beside a sidebar saying 6.
@@ -237,8 +242,8 @@ describe("the Overview (#591)", () => {
         ],
       })
     );
-    expect(o.stats[1]).toMatchObject({ value: "9 of 15 healthy", detail: "6 need attention, 1 worth a look" });
-    expect(o.badges.integrations).toEqual({ text: "6 problems", level: "bad" });
+    expect(o.stats[1]).toMatchObject({ value: "8 of 15 healthy", detail: "6 need attention, 1 worth a look" });
+    expect(o.badges.integrations).toEqual({ text: "7 problems", level: "bad" });
   });
 
   it("says it is still checking while the integrations' first reading is out", () => {
@@ -368,7 +373,7 @@ describe("the Overview (#591)", () => {
       status: gateway,
     }));
     const folded = buildOverview(facts({ apps: many })).attention;
-    expect(folded.at(-1)).toMatchObject({ id: "checks:more", level: "warn", title: "2 more apps pass on a proxy's error", detail: "App 4 and App 5." });
+    expect(folded.at(-1)).toMatchObject({ id: "checks:warn:more", level: "warn", title: "2 more apps pass on a proxy's error", detail: "App 4 and App 5." });
   });
 
   it("tells its own answers from anything else", () => {
@@ -410,7 +415,7 @@ describe("the Overview folds a long run of one kind (#603)", () => {
     expect(o.attention[7]).toMatchObject({
       title: "7 more integrations aren't working",
       detail: "Service 4, Service 5, Service 6, Service 7 and 3 more.",
-      href: "/admin/integrations",
+      href: "/admin/integrations?show=problems",
     });
     // The counts still count every item: 8 + 10 + 1.
     expect(o.badges.overview).toEqual({ text: "19", level: "bad" });
@@ -428,6 +433,31 @@ describe("the Overview folds a long run of one kind (#603)", () => {
       }));
     const o = buildOverview(facts({ integrations: [...failing(3), ...red(2)] }));
     expect(o.attention.at(-1)).toMatchObject({ id: "integrations:more", title: "2 more integrations need attention", detail: "Red 1 and Red 2." });
+  });
+
+  // #804: what was worth a look sat inside "Needs fixing: 11 more integrations".
+  it("folds what's worth a look apart from what needs fixing, and whole beside it", () => {
+    const answering = (tone: "down" | "warn", n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `${tone}${i + 1}`,
+        label: `${tone === "down" ? "Red" : "Amber"} ${i + 1}`,
+        error: null,
+        trouble: [{ tone, message: tone === "down" ? "A container is unhealthy" : "Indexer Nyaa is unavailable" }],
+      }));
+    const o = buildOverview(facts({ integrations: [...answering("down", 5), ...answering("warn", 5)] }));
+    expect(o.attention.map((a) => [a.id, a.level])).toEqual([
+      ["integration:down1", "bad"],
+      ["integration:down2", "bad"],
+      ["integration:down3", "bad"],
+      ["integrations:more", "bad"],
+      ["integrations:warn:more", "warn"],
+    ]);
+    expect(o.attention[3]).toMatchObject({ title: "2 more integrations need attention", detail: "Red 4 and Red 5." });
+    expect(o.attention[4]).toMatchObject({ title: "5 more integrations are worth a look" });
+    // Without red, what's worth a look keeps its rows.
+    const calm = buildOverview(facts({ integrations: answering("warn", 5) }));
+    expect(calm.attention.map((a) => a.id)).toEqual(["integration:warn1", "integration:warn2", "integration:warn3", "integrations:warn:more"]);
+    expect(o.stats[1]).toMatchObject({ value: "0 of 10 healthy", detail: "5 need attention, 5 worth a look", level: "bad" });
   });
 
   it("doesn't fold one more than it keeps: a fold of one saves nothing", () => {

@@ -5,7 +5,10 @@
 import {
   ACCOUNT_MARK_KEY,
   ACCOUNT_PREF_KEYS,
+  DASHBOARD_KEYS,
+  OWN_PREFS_KEY,
   PENDING_KEY,
+  VISITOR_KEY,
   type AccountPrefs,
   type AccountPrefsBoot,
 } from "./account-prefs-keys";
@@ -41,47 +44,70 @@ export function writeLocalPrefs(values: AccountPrefs): void {
   }
 }
 
-export function markAccount(id: string): void {
-  try {
-    window.localStorage.setItem(ACCOUNT_MARK_KEY, id);
-  } catch {
-    // ignore
-  }
-}
-
 // The keys this browser changed for `id` that the account hasn't confirmed
-// (#654), kept across a reload.
-export function readPending(id: string): string[] {
+// (#654), kept across a reload, with what the account held for each when it
+// was changed here (#1024): if the account holds something else by the next
+// load, that's newer, from elsewhere, and it wins.
+type PendingRecord = { keys: string[]; base: Record<string, string | null> };
+
+function readPendingRecord(id: string): PendingRecord {
   try {
-    const p = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "null") as { id?: unknown; keys?: unknown } | null;
-    return p && p.id === id && Array.isArray(p.keys) ? p.keys.filter((k): k is string => typeof k === "string") : [];
+    const p = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "null") as { id?: unknown; keys?: unknown; base?: unknown } | null;
+    if (!p || p.id !== id || !Array.isArray(p.keys)) return { keys: [], base: {} };
+    const keys = p.keys.filter((k): k is string => typeof k === "string");
+    const base: Record<string, string | null> = {};
+    if (p.base && typeof p.base === "object") {
+      for (const [k, v] of Object.entries(p.base as Record<string, unknown>)) {
+        if (keys.includes(k) && (typeof v === "string" || v === null)) base[k] = v;
+      }
+    }
+    return { keys, base };
   } catch {
-    return [];
+    return { keys: [], base: {} };
   }
 }
 
-function writePending(id: string, keys: string[]): void {
+export function readPending(id: string): string[] {
+  return readPendingRecord(id).keys;
+}
+
+function writePending(id: string, keys: string[], base: Record<string, string | null> = readPendingRecord(id).base): void {
   try {
     if (keys.length === 0) window.localStorage.removeItem(PENDING_KEY);
-    else window.localStorage.setItem(PENDING_KEY, JSON.stringify({ id, keys }));
+    else {
+      const kept = Object.fromEntries(Object.entries(base).filter(([k]) => keys.includes(k)));
+      window.localStorage.setItem(PENDING_KEY, JSON.stringify({ id, keys, base: kept }));
+    }
   } catch {
     // ignore
   }
 }
 
-export function addPending(id: string, keys: string[]): void {
+// `keys` changed here, from what the account held as far as this page knew
+// (`held`). A key already waiting keeps what it was first changed from.
+export function addPending(id: string, keys: string[], held: AccountPrefs): void {
   if (keys.length === 0) return;
-  writePending(id, [...new Set([...readPending(id), ...keys])]);
+  const p = readPendingRecord(id);
+  const base = { ...p.base };
+  for (const k of keys) {
+    if (!p.keys.includes(k)) base[k] = held[k as keyof AccountPrefs] ?? null;
+  }
+  writePending(id, [...new Set([...p.keys, ...keys])], base);
 }
 
 // The keys the account now holds as this browser has them: confirmed, unless
-// they changed again while the send was out.
+// they changed again while the send was out, when what was sent is what the
+// account holds now.
 export function settlePending(id: string, sent: Record<string, string | null>): void {
   const now = readLocalPrefs();
   const confirmed = (k: string) => k in sent && (sent[k] ?? undefined) === now[k as keyof AccountPrefs];
+  const p = readPendingRecord(id);
+  const base = { ...p.base };
+  for (const k of Object.keys(sent)) base[k] = sent[k];
   writePending(
     id,
-    readPending(id).filter((k) => !confirmed(k))
+    p.keys.filter((k) => !confirmed(k)),
+    base
   );
 }
 
@@ -102,40 +128,81 @@ export function prefsDiff(from: AccountPrefs, to: AccountPrefs): Record<string, 
   return out;
 }
 
-// The favorites of two copies together, the account's first (#637: "add
-// this browser's favorites to yours").
-export function mergeFavorites(account: string | undefined, browser: string | undefined): string | undefined {
-  const list = (s: string | undefined): string[] => {
-    try {
-      const a: unknown = s ? JSON.parse(s) : [];
-      return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
-  };
-  const merged = [...new Set([...list(account), ...list(browser)])];
-  return merged.length ? JSON.stringify(merged) : account;
-}
-
-export type SendResult = "ok" | "too-large" | "failed";
+// "signed-out": the session this page had is over (#1022), so nothing goes
+// until the account signs in again.
+export type SendResult = "ok" | "too-large" | "failed" | "signed-out";
 
 export async function sendPrefs(
   method: "PUT" | "PATCH",
   values: Record<string, string | null>,
-  opts: { keepalive?: boolean } = {}
-): Promise<{ result: SendResult; message?: string }> {
+  opts: { keepalive?: boolean; base?: Record<string, string | null> } = {}
+): Promise<{ result: SendResult; message?: string; conflicts?: Record<string, string | null> }> {
   try {
+    const base = opts.base && Object.keys(opts.base).length > 0 ? opts.base : undefined;
     const res = await fetch("/api/account/prefs", {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values }),
+      body: JSON.stringify(base ? { values, base } : { values }),
       keepalive: opts.keepalive,
     });
-    if (res.ok) return { result: "ok" };
+    if (res.ok) {
+      // Saved only when the account says so: a sign-in proxy whose session
+      // lapsed answers with its own page, which isn't (#1022).
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; conflicts?: Record<string, string | null> } | null;
+      if (res.redirected || body?.ok !== true) return { result: "failed" };
+      return { result: "ok", conflicts: body.conflicts && typeof body.conflicts === "object" ? body.conflicts : undefined };
+    }
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    return { result: res.status === 413 ? "too-large" : "failed", message: body?.error };
+    // A 413 the account didn't send is a proxy's own limit on a request
+    // (#1060), not the account being full.
+    const message =
+      res.status === 413 && !body?.error
+        ? "It was refused as too big on its way to your account: a proxy in front of CtrlCenter limits what a request can carry."
+        : body?.error;
+    return { result: res.status === 413 ? "too-large" : res.status === 401 ? "signed-out" : "failed", message };
   } catch {
     return { result: "failed" };
+  }
+}
+
+// What the account held for each of `keys` when it was changed here, where
+// that's known (#1024).
+export function pendingBase(id: string, keys: string[]): Record<string, string | null> {
+  const { base } = readPendingRecord(id);
+  return Object.fromEntries(Object.entries(base).filter(([k]) => keys.includes(k)));
+}
+
+// A value the account refused as more than it keeps (#1023), remembered by
+// this browser, so it isn't sent again with every page load (#1053), and
+// the message isn't shown again, until the value changes.
+const REFUSED_KEY = "ctrlcenter:prefs-too-large";
+export type Refused = { id: string; key: string; hash: string; message: string };
+
+// A short fingerprint of a value, to know it again without keeping it twice.
+export function fingerprint(v: string | null): string {
+  if (v === null) return "null";
+  let h = 5381;
+  for (let i = 0; i < v.length; i++) h = ((h << 5) + h + v.charCodeAt(i)) | 0;
+  return `${v.length}:${(h >>> 0).toString(36)}`;
+}
+
+export function readRefused(id: string): Refused | null {
+  try {
+    const r = JSON.parse(window.localStorage.getItem(REFUSED_KEY) ?? "null") as Partial<Refused> | null;
+    return r && r.id === id && typeof r.key === "string" && typeof r.hash === "string" && typeof r.message === "string"
+      ? (r as Refused)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeRefused(r: Refused | null): void {
+  try {
+    if (r) window.localStorage.setItem(REFUSED_KEY, JSON.stringify(r));
+    else window.localStorage.removeItem(REFUSED_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -153,4 +220,94 @@ export function registerPrefsFlush(f: (() => Promise<SendResult>) | null): void 
 export async function flushAccountPrefs(): Promise<FlushResult> {
   if (!flusher) return "inactive";
   return flusher().catch((): SendResult => "failed");
+}
+
+// Whether this browser keeps its own choices for this account instead of
+// following it (#1020).
+export function keepsOwnPrefs(accountId: string): boolean {
+  try {
+    return window.localStorage.getItem(OWN_PREFS_KEY) === accountId;
+  } catch {
+    return false;
+  }
+}
+
+// What of `values` a page that syncs `accountId` may send now (#1020): all
+// of it while it follows the account; only the dashboard, which follows the
+// account either way, while it keeps its own look and settings, or once it
+// has switched since the page loaded, here or in another tab, so a page on
+// its way out can't send one look over the other.
+export function sendable(accountId: string, keepsOwn: boolean, values: AccountPrefs): AccountPrefs {
+  return keepsOwn || keepsOwnPrefs(accountId) ? dashboardOf(values) : values;
+}
+
+export function dashboardOf(values: AccountPrefs): AccountPrefs {
+  const out: AccountPrefs = {};
+  for (const k of DASHBOARD_KEYS) if (typeof values[k] === "string") out[k] = values[k];
+  return out;
+}
+
+function readStash(): AccountPrefs {
+  try {
+    const o: unknown = JSON.parse(window.localStorage.getItem(VISITOR_KEY) ?? "null");
+    return o && typeof o === "object" ? (o as AccountPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+// This browser keeps its own look and settings for the account from now on
+// (#1020): what was changed here goes to the account first; then the ones
+// this browser shows signed out come back (the site's, if it had none),
+// the dashboard staying the account's, and the page loads again to show
+// them. From the moment it switches, no page here sends this browser's
+// look to the account. Answers "failed" and changes nothing when the
+// account couldn't be reached, so nothing made here is lost.
+export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "failed"> {
+  const sent = await flushAccountPrefs();
+  if (sent === "failed" || sent === "signed-out") return "failed";
+  try {
+    const store = window.localStorage;
+    // Only a copy marked as the account's is put away: unmarked (the
+    // account's couldn't be read when the page loaded), what's here is
+    // this browser's own, and the next load sorts it out.
+    const theirs = store.getItem(ACCOUNT_MARK_KEY) === accountId;
+    store.setItem(OWN_PREFS_KEY, accountId);
+    if (theirs) {
+      const stash = readStash();
+      store.setItem(VISITOR_KEY, JSON.stringify(stash));
+      const own = { ...stash };
+      for (const k of DASHBOARD_KEYS) delete own[k];
+      writeLocalPrefs({ ...own, ...dashboardOf(readLocalPrefs()) });
+    }
+    // A dashboard change the account hasn't confirmed still goes.
+    writePending(
+      accountId,
+      readPending(accountId).filter((k) => (DASHBOARD_KEYS as readonly string[]).includes(k))
+    );
+  } catch {
+    return "failed";
+  }
+  window.location.reload();
+  return "ok";
+}
+
+// Follow the account here again (#1020): a dashboard change still to send
+// goes first; this browser's look and settings, as they are now, are kept
+// aside for when it signs out, with its own dashboard; and on the next load
+// the account's come back (or, with none kept, this browser's become its).
+export async function followAccountPrefs(): Promise<"ok" | "failed"> {
+  const sent = await flushAccountPrefs();
+  if (sent === "failed" || sent === "signed-out") return "failed";
+  try {
+    const store = window.localStorage;
+    const own = readLocalPrefs();
+    for (const k of DASHBOARD_KEYS) delete own[k];
+    store.setItem(VISITOR_KEY, JSON.stringify({ ...own, ...dashboardOf(readStash()) }));
+    store.removeItem(OWN_PREFS_KEY);
+  } catch {
+    return "failed";
+  }
+  window.location.reload();
+  return "ok";
 }

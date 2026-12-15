@@ -14,27 +14,55 @@ export function Accounts() {
           <strong>/login</strong>): the username <strong>admin</strong> and
           the password, or an account&apos;s own name.
         </P>
+        <P>
+          The <Code>ADMIN_PASSWORD</Code> from your <Code>.env</Code> file is
+          only a starting point. Set your own password under{" "}
+          <A href="/account?section=sign-in">My account → Sign-in</A>: it is
+          stored with the app and can be changed there without a restart,
+          and from then on <Code>ADMIN_PASSWORD</Code> no longer signs you in.
+        </P>
       </Part>
       <Part title="Accounts and groups">
         <P>
           <strong>Admin → Accounts &amp; groups</strong> adds more accounts: an{" "}
           <em>admin</em> runs this portal, a <em>member</em> signs in to see the boards, apps
-          and bookmarks shared with them. <strong>Add account</strong>{" "}
+          and bookmarks shared with them. <strong>New account</strong>{" "}
           makes an <strong>invite link</strong> by default: you pass it on,
           and the person chooses their own password from it. It works once,
           for 72 hours, and is shown once. (You can set a first password to
           hand over instead.) A new account&apos;s first sign-in leads it
           through a few quick steps: its own password, when you set the
           first one; a look; the apps it uses; and a passkey, where one can
-          work. A second factor you require comes before them. Press an
+          work. One you gave no display name is asked for one at the end,
+          for its greeting. A second factor you require comes before them. Press an
           account and it opens in place:{" "}
           <strong>Profile</strong> for its name, role and groups;{" "}
+          <strong>What they see</strong> for the boards it can open and the
+          apps and bookmarks it gets under each heading, naming the boards,
+          apps and bookmarks hidden from it and who each is for instead;{" "}
           <strong>Sign-in</strong> to send a reset link, require two-factor,
           turn off a lost authenticator or remove a lost passkey; and{" "}
           <strong>Sessions &amp; tokens</strong> to sign it out or revoke a
           token. Every account, admins included, keeps its own display name,
           password, second factor, passkeys, sessions and tokens under{" "}
           <strong>My account</strong> (in the menus).
+        </P>
+        <P>
+          <strong>View as</strong>, under a member&apos;s{" "}
+          <strong>What they see</strong> or in its row&apos;s menu, opens
+          their home board as they see it, with a bar across the top naming
+          them, their other boards and pages, and <strong>Done</strong> to
+          come back. Their status, weather and calendar pages, and the links
+          to them on a board, stay in View as too. On a phone their bottom
+          bar is there, with Home, Menu, Search and Status, and its search
+          finds what theirs would: their apps, bookmarks, boards and pages.
+          On a larger screen, <strong>Search</strong> in the bar, or Ctrl K,
+          opens the same search.
+          It is read-only and only for you: nothing there can be changed,
+          and it leaves out what is theirs alone: the start board, My board,
+          their favorites (the card says so in its place) and the apps and
+          cards they hid. The look, and the time and the
+          weather&apos;s place, are your own browser&apos;s.
         </P>
         <P>
           Under <strong>Groups</strong> on the same page you keep the list of
@@ -114,6 +142,21 @@ export function Security() {
           putting the portal on a public port; they are also logged when the
           server starts.
         </P>
+        <P>
+          An old copy of the config beside it that still holds credentials
+          in plain text gets a row of its own: <Code>config.yaml.bak</Code>,
+          kept from before the last import, or{" "}
+          <Code>config.v2.bak.yaml</Code>, kept from the upgrade to 3.0.
+          Encrypting the stored credentials covers <Code>config.yaml</Code>{" "}
+          alone, and a copy of the config folder carries the others. The row
+          says when the copy was kept and whether it holds a two-factor
+          secret, which wants turning off and on again if anyone may have had
+          a copy. <strong>Delete</strong> on the row deletes that file, after
+          asking, and confirming it&apos;s you if you haven&apos;t lately; a
+          copy that can&apos;t be read gets a row too. Nothing else deletes
+          one, though an import replaces <Code>config.yaml.bak</Code>. Keep
+          it if you may go back to the version it came from.
+        </P>
       </Part>
       <Part title="Recent activity">
         <P>
@@ -131,7 +174,8 @@ export function Security() {
         <P>
           <strong>Stored credentials</strong> — the passwords, keys and
           tokens kept for integrations, alert channels, inbound webhooks,
-          API widgets and calendars, and each account&apos;s two-factor
+          API widgets and calendars, each push check&apos;s token, each
+          calendar&apos;s address, and each account&apos;s two-factor
           secret — are
           encrypted in <Code>config.yaml</Code>, so a copy of the file on its
           own gives none of them away. The key is <Code>CONFIG_KEY</Code> when
@@ -267,7 +311,10 @@ export function Backup() {
             <Code>docker.yaml</Code> with a <Code>host</Code> and{" "}
             <Code>port</Code> becomes a Docker integration; one reached
             through a <Code>socket</Code> on Homepage&apos;s machine stays
-            behind, since CtrlCenter&apos;s container can&apos;t reach it. A key written as{" "}
+            behind, since CtrlCenter&apos;s container can&apos;t reach it, and
+            so does one without its port, each with a link to connect it by
+            hand. One Homepage reached with TLS certificates comes unpicked:
+            CtrlCenter reads Docker without them. A key written as{" "}
             <Code>{"{{HOMEPAGE_VAR_NAME}}"}</Code> comes in as{" "}
             <Code>{"${HOMEPAGE_VAR_NAME}"}</Code>: give CtrlCenter&apos;s
             container the same variable. Homepage&apos;s information widgets
@@ -293,6 +340,22 @@ export function Backup() {
             its title.
           </li>
           <li>
+            <strong>Flame</strong>: it has no export, so choose its database,{" "}
+            <Code>db.sqlite</Code> in its <Code>data</Code> folder, or a zip
+            of the whole folder to bring the icons you uploaded to it too.
+            Apps come in, in Flame&apos;s order, in a group called{" "}
+            <em>Apps</em>, with their descriptions as subtitles, and each
+            category becomes a group with its bookmarks in it. When the home
+            page doesn&apos;t show that group, the preview offers an
+            Applications card for it. An address Flame kept without{" "}
+            <Code>http://</Code> gets it. Flame&apos;s own icons are Material
+            Design&apos;s, so they&apos;re matched by each item&apos;s name
+            instead. Everything comes in for members, as every import does,
+            unless you tick <strong>Show them to everyone</strong>: then what
+            Flame showed to everyone is shown to everyone here too. Flame&apos;s
+            settings (weather, search, theme) stay behind.
+          </li>
+          <li>
             <strong>A browser&apos;s bookmarks</strong>: the HTML file
             Chrome, Firefox, Safari or Edge exports. Each web link comes in
             under the folder it was in, up to 1,000 at a time.
@@ -302,8 +365,10 @@ export function Backup() {
             exports. HTTP, keyword, JSON query, port, ping and DNS monitors
             become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
-            shown in the preview, in the group Kuma had them in (or{" "}
-            <em>Uptime Kuma</em>). They come in as checks alone, with{" "}
+            shown in the preview, which says where one can&apos;t come as it
+            was: a redirect Kuma followed counts as up, and an interval under
+            a minute is a minute. They come in the group Kuma had them in (or{" "}
+            <em>Uptime Kuma</em>), as checks alone, with{" "}
             <strong>On boards</strong> off, so a router&apos;s ping doesn&apos;t
             become a tile; turn it on for any you want on a board. A monitor
             for an app you already have, or one another file brings, by its
@@ -337,7 +402,10 @@ export function Upgrading() {
         <P>
           CtrlCenter is under the MIT licence. The packages and fonts it
           ships, each with its own licence, are listed in its{" "}
-          <A href="/third-party-notices.txt">third-party notices</A>; in the
+          <A href="/third-party-notices.txt" external>
+            third-party notices
+          </A>{" "}
+          (a long text file, in a new tab); in the
           image they&apos;re followed by Node.js and the Alpine Linux packages
           it&apos;s built on, with where each one&apos;s source is.
         </P>

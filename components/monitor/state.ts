@@ -14,7 +14,7 @@ export { serviceState, type ServiceState } from "@/lib/monitor-state";
 // means the same thing everywhere.
 export const STATE_DOT: Record<ServiceState, string> = {
   live: "bg-status-up",
-  stale: "bg-status-warning",
+  stale: "bg-status-warning-mark",
   unreachable: "bg-status-down",
   disabled: "bg-fg/25",
   unconfigured: "border border-dashed border-fg/30",

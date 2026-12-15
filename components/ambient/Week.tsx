@@ -28,8 +28,15 @@ import { WEEK_ID, pageAt, useTurn, useWall } from "./turns";
 // settles by itself, and past FIT_STEPS_MOST the week stays as it is.
 const FIT_STEPS_MOST = 30;
 
-function useFit(list: RefObject<HTMLElement | null>, key: string, counts: number[], large: boolean): WeekFit {
-  const [state, setState] = useState<WeekFit & { key: string; round: number; steps: number }>(() => ({ ...weekAtMost(counts.length), key, round: 0, steps: 0 }));
+// In a column, a name breaks between its words, and a word only where it's
+// wider than the column: hyphenated, so the words that would fit on a line
+// of their own aren't (#947: "Quarterly res-idents' asso-ciation", with
+// room for each). Which names have such a word is measured first, once for
+// each week and each size of its box (`long`, their events' `data-event`).
+type Fitting = WeekFit & { key: string; round: number; steps: number; long?: readonly string[] };
+
+function useFit(list: RefObject<HTMLElement | null>, key: string, counts: number[], large: boolean): WeekFit & { long?: readonly string[] } {
+  const [state, setState] = useState<Fitting>(() => ({ ...weekAtMost(counts.length), key, round: 0, steps: 0 }));
   // A different week starts again from the most.
   if (state.key !== key) setState({ ...weekAtMost(counts.length), key, round: state.round, steps: 0 });
   useLayoutEffect(() => {
@@ -39,6 +46,12 @@ function useFit(list: RefObject<HTMLElement | null>, key: string, counts: number
       // On its side each day is a column with a box of its own. Upright,
       // and wherever it can't be told, the days are rows that share one.
       const across = getComputedStyle(el).display === "grid";
+      if (across && state.long === undefined) {
+        // Unhyphenated, a word wider than its column runs past its side.
+        const long = [...el.querySelectorAll<HTMLElement>("[data-event]")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.dataset.event ?? "");
+        setState({ ...state, long, steps: state.steps + 1 });
+        return;
+      }
       const box = el.getBoundingClientRect();
       const days = [...el.children];
       const over = across ? days.map((day) => (day.lastElementChild?.getBoundingClientRect().bottom ?? 0) > box.bottom + 1) : counts.map(() => el.scrollHeight > el.clientHeight + 1);
@@ -54,7 +67,7 @@ function useFit(list: RefObject<HTMLElement | null>, key: string, counts: number
         });
       }
       const next = refitWeek(state, { counts, over, room, across, large });
-      if (next) setState({ ...next, key, round: state.round, steps: state.steps + 1 });
+      if (next) setState({ ...next, key, round: state.round, steps: state.steps + 1, long: state.long });
     };
     fit();
     // `counts` is told by the key.
@@ -115,7 +128,17 @@ const NAME_LINES = ["", "wall-tall:truncate", "wall-tall:line-clamp-2", "wall-ta
 // between them. A row of one line stays a row, its name cut beside its
 // time: a clamp of one would push a name that doesn't fit beside the time
 // onto the line it hides, leaving only "8 AM…".
-const EVENT_LINES = ["", "", "wall-wide:line-clamp-2", "wall-wide:line-clamp-3", "wall-wide:line-clamp-4", "wall-wide:line-clamp-5"];
+const EVENT_LINES = [
+  "",
+  "",
+  "wall-wide:line-clamp-2",
+  "wall-wide:line-clamp-3",
+  "wall-wide:line-clamp-4",
+  "wall-wide:line-clamp-5",
+  "wall-wide:line-clamp-6",
+  "wall-wide:line-clamp-7",
+  "wall-wide:line-clamp-8",
+];
 
 // Every size inside is in ems of the list's own, so one class sets how
 // large the week reads: larger when it has the stage to itself. Upright,
@@ -227,7 +250,7 @@ export default function Week({
   forecast,
   current,
   large = false,
-  reading = false,
+  reading: what = null,
   held = false,
   fill = false,
 }: {
@@ -241,17 +264,22 @@ export default function Week({
   large?: boolean;
   // Its calendar hasn't answered yet: it says so, where today's events will
   // be, and stands as tall as an ordinary week (#904: it kept the most a
-  // week could take, half the screen, with one small line in it).
-  reading?: boolean;
-  // Its events are in, and until the next turn its box is as tall as it
-  // stood without them: it's fitted again when that's let go.
+  // week could take, half the screen, with one small line in it). What's
+  // being read: "the calendar", or "one of the calendars" where the others
+  // have answered, whose events it lists meanwhile (#903).
+  reading?: string | null;
+  // Its events are in, and its box is as tall as it stood without them
+  // (#926): it's fitted to that, and again if that's let go.
   held?: boolean;
   // A week of weather with the whole stage: its days fill it.
   fill?: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
+  const reading = what !== null;
   const counts = days.map((d) => d.events.length);
-  const fit = useFit(list, `${large}|${held}|${fill}|${current ? 1 : 0}|${days.map((d) => `${d.iso}:${d.events.length}:${forecast.has(d.iso) ? 1 : 0}`).join()}`, counts, large);
+  // Fitted anew for other events, or other names: what's long isn't the same.
+  const names = days.map((d) => d.events.map((e) => e.summary).join("\n")).join("\n\n");
+  const fit = useFit(list, `${large}|${held}|${fill}|${current ? 1 : 0}|${days.map((d) => `${d.iso}:${d.events.length}:${forecast.has(d.iso) ? 1 : 0}`).join()}|${names}`, counts, large);
   // Each day's events a page at a time, as many to a page as to any other.
   const pages = days.map((day, i) => evenPages(day.events.length, fit.days[i]?.listed ?? AMBIENT_DAY_LISTED));
   // The days turn together, each through its own; the stage keeps the week
@@ -307,8 +335,16 @@ export default function Week({
         {days.map((day, i) => {
           const weather = forecast.get(day.iso);
           const now = i === 0 && !weather ? current : undefined;
-          // Today stands out; the days after it are ruled apart.
-          const frame = i === 0 ? "rounded-[0.7em] bg-fg/[0.06]" : i === 1 ? "" : "border-t wall-wide:border-t-0 wall-wide:border-l";
+          // Today stands out; the days after it are ruled apart. In columns
+          // every day has the rule's width, seen or not, so each is as wide
+          // as the next (#947: "Appointment 25" broke in the five ruled
+          // columns and not in the first two, a pixel wider).
+          const frame =
+            i === 0
+              ? "rounded-[0.7em] bg-fg/[0.06] wall-wide:border-l wall-wide:border-transparent"
+              : i === 1
+                ? "wall-wide:border-l wall-wide:border-transparent"
+                : "border-t wall-wide:border-t-0 wall-wide:border-l";
           if (fill) return <WeatherDay key={day.iso} day={day} today={i === 0} weather={weather} now={now} frame={frame} />;
           const lines = fit.days[i]?.lines ?? 3;
           const turns = wall && pages[i].length > 1;
@@ -386,13 +422,17 @@ export default function Week({
                           // starts where the others do (#892).
                           <li
                             key={n}
-                            data-event
+                            data-event={`${i}:${from + n}`}
                             className={`flex gap-[0.7em] ${EVENT_LINES[lines]} ${e.time ? "" : "-ml-[calc(0.32em+2px)] border-l-2 border-[var(--accent-from)] pl-[0.32em]"}`}
                           >
                             <span className={`w-[4.4em] shrink-0 whitespace-nowrap text-ink-60 tabular-nums wall-wide:mr-[0.4em] wall-wide:w-auto wall-wide:text-[0.88em] ${e.time ? "" : "wall-wide:sr-only"}`}>
                               {e.time || "All day"}
                             </span>{" "}
-                            <span className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 wall-wide:hyphens-auto ${NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}>{e.summary}</span>
+                            <span
+                              className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 ${fit.long?.includes(`${i}:${from + n}`) ? "wall-wide:hyphens-auto" : "wall-wide:[overflow-wrap:normal]"} ${NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}
+                            >
+                              {e.summary}
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -412,7 +452,7 @@ export default function Week({
                 // Said where today's events will be, with the room a column's
                 // take under it (READING_ROOM, above).
                 <p data-ambient-reading className="min-w-0 flex-1 leading-snug text-ink-60 wall-wide:min-h-[4.425em] wall-wide:flex-none">
-                  Reading the calendar…
+                  Reading {what}…
                 </p>
               )}
             </li>

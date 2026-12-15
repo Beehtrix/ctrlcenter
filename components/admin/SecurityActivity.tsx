@@ -27,7 +27,8 @@ const LABEL: Record<SecurityEventKind, string> = {
   "session.moved": "Session used from a new address",
   "secret.revealed": "Revealed a stored secret",
   "export.secrets": "Exported with secrets",
-  "integration.changed": "Integration address or credentials changed",
+  // Adding one is logged so too (#916).
+  "integration.changed": "Integration connected, or its address or credentials changed",
   "channel.changed": "Alert channel address or credentials changed",
   "actions.enabled": "Dashboard actions turned on",
   action: "Dashboard action",
@@ -47,6 +48,7 @@ const LABEL: Record<SecurityEventKind, string> = {
   "passkey.removed": "Passkey removed",
   "invite.created": "One-time sign-in link made",
   "invite.used": "Password chosen from a one-time link",
+  "copy.deleted": "Old config copy deleted",
 };
 
 // The entries that mean something went wrong, or that reshape the account.

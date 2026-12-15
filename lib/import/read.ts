@@ -7,9 +7,10 @@ import { readHomepage, readHomepageDocker } from "./homepage";
 import { readDashy, readHeimdall, readHomer } from "./dashboards";
 import { readBookmarksHtml } from "./bookmarks-html";
 import { readUptimeKuma } from "./uptime-kuma";
-import { MAX_GROUPS } from "../schema/groups";
+import { FLAME_APPS, openFlame, readFlame } from "./flame";
+import { MAX_GROUPS, MAX_GROUP_NAME } from "../schema/groups";
 import { MAX_INTEGRATIONS } from "../schema/integrations";
-import { sameAddress, type ReadContext } from "./common";
+import { hostOf, sameAddress, type ReadContext } from "./common";
 import { SERVICE_META } from "../services/ids";
 import { CHECK_TYPES } from "../status";
 import {
@@ -19,7 +20,10 @@ import {
   MAX_IMPORT_INTEGRATIONS,
   emptyItems,
   cardGroups,
+  IMPORTED_ICON,
+  MAX_IMPORT_BINARY_BYTES,
   type ImportFile,
+  type ImportFileRead,
   type ImportCheck,
   type ImportedApp,
   type ImportItems,
@@ -28,8 +32,9 @@ import {
 
 // A reader: what the parsed file is and holds, or null when it isn't its
 // source's. `raw` is the file's text, for the formats that aren't JSON or
-// YAML.
-type Reader = (doc: unknown, ctx: ReadContext, raw: string) => { as: string; items: ImportItems } | null;
+// YAML. `notes`: what the admin should know about the file as a whole, said
+// once rather than on every row.
+type Reader = (doc: unknown, ctx: ReadContext, raw: string) => { as: string; items: ImportItems; notes?: string[] } | null;
 // Each recognises its own by a shape the others don't share.
 const READERS: Reader[] = [
   (doc, ctx) => readUptimeKuma(doc, ctx),
@@ -45,21 +50,85 @@ const READERS: Reader[] = [
 // starts out: YAML reads it as nothing at all.
 const EMPTY = Symbol("empty");
 
-function parse(text: string): unknown {
+// A file that's JSON or YAML but breaks somewhere, and why.
+class Unreadable {
+  constructor(readonly why: string) {}
+}
+
+function parse(name: string, text: string): unknown {
   const t = text.trim();
   if (t === "") return EMPTY;
   if (t.startsWith("<")) return null;
+  // As it stands, so a line is counted as the file counts it; JSON allows
+  // no byte-order mark.
+  const src = text.replace(/^\uFEFF/, "");
+  let json: unknown;
   try {
-    return JSON.parse(t);
-  } catch {
+    return JSON.parse(src);
+  } catch (e) {
     // Not JSON: YAML, of which JSON is a part.
+    json = e;
   }
   try {
-    return YAML.load(t) ?? EMPTY;
-  } catch {
-    return undefined;
+    return YAML.load(src) ?? EMPTY;
+  } catch (e) {
+    return new Unreadable(unreadable(name, src, json, e));
   }
 }
+
+const lineAt = (text: string, at: number) => text.slice(0, at).split("\n").length;
+const sentence = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/[.\s]+$/, "")}`;
+
+// Whether a file is JSON or YAML that breaks, as far as its name or its
+// look says: a file with another extension, or one that looks like neither
+// (a PDF, an INI file), is neither, not broken JSON or YAML.
+function kindOf(name: string, text: string): "json" | "yaml" | null {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1].toLowerCase();
+  if (ext === "json") return "json";
+  if (ext === "yaml" || ext === "yml") return "yaml";
+  // Pasted text, or a .txt: by how it starts and its lines.
+  if (ext !== undefined && ext !== "txt") return null;
+  if (/^\s*(\{|\[\s*([[{"\]\d-]|true|false|null))/.test(text)) return "json";
+  const lines = text.split("\n").filter((l) => l.trim() && !/^\s*#/.test(l));
+  return lines.some((l) => /^\s*-(\s|$)|^\s*["']?[A-Za-z0-9_][^:#=]*["']?:(\s|$)/.test(l)) ? "yaml" : null;
+}
+
+// Where a file that's JSON or YAML, but not as it stands, breaks, and why
+// (#900, #874): it was "not JSON, YAML or a bookmark file", which sent the
+// admin looking for another file rather than the line to mend. One that ends
+// too soon was most likely cut off.
+function unreadable(name: string, text: string, json: unknown, yaml: unknown): string {
+  const kind = kindOf(name, text);
+  if (kind === "json") {
+    const m = json instanceof Error ? json.message : "";
+    const at = Number(/at position (\d+)/.exec(m)?.[1] ?? NaN);
+    if (/end of JSON input/i.test(m) || at >= text.trimEnd().length) return "It's JSON, but it ends too soon: it may have been cut off.";
+    const line = Number(/\(line (\d+) column \d+\)/.exec(m)?.[1] ?? NaN) || (Number.isFinite(at) ? lineAt(text, at) : null);
+    const why = sentence(m.replace(/\s+(?:in|after) JSON at position[\s\S]*$/, "").replace(/,\s*"[\s\S]*is not valid JSON$/, ""));
+    if (!why) return "It's JSON, but it can't be read.";
+    return line ? `It's JSON, but line ${line} can't be read: ${why}.` : `It's JSON, but it can't be read: ${why}.`;
+  }
+  if (kind === "yaml") {
+    const y = yaml as { reason?: unknown; mark?: { line?: unknown } };
+    const line = typeof y?.mark?.line === "number" ? y.mark.line + 1 : null;
+    const reason = typeof y?.reason === "string" ? sentence(y.reason) : "";
+    if (line === null || !reason) return "It's YAML, but it can't be read.";
+    return `It's YAML, but line ${line} can't be read: ${reason}.`;
+  }
+  return "It isn't JSON, YAML or a bookmark file.";
+}
+
+// A file's notes for the groups whose names were cut to fit (#900).
+function cutGroupsNote(cut: Set<string>): string[] {
+  const names = [...cut];
+  if (names.length === 0) return [];
+  const listed = names.slice(0, 3).map((n) => `“${n}”`).join(", ");
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  return [`A group's name is ${MAX_GROUP_NAME} characters at most, so ${names.length === 1 ? "one is" : `${names.length} are`} cut short: ${listed}${more}.`];
+}
+
+const isEmpty = (items: ImportItems) =>
+  items.apps.length + items.bookmarks.length + items.integrations.length + items.channels.length + items.skipped.length === 0;
 
 // What's there already, to mark the items like it. `groups`: the groups'
 // names, to tell which an import would add.
@@ -91,28 +160,57 @@ const channelKey = (c: { type: string; url?: string; token?: string; chatId?: st
 export function readImport(files: ImportFile[], ctx: ReadContext, have: Existing): ImportPreview {
   const all = emptyItems();
   const homepageApps = new Set<ImportedApp>();
-  const read = files.map((f) => {
-    const doc = parse(f.text);
-    if (doc === undefined) return { name: f.name, as: null, error: "It isn't JSON, YAML or a bookmark file." };
+  const icons: Record<string, string> = {};
+  // Flame's apps' group, for the offer of a card on the home page (#756).
+  let cardFor: string | undefined;
+  const add = (items: ImportItems) => {
+    all.apps.push(...items.apps);
+    all.bookmarks.push(...items.bookmarks);
+    all.integrations.push(...items.integrations);
+    all.channels.push(...items.channels);
+    all.skipped.push(...items.skipped);
+  };
+  const read = files.map((f): ImportFileRead => {
+    // A file that isn't text: a Flame database, or a zip of its folder (#756).
+    if (f.data !== undefined) {
+      const bytes = Buffer.from(f.data, "base64");
+      if (bytes.length > MAX_IMPORT_BINARY_BYTES) return { name: f.name, as: null, error: `It's too big to import: ${MAX_IMPORT_BINARY_BYTES / 1024 / 1024} MB at most.` };
+      const opened = openFlame(bytes);
+      if (!opened) return { name: f.name, as: null, error: "It isn't a file CtrlCenter can import." };
+      if ("error" in opened) return { name: f.name, as: null, error: opened.error };
+      try {
+        const cutGroups = new Set<string>();
+        const r = readFlame(opened.data, { ...ctx, cutGroups });
+        add(r.items);
+        Object.assign(icons, r.icons);
+        if (r.items.apps.length > 0) cardFor = FLAME_APPS;
+        const notes = [...r.notes, ...cutGroupsNote(cutGroups)];
+        return { name: f.name, as: r.as, ...(notes.length ? { notes } : {}) };
+      } catch {
+        return { name: f.name, as: null, error: "Something in it couldn't be read." };
+      }
+    }
+    const doc = parse(f.name, f.text);
+    if (doc instanceof Unreadable) return { name: f.name, as: null, error: doc.why };
     if (doc === EMPTY) return { name: f.name, as: null, error: "There's nothing in it to bring in: it's empty, or only comments." };
     // An HTML file is read from its text alone.
     for (const reader of READERS) {
       // A reader that trips on a file fails that file alone, not the
       // whole preview (#657).
       let r: ReturnType<Reader>;
+      const cutGroups = new Set<string>();
       try {
-        r = reader(doc, ctx, f.text);
+        r = reader(doc, { ...ctx, cutGroups }, f.text);
       } catch {
         return { name: f.name, as: null, error: "Something in it couldn't be read." };
       }
       if (!r) continue;
-      all.apps.push(...r.items.apps);
+      add(r.items);
       if (r.as === "Homepage services") r.items.apps.forEach((a) => homepageApps.add(a));
-      all.bookmarks.push(...r.items.bookmarks);
-      all.integrations.push(...r.items.integrations);
-      all.channels.push(...r.items.channels);
-      all.skipped.push(...r.items.skipped);
-      return { name: f.name, as: r.as };
+      // A file with nothing in it to bring in says so (#874): an empty
+      // backup showed nothing but the held button.
+      const notes = [...(r.notes ?? []), ...cutGroupsNote(cutGroups), ...(isEmpty(r.items) ? ["There's nothing in it to bring in."] : [])];
+      return { name: f.name, as: r.as, ...(notes.length ? { notes } : {}) };
     }
     return { name: f.name, as: null, error: "It isn't a file CtrlCenter can import." };
   });
@@ -124,7 +222,17 @@ export function readImport(files: ImportFile[], ctx: ReadContext, have: Existing
     ...items,
     integrationRoom: Math.max(0, MAX_INTEGRATIONS - have.integrations.length),
     layoutGroups: cardGroups(homepage),
+    icons: usedIcons(icons, items),
+    ...(cardFor ? { cardFor } : {}),
   };
+}
+
+// Only the icons the items left in the preview use.
+function usedIcons(icons: Record<string, string>, items: ImportItems): Record<string, string> {
+  const used = new Set(
+    [...items.apps, ...items.bookmarks].filter((i) => i.icon.startsWith(IMPORTED_ICON)).map((i) => i.icon.slice(IMPORTED_ICON.length))
+  );
+  return Object.fromEntries(Object.entries(icons).filter(([k]) => used.has(k)));
 }
 
 
@@ -133,7 +241,13 @@ function capped(items: ImportItems): ImportItems {
   const skipped = [...items.skipped];
   const cap = <T,>(list: T[], max: number, noun: string): T[] => {
     const over = list.length - max;
-    if (over > 0) skipped.push({ what: `${over} more ${noun}${over === 1 ? "" : "s"}`, why: `One import brings in ${max} at most.` });
+    if (over > 0) {
+      skipped.push({
+        what: `${over} more ${noun}${over === 1 ? "" : "s"}`,
+        // How to bring the rest, too (#934).
+        why: `One import brings in ${max.toLocaleString("en-US")} at most, the first in the file: to bring in the rest, read them from a file of their own.`,
+      });
+    }
     return list.slice(0, max);
   };
   return {
@@ -213,8 +327,14 @@ function foldApps(apps: ImportedApp[]): ImportedApp[] {
   // A DNS check for a name of its own (#780) watches that name, not the
   // server at the address, so it doesn't go onto the server's tile.
   const folds = (a: ImportedApp) => !(a.check.checkType === "dns" && a.check.dnsName);
-  const takeCheck = (board: ImportedApp, mon: ImportedApp) =>
-    withNote({ ...board, check: mon.check }, `Its ${checkLabel(mon.check)} comes from ${mon.name}.${mon.note ? ` ${mon.note}` : ""}`);
+  // A check the board's app had is replaced, and said (#874): Kuma's took
+  // the place of Homepage's ping without a word. The app's note was about
+  // that check, so it goes with it.
+  const takeCheck = (board: ImportedApp, mon: ImportedApp) => {
+    const instead = board.check.monitor ? `, in place of the ${checkLabel(board.check)} the other file gave it` : "";
+    const kept = instead ? { ...board, note: undefined } : board;
+    return withNote({ ...kept, check: mon.check }, `Its ${checkLabel(mon.check)} comes from ${mon.name}${instead}.${mon.note ? ` ${mon.note}` : ""}`);
+  };
   for (const app of apps) {
     if (app.onBoards !== false) {
       if (out.some((k) => k.onBoards !== false && sameName(k.name, app.name) && sameAddress(at(k), at(app)))) continue;
@@ -276,7 +396,12 @@ function mark(items: ImportItems, have: Existing): ImportItems {
         // A DNS check is the same only for the same name (#780).
         (a.check.checkType !== "dns" || (here.dnsName ?? "").trim().toLowerCase() === (a.check.dnsName ?? "").toLowerCase());
       const lost = a.check.monitor && !same ? `It's here as ${here.name}, so its ${checkLabel(a.check)} isn't brought in: set it on that app's Monitoring section.` : undefined;
-      return { ...a, note: lost, ref: `app:${i}`, exists: true as const };
+      // The same name at another address (#756): it may be another app.
+      const elsewhere = !sameAddress(here.url, a.url) && !sameAddress(here.url, checkedAddress(a))
+        ? `${here.name} here is at ${hostOf(here.url) || "another address"}: tick it to add this one as well.`
+        : undefined;
+      const note = [lost, elsewhere].filter(Boolean).join(" ") || undefined;
+      return { ...a, note, ref: `app:${i}`, exists: true as const };
     }),
     bookmarks: items.bookmarks.map((b, i) => ({
       ...b,

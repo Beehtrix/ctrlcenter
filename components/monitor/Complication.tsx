@@ -4,6 +4,7 @@ import Link from "next/link";
 import { STATE_DOT, type ServiceState } from "./state";
 import type { GlanceVisual } from "./glances";
 import { DayStrip, SegmentBar, Sparkline } from "./kit/charts";
+import { TONE_DOT } from "./kit/tone";
 
 // One service's complication on the Monitor face (#208, #223, #226): a compact
 // clickable tile with a headline on the left — a ring gauge where a real
@@ -25,6 +26,7 @@ export default function Complication({
   ring,
   alert,
   calm,
+  warn,
   lines,
   visual,
 }: {
@@ -47,10 +49,19 @@ export default function Complication({
   // An alert whose headline is the good number, so it isn't drawn red
   // (#755).
   calm?: boolean;
+  // Its trouble is all amber, worth a look (#804): an amber dot that says so.
+  warn?: boolean;
   lines: string[];
   visual?: GlanceVisual;
 }) {
   const dim = state === "disabled" || state === "unconfigured";
+  // Worth a look reads as stale does, amber; red and stale say it first.
+  const amber = warn && !alert && state === "live";
+  // A red tile's dot is red too, so what needs fixing never looks calmer
+  // than what's worth a look (#804). A calm one's too (#916): its headline
+  // stays its own colour, but a lighter integration reporting a problem
+  // kept a green dot beside it.
+  const red = !!alert && state === "live";
   // In-use tiles flow up to three per row on wide screens (two on tablets, one
   // on phones) and grow to fill, so a group of five lays out as a clean 3 + 2.
   // An off / not-set-up tile stays a compact chip that doesn't grow, so a
@@ -63,8 +74,11 @@ export default function Complication({
     : dim
       ? "grow-0 basis-60"
       : "grow basis-full sm:basis-[calc(50%-0.375rem)] lg:basis-[calc(33.333%-0.5rem)]";
+  // Bare, it fills the card's height, so the card's Open and Configure sit
+  // at its foot and line up across a row whatever the cards beside it hold
+  // (#878).
   const className = bare
-    ? "flex min-h-[6.5rem] w-full items-center gap-4 p-4"
+    ? "flex min-h-[6.5rem] w-full flex-1 items-center gap-4 p-4"
     : `glass-card flex min-h-[7rem] items-center gap-4 p-4 ${sizing} ${
         dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""
       }`;
@@ -77,7 +91,7 @@ export default function Complication({
         <span className="flex items-center gap-1.5">
           <span
             aria-hidden
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATE_DOT[state]}`}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
           />
           <span className="truncate text-[11px] font-medium tracking-wide text-ink-40 uppercase">
             {label}
@@ -86,6 +100,11 @@ export default function Complication({
           {state === "stale" && (
             <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
               · Stale
+            </span>
+          )}
+          {amber && (
+            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
+              · Worth a look
             </span>
           )}
         </span>
@@ -121,10 +140,27 @@ export default function Complication({
   );
 }
 
-// The ring gauge: a track circle under a fill arc, with the center token and its
-// caption overlaid. r = 15.9155 makes the circumference ≈ 100, so the fill dash
-// array is simply `${percent} 100`. The arc uses currentColor so its tone
-// (accent / amber / red) is set by a single text-color class.
+// What a dial's figure counts, under it: a tiny uppercase caption that
+// wraps at its spaces rather than running past its column ("Mbps
+// download", #878), with room between its words so "in the queue" doesn't
+// read as one word.
+function Caption({ children, className = "" }: { children: string; className?: string }) {
+  return (
+    <span
+      className={`line-clamp-2 max-w-full text-center leading-tight font-medium tracking-wide [word-spacing:0.2em] text-ink-40 uppercase ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+// The ring gauge: a track circle under a fill arc, with the center token in
+// it and its caption under it. Inside, the caption had the ring's narrow
+// middle to itself and was clipped there ("DOWNLOADIN", #870, #936); under
+// it, it has the column's whole width. r = 15.9155 makes the circumference ≈
+// 100, so the fill dash array is simply `${percent} 100`. The arc uses
+// currentColor so its tone (accent / amber / red) is set by a single
+// text-color class.
 function Gauge({
   state,
   center,
@@ -145,43 +181,40 @@ function Gauge({
       ? "text-status-warning"
       : "text-[var(--accent-from)]";
   return (
-    <span className="relative inline-flex h-16 w-16 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle
-          cx="18"
-          cy="18"
-          r="15.9155"
-          fill="none"
-          className="text-fg/10"
-          stroke="currentColor"
-          strokeWidth="2.5"
-        />
-        <circle
-          cx="18"
-          cy="18"
-          r="15.9155"
-          fill="none"
-          className={`chart-motion ${tone}`}
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeDasharray={`${pct} 100`}
-        />
-      </svg>
-      <span className="flex max-w-[3.25rem] flex-col items-center leading-none">
-        <span className="truncate text-[15px] font-bold text-ink-90">{center}</span>
-        {caption && (
-          <span className="mt-0.5 truncate text-[7px] font-medium tracking-wide text-ink-40 uppercase">
-            {caption}
-          </span>
-        )}
+    <span className="flex w-16 shrink-0 flex-col items-center">
+      <span className="relative inline-flex h-16 w-16 items-center justify-center">
+        <svg viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
+          <circle
+            cx="18"
+            cy="18"
+            r="15.9155"
+            fill="none"
+            className="text-fg/10"
+            stroke="currentColor"
+            strokeWidth="2.5"
+          />
+          <circle
+            cx="18"
+            cy="18"
+            r="15.9155"
+            fill="none"
+            className={`chart-motion ${tone}`}
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray={`${pct} 100`}
+          />
+        </svg>
+        <span className="relative max-w-[3.25rem] truncate text-[15px] leading-none font-bold text-ink-90">{center}</span>
       </span>
+      {caption && <Caption className="mt-1 text-[7px]">{caption}</Caption>}
     </span>
   );
 }
 
 // The plain number badge for a count service (no measured proportion): a bold
-// figure over its caption, in the same footprint as the gauge so readouts align.
+// figure over its caption, in the same footprint as the gauge's ring so
+// readouts align.
 function NumberBadge({
   center,
   caption,
@@ -194,15 +227,11 @@ function NumberBadge({
   return (
     <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
       <span
-        className={`truncate text-3xl font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
+        className={`max-w-full truncate text-3xl font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
       >
         {center}
       </span>
-      {caption && (
-        <span className="mt-1 truncate text-[8px] font-medium tracking-wide text-ink-40 uppercase">
-          {caption}
-        </span>
-      )}
+      {caption && <Caption className="mt-1 text-[8px]">{caption}</Caption>}
     </span>
   );
 }

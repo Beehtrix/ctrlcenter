@@ -1,21 +1,55 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVisitorPrefs } from "@/components/PrefsProvider";
 import { ChipGroup } from "@/components/ChipGroup";
 import CitySearch from "@/components/admin/CitySearch";
 import { useConfirm } from "@/components/admin/Confirm";
 import { supportedTimezones } from "@/lib/prefs";
+import { isValidTimeZone } from "@/lib/datetime";
 import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
+import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
 import { Row } from "./Row";
+
+// Set just before the page loads again to switch (#1020), so the choice
+// has focus after it.
+const SWITCHED_KEY = "ctrlcenter:switched-here";
+
+// Which way this browser was just switched, read once as the page opens
+// again after it (#1020), or null.
+export function takeSwitched(): "account" | "own" | null {
+  try {
+    const to = window.sessionStorage.getItem(SWITCHED_KEY);
+    window.sessionStorage.removeItem(SWITCHED_KEY);
+    return to === "own" || to === "account" ? to : null;
+  } catch {
+    return null;
+  }
+}
 
 const FIELD =
   "accent-focus w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none transition-colors sm:w-72";
 
 // Your preferences (#638): the greeting, time zone, units and weather
-// place, and a way back to the site's defaults.
-export default function PreferencesSection({ signedIn, onProfile }: { signedIn: boolean; onProfile: () => void }) {
+// place, whether this browser follows the account or keeps its own (#1020),
+// and a way back to the site's defaults.
+export default function PreferencesSection({
+  signedIn,
+  accountId,
+  ownHere = false,
+  switched = null,
+  onProfile,
+}: {
+  signedIn: boolean;
+  accountId?: string;
+  // This browser keeps its own choices for the account (#1020).
+  ownHere?: boolean;
+  // The way it was just switched, as the page opens again after it: the
+  // choice takes focus.
+  switched?: "account" | "own" | null;
+  onProfile: () => void;
+}) {
   const {
     timezone,
     chosenTimezone,
@@ -37,6 +71,68 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
     reset,
   } = useVisitorPrefs();
   const confirm = useConfirm();
+  const [switchFailed, setSwitchFailed] = useState(false);
+  // What's typed in the time zone while it isn't one yet (#1038): kept
+  // here, not chosen, until it names a zone.
+  const [zoneDraft, setZoneDraft] = useState<string | null>(null);
+  const typeZone = (typed: string) => {
+    const zone = typed.trim();
+    if (zone === "" || isValidTimeZone(zone)) {
+      setZoneDraft(null);
+      setTimezone(zone);
+    } else setZoneDraft(typed);
+  };
+  // Both ways load the page again, with the other copy on show, and focus
+  // comes back to the choice: the page opens on this section for it
+  // (AccountPage).
+  const switchRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!switched) return;
+    // The page reads which it is after mount, so the choice is found by
+    // place, not by which one is pressed yet.
+    const options = switchRef.current?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]");
+    options?.[switched === "own" ? 1 : 0]?.focus();
+  }, [switched]);
+  const switchHere = async (to: "account" | "own") => {
+    if ((to === "own") === ownHere || !accountId) return;
+    // The switch loads the page again: offline, that's the browser's own
+    // error page, so nothing changes until it's back.
+    if (!navigator.onLine) {
+      setSwitchFailed(true);
+      return;
+    }
+    const ok = await confirm(
+      to === "own"
+        ? {
+            title: "Use this browser's own look and settings?",
+            message:
+              "This browser shows the look and settings it has when you're signed out, and what you change here stays here. Your account and your other devices keep theirs, and your dashboard, favorites included, still follows your account.",
+            confirmLabel: "Use this browser's own",
+          }
+        : {
+            title: "Follow your account here again?",
+            message:
+              "Your account's look and settings come back to this browser, as on your other devices. When you sign out, this browser shows its own again.",
+            confirmLabel: "Follow my account",
+          }
+    );
+    if (!ok) return;
+    setSwitchFailed(false);
+    try {
+      window.sessionStorage.setItem(SWITCHED_KEY, to);
+    } catch {
+      // Focus starts at the top of the page instead.
+    }
+    const done = to === "account" ? await followAccountPrefs() : await keepOwnPrefsHere(accountId);
+    if (done === "failed") {
+      setSwitchFailed(true);
+      try {
+        window.sessionStorage.removeItem(SWITCHED_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  };
   // Filled after mount: the zone list differs between the server's runtime
   // and the browser's, so rendering it during SSR would mismatch (#49).
   const [zones, setZones] = useState<string[]>([]);
@@ -50,7 +146,7 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
   const place = location.isDefault
     ? location.label
       ? `The site's: ${location.label}`
-      : "The site's"
+      : "The site's location"
     : placeLine(location) || `${location.latitude.toFixed(2)}, ${location.longitude.toFixed(2)}`;
 
   return (
@@ -94,17 +190,26 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
           <input
             aria-label="Time zone"
             list="you-tz-options"
-            value={chosenTimezone}
+            value={zoneDraft ?? chosenTimezone}
             placeholder={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
+            onChange={(e) => typeZone(e.target.value)}
+            onBlur={() => zoneDraft !== null && zoneDraft.trim() === "" && setZoneDraft(null)}
+            aria-invalid={zoneDraft !== null || undefined}
+            aria-describedby={zoneDraft !== null ? "you-tz-draft" : undefined}
             className={FIELD}
           />
-          {!chosenTimezone && browserTimezone && (
+          {/* Offered by name, and only when it isn't the site's anyway. */}
+          {!chosenTimezone && browserTimezone && browserTimezone !== siteTimezone && (
             <button type="button" onClick={() => setTimezone(browserTimezone)} className={buttonClasses("ghost", "sm")}>
-              Keep this browser&apos;s
+              Use {browserTimezone}
             </button>
           )}
         </div>
+        {zoneDraft !== null && zoneDraft.trim() !== "" && (
+          <p id="you-tz-draft" role="status" className="mt-1.5 text-xs text-status-warning">
+            {zoneHelp(zoneDraft.trim(), zones, timezone)}
+          </p>
+        )}
         <datalist id="you-tz-options">
           {zones.map((z) => (
             <option key={z} value={z} />
@@ -150,9 +255,38 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
           </Row>
         </>
       )}
+      {signedIn && accountId && (
+        <Row
+          label="On this browser"
+          hint={
+            ownHere
+              ? "This browser keeps its own look and settings, the ones it shows signed out. What you change here stays here; your dashboard, favorites included, still follows your account."
+              : "Your account's look, settings and dashboard, as on every device you sign in on."
+          }
+        >
+          <div ref={switchRef} className="flex flex-col gap-2">
+            <ChipGroup
+              label="On this browser"
+              size="md"
+              fit
+              options={[
+                { value: "account" as const, label: "Follow my account" },
+                { value: "own" as const, label: "Use this browser's own" },
+              ]}
+              value={ownHere ? "own" : "account"}
+              onChange={(v) => void switchHere(v)}
+            />
+            {switchFailed && (
+              <p role="status" className="text-xs text-status-down">
+                Your account couldn&apos;t be reached, so nothing changed. Try again in a moment.
+              </p>
+            )}
+          </div>
+        </Row>
+      )}
       <Row
         label="Start over"
-        hint={`Back to the site's look and settings${signedIn ? ", on every device" : ""}. Your saved themes and favorites are kept.`}
+        hint={`Back to the site's look and settings${signedIn && !ownHere ? ", on every device" : ""}. Your saved themes and favorites are kept.`}
       >
         <button
           type="button"
@@ -163,7 +297,9 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
               await confirm({
                 title: "Reset all settings?",
                 message:
-                  "Clears your greeting, time zone, units, weather location, mode, and any theme changes, including one not saved as a theme. Your saved themes and favorites are kept.",
+                  `Clears your greeting, time zone, units, weather location, mode, and any theme changes, including one not saved as a theme, ${
+                    !signedIn || ownHere ? "in this browser only" : "on every device you sign in on"
+                  }. Your saved themes and favorites are kept.`,
                 confirmLabel: "Reset everything",
                 danger: true,
               })
@@ -181,6 +317,14 @@ export default function PreferencesSection({ signedIn, onProfile }: { signedIn: 
 
 // What the time zone is for, and, with none chosen, which is used instead:
 // this browser's on this screen, and the site's for what's sent.
+// What a time zone typed but not picked says (#1038): it isn't one yet, and
+// the one it most likely means.
+export function zoneHelp(typed: string, zones: readonly string[], inUse: string): string {
+  const want = typed.toLowerCase().replace(/\s+/g, "_");
+  const match = zones.find((z) => z.toLowerCase().split("/").pop() === want) ?? zones.find((z) => z.toLowerCase().includes(want));
+  return `"${typed}" isn't a time zone yet: pick one from the list${match ? `, such as ${match}` : ""}. Until then, ${inUse} is used.`;
+}
+
 export function zoneHint({ chosen, browser, site, signedIn }: { chosen: string; browser: string; site: string; signedIn: boolean }): string {
   const what = "For the clocks, the greeting and the calendar.";
   if (chosen) return what;

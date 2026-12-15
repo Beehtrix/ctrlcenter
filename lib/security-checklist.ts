@@ -15,6 +15,7 @@ import { getIdleHours, listSessions, sessionsPersisted } from "./sessions";
 import { TRUSTED_PROXIES, TRUSTED_PROXY_HOPS, isCloudflareAddress, productionEntry } from "./rate-limit";
 import { NO_PASSWORD_MESSAGE } from "./auth";
 import { credentialStatus, type CredentialStatus } from "./config-crypto";
+import { oldConfigCopies, type OldCopy } from "./old-config-copies";
 import { readConfigOnDisk } from "./config";
 import { expandEnvRefs } from "./secrets";
 import { isPlainHttp } from "./urls";
@@ -31,6 +32,8 @@ export type ChecklistRow = {
   // What the row is about, and the state with the fix when there is one.
   title: string;
   detail: string;
+  // An old copy of the config the row offers to delete (#888), by name.
+  file?: string;
 };
 
 // `forwarded` is null when the app couldn't tell how the sign-in arrived (#383).
@@ -60,6 +63,9 @@ export type SecurityFacts = {
   // The credentials in config.yaml (#370): where the key comes from, and how
   // many are encrypted, still plaintext, or under a key that isn't here.
   credentials: CredentialStatus;
+  // The old copies beside it that still hold credentials in plaintext
+  // (#888). Left out where not read.
+  oldCopies?: OldCopy[];
   // Signing in from the reverse proxy's headers (#504), and the addresses
   // they're believed from.
   forwardAuth: { enabled: boolean; proxies: string[] };
@@ -326,7 +332,7 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
           id: "credentials",
           level: "bad",
           title: "Stored credentials",
-          detail: `${n(c.unreadable)} can't be opened with the current key, so ${c.unreadable === 1 ? "it doesn't" : "they don't"} work. Bring back the key ${c.unreadable === 1 ? "it was" : "they were"} saved with (config.key, or CONFIG_KEY as CONFIG_KEY_PREVIOUS), or enter ${c.unreadable === 1 ? "it" : "them"} again. An account's two-factor is turned off and set up again.`,
+          detail: `${n(c.unreadable)} can't be opened with the current key, so ${c.unreadable === 1 ? "it doesn't" : "they don't"} work. Bring back the key ${c.unreadable === 1 ? "it was" : "they were"} saved with (config.key, or CONFIG_KEY as CONFIG_KEY_PREVIOUS), or enter ${c.unreadable === 1 ? "it" : "them"} again. An account's two-factor is turned off and set up again, and a push check gets a new address when it's saved.`,
         }
       : c.source === "none"
         ? {
@@ -349,6 +355,41 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
               detail: `Encrypted in config.yaml with ${c.source === "env" ? "the key in CONFIG_KEY" : "a key kept in config.key beside it"}.`,
             }
   );
+
+  // An old copy still holding credentials in plain text, or one that can't
+  // be read to tell (#888): said, with when it was written, which tells two
+  // 2.x copies apart, and deleted only when the admin presses its button.
+  for (const copy of f.oldCopies ?? []) {
+    const v2 = copy.name.startsWith("config.v2.bak");
+    const on = new Date(copy.modified).toISOString().slice(0, 10);
+    const what = v2
+      ? `The 2.x config, kept on ${on} from the upgrade to 3.0 to go back to,`
+      : `The copy of config.yaml kept on ${on} from before an import or a format change,`;
+    const keep = v2 ? "Delete it if you won't go back to 2.x." : "Delete it if you won't go back to that copy; the next import makes a new one.";
+    if (copy.plaintext === null) {
+      rows.push({
+        id: `copy:${copy.name}`,
+        level: "warn",
+        title: `${copy.name} can't be read`,
+        file: copy.name,
+        detail: `${what} isn't a config CtrlCenter can read, so it can't tell whether it holds passwords or keys in plain text. Open it to see. ${keep}`,
+      });
+      continue;
+    }
+    const k = copy.plaintext;
+    const them = k === 1 ? "it" : "them";
+    const twoFactor =
+      copy.twoFactor > 0
+        ? ` ${copy.twoFactor === 1 ? "One is a two-factor secret" : `${copy.twoFactor} are two-factor secrets`}: if anyone may have had a copy, turn ${copy.twoFactor === 1 ? "that account's" : "those accounts'"} two-factor off and on again for a new one, as deleting the file can't reach a copy already made.`
+        : "";
+    rows.push({
+      id: `copy:${copy.name}`,
+      level: "warn",
+      title: `${copy.name} holds credentials in plain text`,
+      file: copy.name,
+      detail: `${what} holds ${n(k)} in plain text, from before ${k === 1 ? "it was" : "they were"} encrypted, and a copy of the config folder carries ${them}.${twoFactor} ${keep}`,
+    });
+  }
 
   rows.push(
     f.sessionsPersisted
@@ -374,10 +415,11 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
           }
   );
 
-  // What anyone who reaches the site sees (#785), said whether or not it's
-  // a worry: a household's apps are often meant for everyone. A worry once a
-  // session has signed in from outside the private ranges, which says the
-  // site is reached from the internet.
+  // What anyone who reaches the site sees (#785), said here for whoever asks,
+  // but never a worry (#1008): what's for everyone is the admin's own choice,
+  // and an amber row would stay on the Overview for as long as they keep it.
+  // A session signed in from outside the private ranges says the site is
+  // reached from the internet, so the row says that too.
   if (f.everyone) {
     const { apps, bookmarks, boards } = f.everyone;
     const parts = [
@@ -391,7 +433,7 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
         ? { id: "everyone", level: "ok", title: "Signed-out visitors", detail: "See no apps, bookmarks or boards: everything is for members." }
         : {
             id: "everyone",
-            level: outside && apps + bookmarks > 0 ? "warn" : "ok",
+            level: "ok",
             title: "Signed-out visitors",
             detail: `${capitalize(parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`)} ${
               apps + bookmarks + boards.length === 1 ? "is" : "are"
@@ -477,6 +519,7 @@ export async function collectSecurityFacts(
     actionsOn: config.integrations.filter((i) => i.allowActions).map((i) => labels[i.id]),
     idleHours: await getIdleHours(),
     credentials: await credentialStatus(await readConfigOnDisk()),
+    oldCopies: await oldConfigCopies(),
     forwardAuth: {
       enabled: config.settings.signIn.forwardAuth.enabled,
       proxies: config.settings.signIn.forwardAuth.proxies,

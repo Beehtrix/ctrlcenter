@@ -45,8 +45,10 @@ if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
 // while the rest wait, then find it done (a copy each raced, and deleted
 // files from under each other).
 const buildId = fs.readFileSync(path.join(ROOT, ".next", "BUILD_ID"), "utf8").trim();
-const assembled = path.join(STANDALONE, ".persona-assembled");
-const lock = path.join(STANDALONE, ".persona-assembling");
+// The marker and lock sit beside the standalone output, not in it: smoke
+// refuses a build that holds anything but the server (#404).
+const assembled = path.join(ROOT, ".next", ".persona-assembled");
+const lock = path.join(ROOT, ".next", ".persona-assembling");
 const isAssembled = () => fs.existsSync(assembled) && fs.readFileSync(assembled, "utf8") === buildId;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const lockAge = () => {
@@ -98,12 +100,20 @@ fs.rmSync(dataDir, { recursive: true, force: true });
 fs.mkdirSync(dataDir, { recursive: true });
 const configPath = path.join(dataDir, "config.yaml");
 
-const weather = await startWeatherStub();
+// The site's time zone: a fresh install's people are in Chicago, like the
+// populated site's.
+const timeZoneOf = () =>
+  state === "populated" ? YAML.load(fs.readFileSync(configPath, "utf8")).settings?.timezone ?? "UTC" : "America/Chicago";
+
 let fake = null;
 if (state === "populated") {
   fake = await startFakeServices(0);
   fs.writeFileSync(configPath, YAML.dump(populatedConfig(fake.base)));
 }
+// The weather in the instance's own zone, as Open-Meteo gives a place's
+// (#959): the populated site's, or Chicago, where a fresh install's people
+// are taken to be (timeZoneOf).
+const weather = await startWeatherStub(timeZoneOf());
 
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
@@ -166,12 +176,11 @@ if (state === "populated") {
 }
 
 const fixtures = path.join(import.meta.dirname, "fixtures");
-// The site's time zone, for the persona's browser clock (browse.mjs): a
-// fresh install's people are in Chicago, like the populated site.
+// The site's time zone, for the persona's browser clock (browse.mjs).
 const instance = {
   state,
   base,
-  timeZone: state === "populated" ? YAML.load(fs.readFileSync(configPath, "utf8")).settings?.timezone ?? "UTC" : "America/Chicago",
+  timeZone: timeZoneOf(),
   accounts,
   fixtures: {
     homepageServices: path.join(fixtures, "homepage-services.yaml"),

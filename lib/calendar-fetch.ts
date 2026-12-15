@@ -103,23 +103,15 @@ async function requestIcs(
 
 // Fetch + parse a calendar's raw (unexpanded) VEVENTs, cached for a few minutes
 // so repeated home/calendar renders don't each hit the third-party feed. Returns
-// [] for a non-http(s) URL; on a fetch/parse failure serves the last good cache
-// if there is one, else []. Never throws. `webcal://` URLs are normalized to
-// https. Shared by fetchCalendar (upcoming) and fetchCalendarRange (month grid).
+// null for a non-http(s) URL; on a fetch/parse failure serves the last good
+// cache if there is one, else null. Never throws. `webcal://` URLs are
+// normalized to https. Shared by the upcoming events and the month grid.
 //
 // Stale-while-revalidate: an existing entry — even one past its TTL — is served
 // immediately with the refetch running behind the response; only a cold cache
 // blocks the render on the third-party fetch (previously every lapsed TTL did).
-async function loadParsedEvents(
-  url: string,
-  auth?: CalendarAuth
-): Promise<CalendarEvent[]> {
-  return (await readParsedEvents(url, auth)) ?? [];
-}
-
-// The same, telling a calendar that can't be read (null: an address that
-// isn't http(s), or one that has never answered with a calendar) from one
-// with nothing in it.
+//
+// So null is a calendar that can't be read, told from one with nothing in it.
 async function readParsedEvents(
   url: string,
   auth?: CalendarAuth
@@ -161,8 +153,20 @@ export async function fetchCalendar(
   count = 5,
   auth?: CalendarAuth
 ): Promise<CalendarEvent[]> {
+  return (await readCalendar(url, count, auth)) ?? [];
+}
+
+// The same, or null when the calendar can't be read, for a card that says
+// so in place of "No upcoming events" (#954). One that answered once keeps
+// its last good events while it's down. Never throws.
+export async function readCalendar(
+  url: string,
+  count = 5,
+  auth?: CalendarAuth
+): Promise<CalendarEvent[] | null> {
   const now = Date.now();
-  const events = await loadParsedEvents(url, auth);
+  const events = await readParsedEvents(url, auth);
+  if (events === null) return null;
   const expanded = expandSafely(events, now, now + RECUR_WINDOW_MS);
   return upcomingEvents(expanded, now, count);
 }

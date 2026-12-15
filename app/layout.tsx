@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import localFont from "next/font/local";
 import { getSettings } from "@/lib/config";
-import { readPublicConfig } from "@/lib/api-auth";
+import { readConfigAs, readPublicConfig } from "@/lib/api-auth";
 import { DEFAULT_UI_SCALE } from "@/lib/layout";
 import { resolveIconUrl } from "@/lib/icons";
 import { serializeForScript } from "@/lib/serialize";
@@ -26,6 +26,7 @@ import { PINS_SCRIPT } from "@/lib/prefs";
 import { readAccountPrefs, startBoardOf } from "@/lib/account-prefs";
 import { scheduleState, themeWithPack } from "@/lib/theme-schedule";
 import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
+import { viewAsPath } from "@/lib/what-they-see";
 import type { ScheduleProps } from "@/components/prefs/useScheduledTheme";
 import { FONT_IDS } from "@/lib/fonts";
 import { PrefsProvider } from "@/components/PrefsProvider";
@@ -204,7 +205,14 @@ export default async function RootLayout({
   // layout doesn't re-render on a client-side move and the pin then stayed
   // on every page after it (#385).
   // `/` is a member's start board when they chose one (#643).
-  const board = boardForPath(requestHeaders.get("x-pathname"), config.boards, viewer, await startBoardOf(viewer));
+  // View as (#786) is a member's board, picked as they'd see it.
+  const pathname = requestHeaders.get("x-pathname");
+  const viewAs = isAdmin ? viewAsPath(pathname) : null;
+  const as = viewAs ? await readConfigAs(viewAs.account) : null;
+  const board =
+    viewAs && as
+      ? boardForPath(viewAs.path, as.config.boards, as.viewer, null)
+      : boardForPath(pathname, config.boards, viewer, await startBoardOf(viewer));
   const pinned = board?.theme ? boardDefaultTheme(settings.theme, board, gallery) : null;
 
   // Apply the effective theme before first paint — imperatively, so React never
@@ -277,8 +285,9 @@ export default async function RootLayout({
             request in it. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: PINS_SCRIPT }} />
         {/* First Tab stop on every page (#274); every page's <main> carries
-            id="main-content". Visible only while focused. On a kiosk it's
-            tucked into the corner, small (.skip-link, #905). */}
+            id="main-content", and tabIndex -1 so the focus moves there
+            (#947). Visible only while focused. On a kiosk it's tucked into
+            the corner, small (.skip-link, #905). */}
         <a
           href="#main-content"
           className="skip-link sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[var(--background)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg"
@@ -294,7 +303,6 @@ export default async function RootLayout({
           packs={packs}
           schedule={schedule}
           account={account}
-          appNames={account ? Object.fromEntries(config.apps.map((a) => [a.id, a.name])) : undefined}
           defaults={{
             timezone: settings.timezone || "UTC",
             latitude: weather.latitude,

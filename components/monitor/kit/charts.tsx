@@ -64,7 +64,7 @@ export function DayStrip({ values, className = "h-5 gap-1" }: { values: number[]
 }
 
 const SEGMENT_BG: Record<SegmentTone, string> = {
-  pending: "bg-status-warning/80",
+  pending: "bg-status-warning-mark/80",
   processing: "bg-status-info/70",
   available: "bg-status-up/70",
 };
@@ -116,7 +116,7 @@ export function UsageBar({ ratio, tone, className = "h-1.5" }: { ratio: number; 
 export type ChartColor = 1 | 2 | 3 | 4 | 5 | Tone;
 const TONE_VAR: Record<Tone, string> = {
   up: "var(--status-up)",
-  warn: "var(--status-warning)",
+  warn: "var(--status-warning-mark)",
   down: "var(--status-down)",
   info: "var(--status-info)",
   muted: "color-mix(in srgb, var(--fg) 28%, transparent)",
@@ -125,18 +125,23 @@ export const chartColor = (c: ChartColor): string => (typeof c === "number" ? `v
 
 export type ChartPart = { label: string; value: number; color: ChartColor; display?: string };
 
-// The legend: a swatch, the name, the figure and its share.
+// The legend: a swatch, the name, the figure and its share. A name too long
+// for the room beside a donut wraps, rather than losing the words that say
+// which part it is ("Unaired …", #877); the swatch and the figures stay on
+// its first line.
 export function Legend({ parts, share = true }: { parts: ChartPart[]; share?: boolean }) {
   const total = parts.reduce((sum, p) => sum + p.value, 0);
   return (
-    <ul className="flex min-w-0 flex-col gap-2 text-sm">
+    <ul className="flex min-w-0 flex-col gap-2 text-sm leading-5">
       {parts.map((p) => (
-        <li key={p.label} className="flex min-w-0 items-center gap-2.5">
-          <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: chartColor(p.color) }} />
-          <span className="min-w-0 flex-1 truncate text-ink-70">{p.label}</span>
+        <li key={p.label} className="flex min-w-0 items-start gap-2.5">
+          <span aria-hidden className="flex h-5 shrink-0 items-center">
+            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: chartColor(p.color) }} />
+          </span>
+          <span className="min-w-0 flex-1 text-ink-70 [overflow-wrap:anywhere]">{p.label}</span>
           <span className="shrink-0 font-medium tabular-nums text-ink-90">{p.display ?? p.value.toLocaleString()}</span>
           {share && (
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-ink-50">
+            <span className="w-10 shrink-0 text-right text-xs leading-5 tabular-nums text-ink-50">
               {total > 0 ? `${Math.round((p.value / total) * 100)}%` : "–"}
             </span>
           )}
