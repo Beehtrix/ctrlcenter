@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { droppedChoice, mergeDashboardPref } from "./account-prefs-merge";
+import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
 
 // #1056: Jellyfin pinned on a laptop offline, then Mealie on the phone: the
 // laptop's change, older, lost to the phone's list, and Jellyfin went.
@@ -107,28 +107,31 @@ describe("knowing a single choice made here wasn't kept", () => {
 
   it("says so when both changed the start board or My board, and the account's stayed", () => {
     const mine = board({ start: "media" });
-    expect(droppedChoice(base, mine, merged(mine, board({ start: "kitchen", mine: ["clock"] })))).toBe(true);
+    expect(droppedChoices(base, mine, merged(mine, board({ start: "kitchen", mine: ["clock"] })))).toEqual(["start"]);
     const mine2 = board({ start: "home", mine: ["weather"] });
-    expect(droppedChoice(base, mine2, merged(mine2, board({ start: "home", mine: ["calendar"] })))).toBe(true);
+    expect(droppedChoices(base, mine2, merged(mine2, board({ start: "home", mine: ["calendar"] })))).toEqual(["mine"]);
     // Taken away here, and changed there.
     const none = board({ mine: ["clock"] });
-    expect(droppedChoice(base, none, merged(none, board({ start: "kitchen", mine: ["clock"] })))).toBe(true);
+    expect(droppedChoices(base, none, merged(none, board({ start: "kitchen", mine: ["clock"] })))).toEqual(["start"]);
+    // Both, named.
+    const both = board({ start: "media", mine: ["weather"] });
+    expect(droppedChoices(base, both, merged(both, board({ start: "kitchen", mine: ["calendar"] })))).toEqual(["start", "mine"]);
   });
 
   it("doesn't when only one side changed it, both chose the same, or only what's hidden changed", () => {
     const mine = board({ start: "media", mine: ["clock"] });
-    expect(droppedChoice(base, mine, merged(mine, base))).toBe(false);
-    expect(droppedChoice(base, mine, merged(mine, board({ start: "media", mine: ["clock"], hiddenApps: ["x"] })))).toBe(false);
-    expect(droppedChoice(base, base, merged(base, board({ start: "kitchen" })))).toBe(false);
+    expect(droppedChoices(base, mine, merged(mine, base))).toEqual([]);
+    expect(droppedChoices(base, mine, merged(mine, board({ start: "media", mine: ["clock"], hiddenApps: ["x"] })))).toEqual([]);
+    expect(droppedChoices(base, base, merged(base, board({ start: "kitchen" })))).toEqual([]);
     const hid = board({ start: "home", mine: ["clock"], hiddenApps: ["a"] });
-    expect(droppedChoice(base, hid, merged(hid, board({ start: "kitchen", mine: ["clock"] })))).toBe(false);
+    expect(droppedChoices(base, hid, merged(hid, board({ start: "kitchen", mine: ["clock"] })))).toEqual([]);
     // My board's ids as the merge keeps them, each once.
-    expect(droppedChoice(base, board({ start: "home", mine: ["clock", "w", "w"] }), board({ start: "home", mine: ["clock", "w"] }))).toBe(false);
-    expect(droppedChoice(null, null, null)).toBe(false);
+    expect(droppedChoices(base, board({ start: "home", mine: ["clock", "w", "w"] }), board({ start: "home", mine: ["clock", "w"] }))).toEqual([]);
+    expect(droppedChoices(null, null, null)).toEqual([]);
   });
 
   it("runs as script on its own, with nothing from outside it", () => {
-    const run = new Function(`return (${droppedChoice.toString()})('{"start":"a"}', '{"start":"b"}', '{"start":"c"}')`);
-    expect(run()).toBe(true);
+    const run = new Function(`return (${droppedChoices.toString()})('{"start":"a"}', '{"start":"b"}', '{"start":"c"}')`);
+    expect(run()).toEqual(["start"]);
   });
 });

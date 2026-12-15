@@ -83,14 +83,15 @@ export function mergeDashboardPref(
   return hidden.length === 0 && groups.length === 0 && !("start" in out) && !("mine" in out) ? null : JSON.stringify(out);
 }
 
-// Whether a single choice of the dashboard's changed here, the start board
-// or My board, isn't what the merge kept: both changed it, and the
-// account's stayed. The page says a change made here wasn't kept, as for a
-// conflict (#1024): it said only "Saved to your account". From what the
-// account held when it was changed here (`base`), what it was changed to
-// here (`mine`) and the merge, each as stored. Plain, self-contained
-// script, as mergeDashboardPref is, for the page-load script too.
-export function droppedChoice(base: string | null, mine: string | null, merged: string | null): boolean {
+// The single choices of the dashboard's changed here, "start" (the start
+// board) and "mine" (My board), that aren't what the merge kept: both
+// changed them, and the account's stayed. The page says a change made here
+// wasn't kept, as for a conflict (#1024), and names which: it said only
+// "Saved to your account". From what the account held when it was changed
+// here (`base`), what it was changed to here (`mine`) and the merge, each
+// as stored. Plain, self-contained script, as mergeDashboardPref is, for
+// the page-load script too.
+export function droppedChoices(base: string | null, mine: string | null, merged: string | null): string[] {
   const fields = (s: string | null): Record<string, unknown> => {
     try {
       const v: unknown = s ? JSON.parse(s) : null;
@@ -109,6 +110,8 @@ export function droppedChoice(base: string | null, mine: string | null, merged: 
   const was = chosen(fields(base));
   const here = chosen(fields(mine));
   const kept = chosen(fields(merged));
-  for (let i = 0; i < here.length; i++) if (here[i] !== was[i] && here[i] !== kept[i]) return true;
-  return false;
+  const names = ["start", "mine"];
+  const out: string[] = [];
+  for (let i = 0; i < here.length; i++) if (here[i] !== was[i] && here[i] !== kept[i]) out.push(names[i]);
+  return out;
 }

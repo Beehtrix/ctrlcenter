@@ -45,6 +45,8 @@ type Options = Partial<AccountView> & {
   notifications?: NotificationChoices;
   // The keys the page-load script found a change made here wasn't kept for.
   replaced?: string[];
+  // Of those, which of the dashboard's single choices.
+  replacedChoices?: { start?: string | null; mine?: boolean };
   // The account's copy didn't come with the page, so it doesn't sync.
   unsynced?: boolean;
   // How the account answers a send of preferences, if not at once.
@@ -66,7 +68,7 @@ afterEach(() => {
   delete window.__ccAccountPrefs;
 });
 
-const mount = ({ passkeys = [], section, visitor, tokenList = [], notifications, replaced, unsynced, prefsAnswer, accountValues, ...over }: Options = {}) => {
+const mount = ({ passkeys = [], section, visitor, tokenList = [], notifications, replaced, replacedChoices, unsynced, prefsAnswer, accountValues, ...over }: Options = {}) => {
   sent = [];
   vi.stubGlobal(
     "fetch",
@@ -104,7 +106,7 @@ const mount = ({ passkeys = [], section, visitor, tokenList = [], notifications,
   // The page-load script's word that this browser holds the account's
   // copy (#637), so the page syncs.
   if (!visitor && !unsynced) {
-    window.__ccAccountPrefs = { id: account.id, values: accountValues ?? readLocalPrefs(), state: "ok", ...(replaced ? { replaced: true, replacedKeys: replaced } : {}) };
+    window.__ccAccountPrefs = { id: account.id, values: accountValues ?? readLocalPrefs(), state: "ok", ...(replaced ? { replaced: true, replacedKeys: replaced, replacedChoices } : {}) };
   }
   return render(
     <PrefsProvider
@@ -598,6 +600,25 @@ describe("My account: one page for your own settings (#638)", () => {
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
         "Your account kept changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited"
+      )
+    );
+  });
+
+  // The second try-out: "a change to your dashboard" said nothing of which.
+  it("names a start board or My board another device's choice was kept over, and the start board kept", async () => {
+    const { unmount } = mount({ section: "dashboard", replaced: ["ctrlcenter:dashboard"], replacedChoices: { start: "media" } });
+    const bar = within(document.getElementById("you-panel-dashboard")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept a change to your start board (Media) from another device, saved while the one made here waited"
+      )
+    );
+    unmount();
+    mount({ section: "dashboard", replaced: ["ctrlcenter:dashboard"], replacedChoices: { start: "media", mine: true } });
+    const both = within(document.getElementById("you-panel-dashboard")!);
+    await waitFor(() =>
+      expect(both.getByRole("status").textContent).toBe(
+        "Your account kept changes to your start board (Media) and My board from another device, saved while the ones made here waited"
       )
     );
   });

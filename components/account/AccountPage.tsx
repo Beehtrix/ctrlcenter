@@ -14,7 +14,7 @@ import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
 import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs } from "@/lib/account-prefs-client";
-import { DASHBOARD_KEYS, MODE_KEY } from "@/lib/account-prefs-keys";
+import { DASHBOARD_KEYS, MODE_KEY, type ReplacedChoices } from "@/lib/account-prefs-keys";
 import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, THEMES_KEY } from "@/lib/prefs";
 import { summarizePrefs } from "@/lib/prefs-summary";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
@@ -493,7 +493,13 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
               <div className="pb-6">{s.body}</div>
               {/* A browser keeping its own (#1020) keeps the look and
                   preferences; the dashboard still follows the account. */}
-              {s.saves && <SaveBar signedIn={Boolean(account)} ownHere={ownHere && (s.id === "look" || s.id === "preferences")} />}
+              {s.saves && (
+                <SaveBar
+                  signedIn={Boolean(account)}
+                  ownHere={ownHere && (s.id === "look" || s.id === "preferences")}
+                  boardName={(id) => boards.find((b) => b.id === id)?.name}
+                />
+              )}
             </section>
           ))}
         </div>
@@ -506,6 +512,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
 // setting by its name where one key is one, else the part of the page, in
 // the page's order. The rest of the look's keys are the theme's.
 const THEME_NAME = "your theme";
+const DASHBOARD_NAME = "your dashboard";
 const REPLACED_NAMES: [string | null, string][] = [
   [MODE_KEY, "Mode"],
   [MOTION_KEY, "Motion"],
@@ -515,7 +522,7 @@ const REPLACED_NAMES: [string | null, string][] = [
   [THEMES_KEY, "your saved themes"],
   [PREFS_KEY, "Preferences"],
   [FAVORITES_KEY, "your favorites"],
-  [DASHBOARD_KEY, "your dashboard"],
+  [DASHBOARD_KEY, DASHBOARD_NAME],
 ];
 const replacedName = (key: string) => REPLACED_NAMES.find(([k]) => k === key)?.[1] ?? THEME_NAME;
 
@@ -528,8 +535,16 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // It doesn't open with "Saved to your account": the change made here
 // wasn't (the second try-out).
-function replacedWords(keys: readonly string[]): string {
-  const names = REPLACED_NAMES.map(([, name]) => name).filter((name) => keys.some((k) => replacedName(k) === name));
+// A start board or My board a merge left out is named (#1056), the start
+// board with the one kept: "your start board (Kitchen)".
+function replacedWords(keys: readonly string[], choices: ReplacedChoices | null = null, boardName: (id: string) => string | undefined = () => undefined): string {
+  const names = REPLACED_NAMES.map(([, name]) => name)
+    .filter((name) => keys.some((k) => replacedName(k) === name))
+    .flatMap((name) => {
+      if (name !== DASHBOARD_NAME || !choices || (!("start" in choices) && !choices.mine)) return [name];
+      const kept = choices.start ? boardName(choices.start) : undefined;
+      return [...("start" in choices ? [kept ? `your start board (${kept})` : "your start board"] : []), ...(choices.mine ? ["My board"] : [])];
+    });
   const what = names.length === 0 ? "" : ` to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
   return names.length > 1
     ? `Your account kept changes${what} from another device, saved while the ones made here waited`
@@ -636,8 +651,17 @@ const SETTLED_MS = 4000;
 // foot of the section, where it covers nothing: on a phone it stood some
 // 106px over the bottom bar, and at the top of Your dashboard it covered
 // half of Make my board.
-function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
-  const { state, tooLarge, waiting: left, replaced, reloadWaiting } = useAccountSyncStatus();
+function SaveBar({
+  signedIn,
+  ownHere,
+  boardName,
+}: {
+  signedIn: boolean;
+  ownHere: boolean;
+  // A board's name, to name a start board kept (#1056).
+  boardName: (id: string) => string | undefined;
+}) {
+  const { state, tooLarge, waiting: left, replaced, replacedChoices, reloadWaiting } = useAccountSyncStatus();
   const pending = changeTo(sectionsOf(left.keys.filter((k) => !left.kept.includes(k))));
   const kept = changeTo(sectionsOf(left.kept));
   // A moment's word on what Save now did: saved, or not just now (it said
@@ -711,10 +735,10 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
                         </>
                       )
                     : state === "replaced"
-                      ? replacedWords(replaced ?? [])
+                      ? replacedWords(replaced ?? [], replacedChoices, boardName)
                       : // On its way, and what wasn't kept still said with it.
                         state === "saving" && replaced
-                        ? `${SYNC_SAID.saving} · ${lowerFirst(replacedWords(replaced))}`
+                        ? `${SYNC_SAID.saving} · ${lowerFirst(replacedWords(replaced, replacedChoices, boardName))}`
                         : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>

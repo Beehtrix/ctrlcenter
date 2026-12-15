@@ -1339,6 +1339,8 @@ describe("a waiting change to your dashboard, merged (#1056)", () => {
     await act(() => flushAccountPrefs());
     expect(result.current.state).toBe("replaced");
     expect(result.current.replaced).toEqual([DASH]);
+    // Which choice, and the one kept, for the page to name it.
+    expect(result.current.replacedChoices).toEqual({ start: "kitchen" });
     expect(pending()).toMatchObject({ keys: [DASH], replaced: [DASH] });
     // Only what was hidden, merged: nothing to say.
     answer = () => Response.json({ ok: true, conflicts: {}, merged: { [DASH]: kitchen }, replaced: [], changed: { [DASH]: 300 } });

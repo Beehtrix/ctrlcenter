@@ -20,7 +20,7 @@ import { globalSingleton } from "./singleton";
 import { log, errorReason } from "./log";
 import { USER_ID_PATTERN } from "./schema/auth";
 import { MAX_ACCOUNT_PREFS_BYTES, isAccountPrefKey, type AccountPrefKey, type AccountPrefs, type PrefTimes } from "./account-prefs-keys";
-import { droppedChoice, mergeDashboardPref } from "./account-prefs-merge";
+import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
 import { DASHBOARD_KEY, FAVORITES_KEY, sanitizeDashboard, type DashboardPrefs } from "./prefs";
 
 const DIR_NAME = "prefs";
@@ -229,7 +229,7 @@ export function patchAccountPrefsFrom(
       const newer = timed ? time > at[k] : k in base && held !== base[k];
       if (newer && timed && k in base && (k === FAVORITES_KEY || k === DASHBOARD_KEY)) {
         merged[k] = mergeDashboardPref(k === FAVORITES_KEY, base[k], v, held, next[DASHBOARD_KEY] ?? null);
-        if (k === DASHBOARD_KEY && droppedChoice(base[k], v, merged[k])) replaced.push(k);
+        if (k === DASHBOARD_KEY && droppedChoices(base[k], v, merged[k]).length > 0) replaced.push(k);
         set(k, merged[k]);
       } else if (newer) conflicts[k] = held;
       else set(k, v);

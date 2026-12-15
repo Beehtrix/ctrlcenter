@@ -25,7 +25,7 @@ import {
   TUNE_KEY,
   WALLPAPER_KEY,
 } from "./prefs";
-import { droppedChoice, mergeDashboardPref } from "./account-prefs-merge";
+import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
 
 // The light/dark/system choice; its constant lives with the look's hook
 // (components/prefs/useLook.ts), which a test holds this to.
@@ -97,8 +97,11 @@ export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 // and settings for this account, so only the dashboard is synced, #1020).
 // `replaced`: a change made here that waited was left for one another
 // device saved to the account meanwhile (#1024), so the page can say so,
-// and `replacedKeys` which. `changed`: when each of the account's keys last
-// changed (#1055), where the page was told.
+// and `replacedKeys` which; `replacedChoices`, which of the dashboard's
+// single choices a merge left out (#1056), the start board with the one
+// kept. `changed`: when each of the account's keys last changed (#1055),
+// where the page was told.
+export type ReplacedChoices = { start?: string | null; mine?: boolean };
 export type AccountPrefsBoot = {
   id: string;
   values: AccountPrefs | null;
@@ -106,6 +109,7 @@ export type AccountPrefsBoot = {
   state: "ok" | "upload" | "own";
   replaced?: boolean;
   replacedKeys?: string[];
+  replacedChoices?: ReplacedChoices;
 };
 
 // The script that runs before the theme script on every page load, with
@@ -113,7 +117,7 @@ export type AccountPrefsBoot = {
 // paint is already the account's. Its argument is spliced in by the layout
 // (serializeForScript). Kept as a function whose source is the script, so
 // it can be tested as code; so are `merge` (mergeDashboardPref, #1056) and
-// `dropped` (droppedChoice), whose sources are spliced in as arguments.
+// `dropped` (droppedChoices), whose sources are spliced in as arguments.
 export function mirrorAccountPrefs(
   data: { id: string | null; values: AccountPrefs | null; changed?: PrefTimes; unavailable?: boolean },
   keys: readonly string[],
@@ -126,7 +130,7 @@ export function mirrorAccountPrefs(
   favoritesKey: string,
   dashboardKey: string,
   merge: typeof mergeDashboardPref,
-  dropped: typeof droppedChoice
+  dropped: typeof droppedChoices
 ): void {
   // The account's copy couldn't be read (#654): this page neither brings it
   // nor syncs, and the browser keeps what it has.
@@ -206,6 +210,25 @@ export function mirrorAccountPrefs(
       else store.removeItem(prefsKey);
     };
     const replaced: string[] = [];
+    // Which of the dashboard's single choices were left out, and the start
+    // board kept: from what the dashboard is here and what's kept.
+    let choices: ReplacedChoices | undefined;
+    const choose = (names: string[], kept: string | null): boolean => {
+      if (!names.length) return false;
+      choices = choices || {};
+      for (const n of names) {
+        if (n === "mine") choices.mine = true;
+        else {
+          try {
+            const o = kept ? JSON.parse(kept) : null;
+            choices.start = o && typeof o.start === "string" && o.start ? o.start : null;
+          } catch {
+            choices.start = null;
+          }
+        }
+      }
+      return true;
+    };
     const boot = (state: AccountPrefsBoot["state"]) => {
       (window as unknown as { __ccAccountPrefs: AccountPrefsBoot }).__ccAccountPrefs = {
         id: data.id as string,
@@ -214,6 +237,7 @@ export function mirrorAccountPrefs(
         state,
         replaced: replaced.length > 0,
         replacedKeys: replaced,
+        replacedChoices: choices,
       };
     };
     // What this account changed here that its copy may not have yet.
@@ -264,12 +288,17 @@ export function mirrorAccountPrefs(
       const dashboardHere = () => (dashboardKey in merged ? merged[dashboardKey] : dashboardKey in left ? here(dashboardKey) : held(dashboardKey));
       const order = unsent.filter((k) => k !== favoritesKey).concat(unsent.filter((k) => k === favoritesKey));
       for (const k of order) {
-        if (lost.indexOf(k) >= 0) replaced.push(k);
+        if (lost.indexOf(k) >= 0) {
+          replaced.push(k);
+          // What the page sent, which the account merged leaving a choice
+          // out: what's here that isn't what's kept.
+          if (k === dashboardKey) choose(dropped(held(k), here(k), held(k)), held(k));
+        }
         if (settled(k)) continue;
         if (!newer(k)) left[k] = { base: base[k], at: at[k] };
         else if (timed(k) && k in base && (k === favoritesKey || k === dashboardKey)) {
           const m = merge(k === favoritesKey, text(base[k]), here(k), held(k), dashboardHere());
-          if (k === dashboardKey && dropped(text(base[k]), here(k), m) && replaced.indexOf(k) < 0) replaced.push(k);
+          if (k === dashboardKey && choose(dropped(text(base[k]), here(k), m), m) && replaced.indexOf(k) < 0) replaced.push(k);
           // All of it the account has already: settled.
           if (m === held(k)) continue;
           merged[k] = m;
@@ -382,5 +411,5 @@ export function accountPrefsScript(serializedData: string): string {
     ACCOUNT_MARK_KEY
   )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEYS)},${JSON.stringify(
     PREFS_KEY
-  )},${JSON.stringify(FAVORITES_KEY)},${JSON.stringify(DASHBOARD_KEY)},${mergeDashboardPref.toString()},${droppedChoice.toString()})`;
+  )},${JSON.stringify(FAVORITES_KEY)},${JSON.stringify(DASHBOARD_KEY)},${mergeDashboardPref.toString()},${droppedChoices.toString()})`;
 }

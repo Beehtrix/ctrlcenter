@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACCOUNT_PREF_KEYS, type AccountPrefs, type PrefTimes } from "@/lib/account-prefs-keys";
+import { ACCOUNT_PREF_KEYS, type AccountPrefs, type PrefTimes, type ReplacedChoices } from "@/lib/account-prefs-keys";
+import { DASHBOARD_KEY } from "@/lib/prefs";
 import {
   addPending,
   dashboardOf,
@@ -20,7 +21,7 @@ import {
   settlePending,
   type SendResult,
 } from "@/lib/account-prefs-client";
-import { droppedChoice } from "@/lib/account-prefs-merge";
+import { droppedChoices } from "@/lib/account-prefs-merge";
 import { watchForUse, type FreeReload } from "./reloadWhenFree";
 
 // How long after a change it's sent: a slider dragged or a theme tuned
@@ -98,6 +99,9 @@ export function useAccountSync(accountId: string | null) {
   // can name the setting, while that's still to say ("replaced", or with
   // a change on its way); null when there's nothing to say.
   const [replacedKeys, setReplacedKeys] = useState<readonly string[] | null>(null);
+  // Of those, which of the dashboard's single choices a merge left out, and
+  // the start board kept, so the page can name them (#1056).
+  const [replacedChoices, setReplacedChoices] = useState<ReplacedChoices | null>(null);
 
   // Sends wait their turn, so they reach the server in the order they were
   // made (#654).
@@ -133,14 +137,30 @@ export function useAccountSync(accountId: string | null) {
   // was sent, so the account can't tell again, and it stays said until the
   // page loads again or that key is changed here. `at`: this browser's copy
   // as it was then, to know a change made since.
-  const notKept = useRef<{ keys: Map<string, { value: string | null; lost: boolean }>; at: AccountPrefs } | null>(null);
-  const markNotKept = useCallback((keys: readonly string[], lost = false) => {
-    const local = readLocalPrefs();
-    const was = notKept.current?.keys ?? new Map<string, { value: string | null; lost: boolean }>();
-    for (const k of keys) was.set(k, { value: local[k as keyof AccountPrefs] ?? null, lost: lost || (was.get(k)?.lost ?? false) });
-    notKept.current = { keys: was, at: local };
-    setReplacedKeys([...was.keys()]);
+  // `choices`: the dashboard's single choices left out, where known.
+  const notKept = useRef<{
+    keys: Map<string, { value: string | null; lost: boolean }>;
+    at: AccountPrefs;
+    choices: ReplacedChoices | null;
+  } | null>(null);
+  // Says what's not kept, as notKept holds it now.
+  const sayNotKept = useCallback(() => {
+    const was = notKept.current;
+    if (was && !was.keys.has(DASHBOARD_KEY)) was.choices = null;
+    setReplacedKeys(was ? [...was.keys.keys()] : null);
+    setReplacedChoices(was?.choices ?? null);
   }, []);
+  const markNotKept = useCallback(
+    (keys: readonly string[], lost = false, choices: ReplacedChoices | null = null) => {
+      const local = readLocalPrefs();
+      const was = notKept.current?.keys ?? new Map<string, { value: string | null; lost: boolean }>();
+      for (const k of keys) was.set(k, { value: local[k as keyof AccountPrefs] ?? null, lost: lost || (was.get(k)?.lost ?? false) });
+      const before = notKept.current?.choices ?? null;
+      notKept.current = { keys: was, at: local, choices: choices ? { ...before, ...choices } : before };
+      sayNotKept();
+    },
+    [sayNotKept]
+  );
   // Something changed here since: the notice ends, but for a start board or
   // My board a merge left out, still chosen here as it was (hiding an app
   // changes the same key, not the choice), while the page waits to load
@@ -155,12 +175,12 @@ export function useAccountSync(accountId: string | null) {
       // Whether this browser's start board or My board is another than it
       // was: from the choice it had to the one it has, one "left out" of
       // the choice it had.
-      const chosenAgain = droppedChoice(e.value, here, e.value);
+      const chosenAgain = droppedChoices(e.value, here, e.value).length > 0;
       if (!(e.lost && merging.current.has(k) && !chosenAgain)) was.keys.delete(k);
     }
-    notKept.current = was.keys.size > 0 ? { keys: was.keys, at: local } : null;
-    setReplacedKeys(notKept.current ? [...was.keys.keys()] : null);
-  }, []);
+    notKept.current = was.keys.size > 0 ? { keys: was.keys, at: local, choices: was.choices } : null;
+    sayNotKept();
+  }, [sayNotKept]);
 
   // Loads the page again once nobody's using it, to show what the account
   // holds: the one way it loads again on its own, whatever asks.
@@ -246,6 +266,22 @@ export function useAccountSync(accountId: string | null) {
         const newer = Object.keys(conflicts ?? {}).filter((k) => (conflicts?.[k] ?? undefined) !== local[k as keyof AccountPrefs]);
         const mixed = Object.keys(merged ?? {}).filter((k) => (merged?.[k] ?? undefined) !== local[k as keyof AccountPrefs]);
         const lost = mixed.filter((k) => replaced?.includes(k));
+        // Which of the dashboard's choices, and the start board kept, from
+        // what it was changed from here, before that's moved on.
+        let lostChoices: ReplacedChoices | null = null;
+        if (lost.includes(DASHBOARD_KEY)) {
+          const names = droppedChoices(pendingFrom(accountId, [DASHBOARD_KEY]).base[DASHBOARD_KEY] ?? null, diff[DASHBOARD_KEY] ?? null, merged?.[DASHBOARD_KEY] ?? null);
+          lostChoices = {};
+          if (names.includes("mine")) lostChoices.mine = true;
+          if (names.includes("start")) {
+            try {
+              const kept = JSON.parse(merged?.[DASHBOARD_KEY] ?? "null") as { start?: unknown } | null;
+              lostChoices.start = kept && typeof kept.start === "string" && kept.start ? kept.start : null;
+            } catch {
+              lostChoices.start = null;
+            }
+          }
+        }
         const left = [...newer, ...mixed];
         const made = Object.fromEntries(
           Object.entries(diff)
@@ -288,8 +324,8 @@ export function useAccountSync(accountId: string | null) {
         // (one left for another change, or merged, is settled on the next load).
         const waiting = readPending(accountId).some((k) => !(k in setAside.current) && !left.includes(k));
         if (newer.length > 0) markNotKept(newer);
-        if (lost.length > 0) markNotKept(lost, true);
-        setReplacedKeys(notKept.current ? [...notKept.current.keys.keys()] : null);
+        if (lost.length > 0) markNotKept(lost, true, lostChoices);
+        sayNotKept();
         // Not kept is said in place of "saved", never of "saving": it read
         // "Saved to your account" with a change on its way (#1044).
         setState(keptHere() ? "too-large" : waiting ? "saving" : notKept.current ? "replaced" : "saved");
@@ -304,7 +340,7 @@ export function useAccountSync(accountId: string | null) {
       }
       return result;
     },
-    [accountId, scoped, retry, reloadWhenFree, markNotKept]
+    [accountId, scoped, retry, reloadWhenFree, markNotKept, sayNotKept]
   );
 
   const send = useCallback(
@@ -342,7 +378,7 @@ export function useAccountSync(accountId: string | null) {
     // A change made here was left, on loading, for one another device
     // saved meanwhile (#1024).
     if (b.replaced) {
-      markNotKept(b.replacedKeys ?? []);
+      markNotKept(b.replacedKeys ?? [], false, b.replacedChoices ?? null);
       setState("replaced");
     }
     // A value refused as too big on an earlier page, still as it was: not
@@ -507,6 +543,7 @@ export function useAccountSync(accountId: string | null) {
     state,
     waiting,
     replaced: replacedKeys,
+    replacedChoices,
     reloadWaiting,
   };
 }

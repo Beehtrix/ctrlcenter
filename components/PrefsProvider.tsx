@@ -35,6 +35,7 @@ import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } 
 import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import type { ReplacedChoices } from "@/lib/account-prefs-keys";
 
 // The open board's own theme (#337), set by BoardTheme while it's mounted.
 const BoardThemeContext = createContext<((theme: DefaultTheme | null) => void) | null>(null);
@@ -161,6 +162,8 @@ type AccountSyncStatus = {
   tooLarge: string | null;
   waiting: Waiting;
   replaced: readonly string[] | null;
+  // Which of the dashboard's single choices weren't kept (#1056).
+  replacedChoices: ReplacedChoices | null;
   reloadWaiting: boolean;
 };
 const AccountSyncContext = createContext<AccountSyncStatus>({
@@ -168,6 +171,7 @@ const AccountSyncContext = createContext<AccountSyncStatus>({
   tooLarge: null,
   waiting: NOTHING_WAITING,
   replaced: null,
+  replacedChoices: null,
   reloadWaiting: false,
 });
 export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
@@ -519,8 +523,15 @@ export function PrefsProvider({
   // the sync reads the browser's copy once things settle.
   const { changed } = sync;
   const syncStatus = useMemo(
-    () => ({ state: sync.state, tooLarge: sync.tooLarge, waiting: sync.waiting, replaced: sync.replaced, reloadWaiting: sync.reloadWaiting }),
-    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.reloadWaiting]
+    () => ({
+      state: sync.state,
+      tooLarge: sync.tooLarge,
+      waiting: sync.waiting,
+      replaced: sync.replaced,
+      replacedChoices: sync.replacedChoices,
+      reloadWaiting: sync.reloadWaiting,
+    }),
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting]
   );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
