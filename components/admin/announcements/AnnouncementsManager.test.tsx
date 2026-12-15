@@ -180,8 +180,14 @@ describe("Announcements: one list (#589)", () => {
     renderAnnouncements([], {}, "banner");
     const editor = editorOf("Edit the site banner");
     expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["MessageNothing written yet", "DisplayOff"]);
+    // What's typed in it is kept once it's saved, so a load of the page to
+    // show another device's change loses nothing (reloadWhenFree.ts); not
+    // while it's still to save.
+    expect(editor.getAttribute("data-text-kept")).toBe("true");
     await user.type(within(editor).getByRole("textbox", { name: /^Message/ }), "Back at nine");
+    expect(editor.getAttribute("data-text-kept")).toBe("false");
     await waitFor(() => expect(saves.at(-1)).toMatchObject({ announcement: { message: "Back at nine" } }), { timeout: 2000 });
+    await waitFor(() => expect(editor.getAttribute("data-text-kept")).toBe("true"));
     // Only the banner goes out: nothing else was touched.
     expect(Object.keys(saves.at(-1)!)).toEqual(["announcement"]);
     // There is one banner, so nothing to remove.
@@ -193,6 +199,8 @@ describe("Announcements: one list (#589)", () => {
     renderAnnouncements([{ id: "a", title: "First" }]);
     await user.click(screen.getByRole("button", { name: "New announcement" }));
     const editor = editorOf("New announcement");
+    // A new one's fields are a draft till it's added: a load would lose them.
+    expect(editor.getAttribute("data-text-kept")).toBe("false");
     await user.click(within(editor).getByRole("button", { name: "Add announcement" }));
     within(editor).getByText("It needs a title or a message.");
     expect(saves).toHaveLength(0);

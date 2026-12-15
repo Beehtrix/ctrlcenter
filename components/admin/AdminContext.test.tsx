@@ -128,8 +128,13 @@ describe("what the admin pages share (#317, #584)", () => {
     const user = userEvent.setup();
     const view = admin().open(<GeneralPage />);
     const title = screen.getByLabelText("Page title");
+    // Saved as it's typed: kept once saved, so a load of the page to show
+    // another device's change loses nothing (reloadWhenFree.ts).
+    const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
+    expect(kept()).toBe("true");
     await user.clear(title);
     await user.type(title, "Homelab");
+    expect(kept()).toBe("false");
     view.go(<AppsPage />);
     // The frame shows the title as edited, and the save still goes out.
     expect(screen.getAllByText("Homelab").length).toBeGreaterThan(0);

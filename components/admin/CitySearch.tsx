@@ -159,7 +159,7 @@ export default function CitySearch({
         onKeyDown={onKeyDown}
         // A search holds a load of the page while it holds what was typed
         // (reloadWhenFree.ts); a city picked and saved is nothing to lose.
-        data-text-draft={savedOnPick && isPick ? "false" : undefined}
+        data-text-kept={savedOnPick && isPick ? "true" : undefined}
         placeholder="Search a city…"
         className={`${controlClasses} w-full`}
       />

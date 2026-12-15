@@ -957,15 +957,36 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
     field.remove();
   });
 
-  // A review of the try-out's fixes: after Display name, or quiet hours,
-  // was changed, My account never loaded again for another device's change,
-  // as the field, in the page while it's open, held text.
-  it("lets a field that saves as it changes hold the load while it has the keyboard, and a minute after its last input", async () => {
+  // The final review of the try-out's fixes: with only drafts holding the
+  // load, a file pasted to import, a new item's fields and a theme's name,
+  // saved only by a button, went with a load a minute after they were left.
+  it("holds the load for good for text typed outside what's kept as it's typed, as a file pasted to import", async () => {
     renderHook(() => useAccountSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     theirs = { "ctrlcenter:theme": "light" };
+    const paste = document.createElement("textarea");
+    document.body.append(paste);
+    paste.value = "- Media:\n    - Plex:";
+    paste.dispatchEvent(new Event("input", { bubbles: true }));
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(30 * 60_000));
+    expect(reload).not.toHaveBeenCalled();
+    paste.remove();
+  });
+
+  // A review of the try-out's fixes: after Display name, or quiet hours, was
+  // changed, My account never loaded again for another device's change, as
+  // the field, in the page while it's open, held text.
+  it("lets a field kept as it's typed go a minute after its last input, unless it has the keyboard", async () => {
+    renderHook(() => useAccountSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    theirs = { "ctrlcenter:theme": "light" };
+    // A section whose fields save as they're typed.
+    const section = document.createElement("div");
+    section.setAttribute("data-text-kept", "true");
     const name = document.createElement("input");
-    document.body.append(name);
+    section.append(name);
+    document.body.append(section);
     name.focus();
     name.value = "Sam P";
     name.dispatchEvent(new Event("input", { bubbles: true }));
@@ -975,9 +996,10 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
     name.blur();
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(reload).toHaveBeenCalledTimes(1);
-    // Quiet hours' Until, changed and left: a minute, then it loads.
+    // Changed and left at once: a minute, then it loads.
     const until = document.createElement("input");
     until.type = "time";
+    until.setAttribute("data-text-kept", "true");
     document.body.append(until);
     until.value = "07:30";
     until.dispatchEvent(new Event("input", { bubbles: true }));
@@ -988,39 +1010,46 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(12_000));
     expect(reload).toHaveBeenCalledTimes(2);
-    name.remove();
+    section.remove();
     until.remove();
   });
 
-  it("holds the load for a draft a load would lose, as long as it holds what was typed", async () => {
+  it("never counts a draft as kept inside a kept section: an editor saying so, a form, a search, a list box's field", async () => {
     renderHook(() => useAccountSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     theirs = { "ctrlcenter:theme": "light" };
-    // A field of a form that's submitted, one not valid yet, and one marked.
+    const section = document.createElement("div");
+    section.setAttribute("data-text-kept", "true");
+    const editor = document.createElement("section");
+    editor.setAttribute("data-text-kept", "false");
+    const newItem = document.createElement("input");
+    editor.append(newItem);
     const form = document.createElement("form");
     const invite = document.createElement("input");
     form.append(invite);
-    const zone = document.createElement("input");
-    zone.setAttribute("aria-invalid", "true");
-    const marked = document.createElement("input");
-    marked.setAttribute("data-text-draft", "true");
-    document.body.append(form, zone, marked);
-    for (const el of [invite, zone, marked]) {
+    const search = document.createElement("input");
+    search.type = "search";
+    const city = document.createElement("input");
+    city.setAttribute("role", "combobox");
+    section.append(editor, form, search, city);
+    document.body.append(section);
+    const fields = [newItem, invite, search, city];
+    for (const el of fields) {
       el.value = "half";
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }
     await comeBack();
-    for (const el of [invite, zone, marked]) {
+    for (const el of fields) {
       await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
       expect(reload).not.toHaveBeenCalled();
-      if (el === zone) el.removeAttribute("aria-invalid");
+      // The list box's field says itself it's kept (a city picked); the
+      // rest are cleared.
+      if (el === city) el.setAttribute("data-text-kept", "true");
       else el.value = "";
     }
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(reload).toHaveBeenCalledTimes(1);
-    form.remove();
-    zone.remove();
-    marked.remove();
+    section.remove();
   });
 
   it("goes on checking after a search was typed, and a switch flipped holds nothing", async () => {

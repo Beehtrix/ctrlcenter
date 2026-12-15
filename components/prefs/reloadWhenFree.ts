@@ -5,10 +5,10 @@
 // load under someone's hands loses what they're doing: the try-out saw one
 // over an open "Reset all settings?", over half a search, and mid-word in
 // Display name. So it waits until nobody's using the page: out of sight, or
-// nothing pressed, typed or scrolled for a minute; and never while text is
-// being typed, or a draft typed is still to be kept, or a modal dialog is
-// open, or the page is about to go or load again by itself (sign-out, a
-// switch under On this browser), which a load would cut short.
+// nothing pressed, typed or scrolled for a minute; and never while text
+// typed is still to be kept, or a modal dialog is open, or the page is
+// about to go or load again by itself (sign-out, a switch under On this
+// browser), which a load would cut short.
 import { pageIsLeaving } from "@/lib/account-prefs-client";
 
 const IDLE_MS = 60_000;
@@ -30,34 +30,37 @@ export function watchForUse(): FreeReload {
   let waiting = false;
   let lastPress = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // What a load would lose: text being typed, or a draft typed and not yet
-  // kept, or a dialog open. A field typed into holds the load while it has
-  // the keyboard, and for a minute after its last input; past that, only
-  // while it holds a draft a load would lose: a search, a field of a form
-  // that's submitted, one marked not valid yet (a time zone half typed), or
-  // one marked data-text-draft="true". Most fields save as they change
-  // (Display name, quiet hours, the admin's settings), and holding the load
-  // for any text left My account, whose sections all stay in the page, never
-  // loading again after one edit. data-text-draft="false" says a field that
-  // looks like a draft isn't one (My account's city search, once a city is
-  // picked and so saved).
+  // What a load would lose: text typed into a field that still holds it (a
+  // search cleared, or a sheet closed, holds nothing), or a dialog open. It
+  // holds the load unless what's typed there is kept as it's typed, which
+  // the field, or a section it's in, says with data-text-kept="true" (the
+  // nearest mark counts, so an editor inside a kept section can say "false"
+  // while it holds a draft); even then, while it has the keyboard, and for
+  // a minute after its last input. A field of a form that's submitted, or a
+  // search, or one marked data-text-draft="true", is never kept, wherever
+  // it is; a list box's field only if it says so itself (My account's city,
+  // once picked). Fields that save as they change held My account's loads
+  // for good after one edit, as its sections all stay in the page; one that
+  // saves only on a button (a file pasted to import, a new item, a theme's
+  // name) must hold it, or its draft goes.
   const typedIn = new Map<HTMLElement, number>();
   const holdsText = (el: HTMLElement) =>
     el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value !== "" : (el.textContent ?? "") !== "";
-  const draft = (el: HTMLElement) => {
-    const said = el.getAttribute("data-text-draft");
-    if (said === "true" || said === "false") return said === "true";
+  const kept = (el: HTMLElement) => {
     const role = el.getAttribute("role");
-    return (
+    if (
       el.closest("form") !== null ||
+      el.closest('[data-text-draft="true"]') !== null ||
       (el instanceof HTMLInputElement && el.type === "search") ||
-      role === "combobox" ||
-      role === "searchbox" ||
-      el.getAttribute("aria-invalid") === "true"
-    );
+      role === "searchbox"
+    ) {
+      return false;
+    }
+    if (role === "combobox") return el.getAttribute("data-text-kept") === "true";
+    return el.closest("[data-text-kept]")?.getAttribute("data-text-kept") === "true";
   };
   const holds = (el: HTMLElement, at: number) =>
-    el.isConnected && holdsText(el) && (el === document.activeElement || Date.now() - at < IDLE_MS || draft(el));
+    el.isConnected && holdsText(el) && (el === document.activeElement || Date.now() - at < IDLE_MS || !kept(el));
   const busy = () => {
     for (const [el, at] of typedIn) if (!holds(el, at)) typedIn.delete(el);
     return typedIn.size > 0 || document.querySelector('dialog[open], [aria-modal="true"]') !== null || pageIsLeaving();

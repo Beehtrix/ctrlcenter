@@ -144,6 +144,10 @@ export default function InPlaceEditor({
     <section
       ref={ref}
       data-inplace-editor
+      // An item's fields are saved as they're typed, once they're saved; a
+      // new item's are a draft till it's added, and an item's changes that
+      // can't be saved yet are one too (reloadWhenFree.ts).
+      data-text-kept={!isNew && !state.dirty ? "true" : "false"}
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}

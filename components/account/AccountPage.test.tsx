@@ -272,21 +272,46 @@ describe("My account: one page for your own settings (#638)", () => {
   // #1038: "Berlin", typed and not picked, showed in the summary as chosen.
   // reloadWhenFree.ts: past a minute after its last input, a field holds a
   // load of the page only while it holds a draft a load would lose.
-  it("marks a time zone half typed, and a display name still to be saved, as drafts", async () => {
+  it("marks what's kept as it's typed: a display name once saved, a time zone once it's one, quiet hours", async () => {
     const user = userEvent.setup();
-    mount({ section: "profile" });
+    mount({
+      section: "profile",
+      notifications: {
+        apps: [],
+        following: [],
+        announcements: false,
+        checks: true,
+        emailOffered: true,
+        email: { address: "sam@example.com", confirmed: true, on: true, pending: false },
+        quiet: { enabled: true, start: "22:00", end: "07:00" },
+        zone: "UTC",
+        ownZone: true,
+      },
+    });
     const name = within(panel("Profile")).getByRole("textbox", { name: /^Display name/ });
-    expect(name.hasAttribute("data-text-draft")).toBe(false);
+    expect(name.getAttribute("data-text-kept")).toBe("true");
     await user.type(name, "!");
     // Waiting out its pause, or on its way: a load would lose it.
-    expect(name.getAttribute("data-text-draft")).toBe("true");
-    await waitFor(() => expect(name.hasAttribute("data-text-draft")).toBe(false), { timeout: 3000 });
+    expect(name.getAttribute("data-text-kept")).toBe("false");
+    await waitFor(() => expect(name.getAttribute("data-text-kept")).toBe("true"), { timeout: 3000 });
+    // One the account refused is still to keep.
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "Too long" }, { status: 400 }));
+    await user.type(name, "?");
+    await waitFor(() => within(panel("Profile")).getByText("Too long"), { timeout: 3000 });
+    expect(name.getAttribute("data-text-kept")).toBe("false");
     await user.click(tab(/^Preferences/));
     const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
     await user.type(zone, "Asia/Tok");
-    expect(zone.getAttribute("aria-invalid")).toBe("true");
+    expect(zone.hasAttribute("data-text-kept")).toBe(false);
     await user.type(zone, "yo");
-    await waitFor(() => expect(zone.hasAttribute("aria-invalid")).toBe(false));
+    await waitFor(() => expect(zone.getAttribute("data-text-kept")).toBe("true"));
+    const quiet = document.getElementById("you-panel-notifications")!;
+    for (const label of [/^From/, /^Until/]) expect(within(quiet).getByLabelText(label).getAttribute("data-text-kept")).toBe("true");
+  });
+
+  it("marks a visitor's greeting name kept as it's typed", () => {
+    mount({ section: "preferences", visitor: true });
+    expect(within(panel("Preferences")).getByRole("textbox", { name: "Greeting name" }).getAttribute("data-text-kept")).toBe("true");
   });
 
   it("keeps a time zone typed but not picked as a draft, and says which it may mean", async () => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { apiErrorMessage } from "@/components/admin/apiError";
 import { TextField, fieldLabelClasses } from "@/components/admin/ui";
-import { useAutosave } from "@/components/admin/useAutosave";
+import { keptOnceSaved, useAutosave } from "@/components/admin/useAutosave";
 
 // What the line under the name says when it couldn't reach the account
 // (#1052), in the words the sections that save with the account use: not
@@ -189,10 +189,11 @@ export default function ProfileCard({
         autoComplete="name"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        // Saved as it's typed, and kept here if it can't be sent: a draft a
-        // load would lose only while its save waits out its pause or is on
-        // its way (reloadWhenFree.ts).
-        data-text-draft={status === "saving" ? "true" : undefined}
+        // Saved as it's typed, and kept in this browser while it can't be
+        // sent: a load loses nothing once it's saved, or waiting to go
+        // (reloadWhenFree.ts). Not while its save waits out its pause or is
+        // on its way, nor once the account refused it.
+        data-text-kept={unsent ? "true" : keptOnceSaved(status)}
         hint="Shown in place of your sign-in name. Leave it empty to show the sign-in name."
       />
       <div className="flex flex-col gap-1.5 text-sm">
