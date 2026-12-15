@@ -194,6 +194,12 @@ function timesIn(input: unknown): PrefTimes | null {
   return out;
 }
 
+// A browser refuses a keepalive request's body past 64 KiB: a bigger send
+// as the page goes is made without it, and if it's cut short, the change
+// is still pending and goes again from the next page (#654). Measured on the
+// whole body, with what each value was changed from and when (#1097).
+export const KEEPALIVE_MAX = 60_000;
+
 export async function sendPrefs(
   method: "PUT" | "PATCH",
   values: Record<string, string | null>,
@@ -210,11 +216,12 @@ export async function sendPrefs(
   try {
     const base = opts.base && Object.keys(opts.base).length > 0 ? opts.base : undefined;
     const at = opts.at && Object.keys(opts.at).length > 0 ? opts.at : undefined;
+    const payload = JSON.stringify({ values, ...(base ? { base } : {}), ...(at ? { at } : {}) });
     const res = await fetch("/api/account/prefs", {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values, ...(base ? { base } : {}), ...(at ? { at } : {}) }),
-      keepalive: opts.keepalive,
+      body: payload,
+      keepalive: opts.keepalive === true && new TextEncoder().encode(payload).length <= KEEPALIVE_MAX,
     });
     if (res.ok) {
       // Saved only when the account says so: a sign-in proxy whose session

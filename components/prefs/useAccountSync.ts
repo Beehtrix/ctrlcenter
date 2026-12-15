@@ -26,10 +26,6 @@ import { watchForUse, type FreeReload } from "./reloadWhenFree";
 // How long after a change it's sent: a slider dragged or a theme tuned
 // sends once, when it settles.
 const SEND_AFTER_MS = 800;
-// A browser refuses a keepalive request's body past 64 KiB: a bigger send
-// as the page goes is made without it, and if it's cut short, the change
-// is still pending and goes again from the next page (#654).
-const KEEPALIVE_MAX = 60_000;
 // How long after a send that failed it's tried again, the page left open
 // (#1022).
 const RETRY_AFTER_MS = 30_000;
@@ -203,7 +199,6 @@ export function useAccountSync(accountId: string | null) {
       // (#1059): a screen reader heard it twice a minute.
       setState((was) => (was === "unsent" || was === "signed-out" ? was : "saving"));
       addPending(accountId, Object.keys(diff), base, times.current);
-      const big = JSON.stringify({ values: diff }).length > KEEPALIVE_MAX;
       // With what each was changed from, and the account's time for it
       // then, so one changed since on another device isn't undone (#1024,
       // #1055).
@@ -212,7 +207,7 @@ export function useAccountSync(accountId: string | null) {
           accountId,
           Object.keys(d).filter((k) => (k in waited.current && waited.current[k] === d[k]) || merging.current.has(k))
         );
-      let { result, message, conflicts, merged, replaced, changed } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, ...from(diff) });
+      let { result, message, conflicts, merged, replaced, changed } = await sendPrefs("PATCH", diff, { keepalive, ...from(diff) });
       if (result === "too-large") {
         // The largest change stays here; the others are sent without it.
         const largest = Object.keys(diff).sort((a, b) => (diff[b]?.length ?? 0) - (diff[a]?.length ?? 0))[0];
@@ -231,7 +226,7 @@ export function useAccountSync(accountId: string | null) {
           setState("too-large");
           return "too-large";
         }
-        ({ result, message, conflicts, merged, replaced, changed } = await sendPrefs("PATCH", diff, { keepalive: keepalive && !big, ...from(diff) }));
+        ({ result, message, conflicts, merged, replaced, changed } = await sendPrefs("PATCH", diff, { keepalive, ...from(diff) }));
       }
       if (result === "ok") {
         // A key the account had another change to since (#1024) wasn't

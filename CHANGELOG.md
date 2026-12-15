@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **A change made just before closing the page is still tried as it
+  closes** when your favorites or dashboard are large, rather than refused
+  by the browser outright. If it doesn't get there, it goes the next time
+  CtrlCenter is opened, as before. (#1097)
 - **Dialogs stay still under the pointer.** Confirm it's you, the
   two-factor and password dialogs, the icon picker, a monitor's dialog and
   the note about a preference too big to keep rose slightly when the
