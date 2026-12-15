@@ -149,13 +149,12 @@ export default function ChecksTable({
           </tbody>
         </table>
       )}
-      {checksOn && (
-        // Only while the intervals are on the page: with checks off there is no
-        // interval above for a (site) one to follow (#967).
-        <p className="text-xs text-ink-50">
-          Press an app to change how it is checked. An interval marked (site) follows the one above.
-        </p>
-      )}
+      <p className="text-xs text-ink-50">
+        Press an app to change how it is checked.
+        {/* Only while the site's interval is on the page: with checks off it
+            isn't, so a (site) one has nothing above to follow (#967). */}
+        {checksOn && " An interval marked (site) follows the one above."}
+      </p>
     </section>
   );
 }

@@ -177,14 +177,16 @@ describe("Checks: a proxy's error passing as up", () => {
 
   it("points at the site interval only while the intervals are on the page (#967)", () => {
     const apps = configSchema.parse({ apps: [{ id: "plex", name: "Plex", url: "https://plex.lan" }] }).apps;
-    const note = "Press an app to change how it is checked. An interval marked (site) follows the one above.";
+    const press = /Press an app to change how it is checked\./;
+    const site = /An interval marked \(site\) follows the one above\./;
 
-    // With checks off the table shows no interval, so the note would point at nothing.
-    const off = render(<ChecksTable apps={apps} statuses={new Map()} checksOn={false} siteInterval={5} />);
-    expect(off.queryByText(note)).toBeNull();
+    // With checks off the site's interval control above is hidden, so the (site) sentence would point at nothing.
+    const off = render(<ChecksTable apps={apps} statuses={new Map()} loaded checksOn={false} siteInterval={5} />);
+    expect(off.getByText(press)).toBeTruthy();
+    expect(off.queryByText(site)).toBeNull();
     off.unmount();
 
-    const on = render(<ChecksTable apps={apps} statuses={new Map()} checksOn siteInterval={5} />);
-    expect(on.getByText(note)).toBeTruthy();
+    const on = render(<ChecksTable apps={apps} statuses={new Map()} loaded checksOn siteInterval={5} />);
+    expect(on.getByText(site)).toBeTruthy();
   });
 });
