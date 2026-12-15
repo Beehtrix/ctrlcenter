@@ -34,6 +34,15 @@ function setup(overrides: Partial<Parameters<typeof EditToolbar>[0]> = {}) {
 }
 
 describe("EditToolbar", () => {
+  // reloadWhenFree.ts: what's set here saves as it's set, so it's kept once
+  // saved, and a load of the page to show another device's change loses
+  // nothing; not while it waits to be.
+  it("says what's set in it is kept once it's saved", () => {
+    expect(setup({ status: "saved" }).toolbar.getAttribute("data-text-kept")).toBe("true");
+    cleanupFrame();
+    expect(setup({ status: "saving" }).toolbar.getAttribute("data-text-kept")).toBe("false");
+  });
+
   it("offers Done, and Undo only when there is something to undo", () => {
     const { props, toolbar } = setup();
     expect(within(toolbar).getByRole("button", { name: "Undo" })).toHaveProperty("disabled", true);

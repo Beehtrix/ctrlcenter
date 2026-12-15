@@ -35,7 +35,7 @@ import {
 } from "@/lib/layout";
 import { MoveButtons } from "./admin/ui";
 import { useConfirm } from "./admin/Confirm";
-import { SaveStatus, type SaveState } from "./admin/useAutosave";
+import { SaveStatus, keptOnceSaved, type SaveState } from "./admin/useAutosave";
 import { useDragResize, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
 
 // Where each diagonal handle sits, just off the card's corner, with the
@@ -1068,6 +1068,10 @@ export function EditToolbar({
       role="toolbar"
       aria-label="Layout editor"
       data-editor-keep
+      // What's set here saves as it's set: kept once saved
+      // (reloadWhenFree.ts). Its board menu's forms and the palette's
+      // search are drafts all the same.
+      data-text-kept={keptOnceSaved(status)}
       className="fixed inset-x-0 bottom-0 z-[45] flex flex-col gap-2 border-t border-fg/10 bg-[var(--background)]/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xl lg:inset-x-auto lg:bottom-5 lg:left-[calc(50%-var(--editor-panel,0px)/2)] lg:w-max lg:max-w-[calc(100vw-2rem-var(--editor-panel,0px))] lg:-translate-x-1/2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-x-3 lg:gap-y-1 lg:rounded-full lg:border lg:py-2 lg:pr-2 lg:pl-4"
     >
       {/* Where the selected card's controls dock on small screens (#313). */}

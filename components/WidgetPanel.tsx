@@ -18,7 +18,7 @@ import { deleteWidget, fetchWidgetForEditing, saveWidget } from "./admin/setting
 import { buttonClasses } from "@/lib/buttons";
 import { useConfirm } from "./admin/Confirm";
 import ReauthDialog from "./admin/ReauthDialog";
-import { useAutosave, SaveStatus } from "./admin/useAutosave";
+import { keptOnceSaved, useAutosave, SaveStatus } from "./admin/useAutosave";
 import { useFeedHealth } from "./admin/FeedHealth";
 import { INSTANCE_GROUPS } from "./admin/settings/widgets";
 import { applyInstancePatch, type InstancePatch } from "./admin/settings/instancePatch";
@@ -187,7 +187,9 @@ function WidgetEditor({
   }
   const { Editor, intro } = group;
   return (
-    <div className="flex flex-col gap-4">
+    // Its fields save as they're typed: kept once saved, so a load of the
+    // page to show another device's change loses nothing (reloadWhenFree.ts).
+    <div data-text-kept={keptOnceSaved(status)} className="flex flex-col gap-4">
       <Hint>{intro}</Hint>
       <Editor
         w={widget as never}

@@ -62,7 +62,13 @@ describe("WidgetPanel Save now", () => {
     const saveNow = (await screen.findByRole("button", { name: "Save now" })) as HTMLButtonElement;
     expect(saveNow.disabled).toBe(true);
     screen.getByText("Changes save as you make them");
-    await user.type(screen.getByRole("textbox", { name: "Card title" }), "!");
+    const title = screen.getByRole("textbox", { name: "Card title" });
+    // Kept once saved, so a load of the page to show another device's change
+    // loses nothing; not while it waits to be (reloadWhenFree.ts).
+    const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
+    expect(kept()).toBe("true");
+    await user.type(title, "!");
+    expect(kept()).toBe("false");
     expect(saveNow.disabled).toBe(false);
     await user.click(saveNow);
     // At once: well inside the pause the autosave would have waited out.
@@ -70,5 +76,6 @@ describe("WidgetPanel Save now", () => {
     expect(JSON.parse(String(puts()[0][1].body))).toEqual({ ...notes, title: `${notes.title}!` });
     await vi.waitFor(() => expect(saveNow.disabled).toBe(true));
     screen.getByText("Saved");
+    expect(kept()).toBe("true");
   });
 });
