@@ -43,6 +43,8 @@ describe("NumberField At most announcement", () => {
 
     fireEvent.change(input, { target: { value: "99" } });
     expect(screen.queryByRole("status")).toBeNull();
+    expect((input as HTMLInputElement).value).toBe("99");
+    expect(screen.getByRole("alert").textContent).toBe("Enter a whole number from 1 to 50.");
    
   });
 });
