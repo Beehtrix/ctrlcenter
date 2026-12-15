@@ -28,8 +28,11 @@ export default function LookSection({
             label="Mode"
             size="md"
             fit
-            capitalize
-            options={(["system", "light", "dark"] as const).map((m) => ({ value: m, label: m }))}
+            options={[
+              { value: "system", label: "System" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
             value={theme}
             onChange={setTheme}
           />

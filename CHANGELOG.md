@@ -14,6 +14,7 @@ here.
 
 ### Fixed
 
+- **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
 - **Monitors no longer points at an interval it does not show**: with status
   checks off, "An interval marked (site) follows the one above" had nothing
   above it. That sentence now shows only while checks are on, with the site's
@@ -985,6 +986,7 @@ here.
 - **A favorite's description gets two lines on a phone.** Plex read "Movies
   and s…" beside the three 44px buttons; it now wraps to a second line before it
   is cut. (#984) Thanks, @Beehtrix.
+- **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
 
 ### Security
 
