@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
@@ -172,7 +174,7 @@ type NumberSpec = {
   decimal?: boolean;
   // Greater than 0, with no lower limit to settle on (a gauge's "full").
   positive?: boolean;
-  // Stop a value above the maximum at that maximum as it is typed.
+  // Stop a positive value above the maximum at that maximum as it is typed.
   clampOnInput?: boolean;
 };
 
@@ -232,6 +234,14 @@ function useNumberInput(props: NumberProps) {
   const emit = props.onChange as (value: number | null) => void;
   const id = useId();
   const [announcement, setAnnouncement] = useState("");
+  const announcementFrame = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (announcementFrame.current !== null)
+        window.clearTimeout(announcementFrame.current);
+    },
+    [],
+  );
   // The raw text while the admin types, with the stored value it belongs to:
   // when the value changes under it (a city search sets the coordinates), the
   // text is dropped for the new value.
@@ -243,6 +253,9 @@ function useNumberInput(props: NumberProps) {
     typed !== null && (Number.isNaN(typed) || !accepts(typed, spec)) ? rangeMessage(spec) : null;
 
   const onInput = (raw: string) => {
+    if (announcementFrame.current !== null)
+      window.clearTimeout(announcementFrame.current);
+    announcementFrame.current = null;
     setAnnouncement("");
     const n = readNumber(raw);
     if (n === null && optional) {
@@ -254,7 +267,9 @@ function useNumberInput(props: NumberProps) {
     } else if (clampOnInput && n !== null && max !== undefined && n > max && n > 0) {
       // Over the top, where more digits only take it further: stop at the top.
       setDraft({ text: String(max), value: max });
-      setAnnouncement(`At most ${max}.`);
+      // Cleared above, set again a moment later: a live region only speaks
+      // when its text changes, so a second clamp in a row is read out too.
+      announcementFrame.current = window.setTimeout(() => setAnnouncement(`At most ${max}.`), 120);
       if (max !== value) emit(max);
     } else {
       setDraft({ text: raw, value });
@@ -266,7 +281,6 @@ function useNumberInput(props: NumberProps) {
       const settled = n === null || Number.isNaN(n) ? null : settle(n, spec);
       if (settled !== null && settled !== value) emit(settled);
     }
-    setAnnouncement("");
     setDraft(null);
   };
 
@@ -284,7 +298,7 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement, input };
+  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? announcement : undefined, input };
 }
 
 const describedBy = (...ids: (string | false | null | undefined)[]) =>
@@ -323,9 +337,11 @@ export function NumberField({
           {hint}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announcement !== undefined && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }
@@ -359,9 +375,11 @@ export function NumberRow({
           {error}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announcement !== undefined && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }

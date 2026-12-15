@@ -14,6 +14,7 @@ here.
 
 ### Fixed
 
+- **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 - **The greeting hint in Preferences** now shows the greeting for the time it
   is in your chosen time zone, instead of always saying "Good evening". (#1037)
 - **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
