@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **Adding an account names the account in the toast**: "Added Riley"
+  instead of the sign-in name "Added riley". (#978)
 - **An edit made while the last one was still saving isn't lost on
   leaving the page.** In any admin list, typing on while a save was on its
   way and then going straight to another page kept the newer edit; it's
