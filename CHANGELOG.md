@@ -280,8 +280,8 @@ here.
 - **A page left open picks up what you change on another device**: a page
   that stayed open, a wall tablet above all, went on showing what it loaded
   with, °F a minute after a phone set °C, under "Saved to your account". It
-  now asks your account for its copy when you come back to it, and every few
-  minutes while it's in sight, and loads again to show a change once it
+  now asks your account for its copy when you come back to it, and within
+  five minutes while it's in sight, and loads again to show a change once it
   hasn't been used for a minute. A change of its own still on its way is
   kept, and it never loads over text being typed or an open dialog. (#1057)
 - **The Help's Accounts and sign-in topic starts with what to do**: signing

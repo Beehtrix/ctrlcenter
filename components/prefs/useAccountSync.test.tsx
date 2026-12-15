@@ -903,11 +903,15 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("asks now and then while in sight, as a wall tablet is", async () => {
+  it("asks within five minutes while in sight, as a wall tablet is, and as the Help and the changelog say", async () => {
     renderHook(() => useAccountSync("sam"));
     theirs = { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' };
     await act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 10));
     expect(reload).toHaveBeenCalledTimes(1);
+    const fs = await import("node:fs/promises");
+    const said = (file: string) => fs.readFile(`${process.cwd()}/${file}`, "utf8").then((t) => t.replace(/\s+/g, " "));
+    expect(await said("app/help/topics/using.tsx")).toContain("within five minutes while it&apos;s in sight");
+    expect(await said("CHANGELOG.md")).toContain("within five minutes while it's in sight");
   });
 
   it("doesn't count its own change still on its way, nor ask again within seconds", async () => {

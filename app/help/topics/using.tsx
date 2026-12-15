@@ -264,7 +264,7 @@ export function YourSettings() {
           your look, favorites and settings follow you to every device and
           are there from the first moment a page appears. A page left open
           picks up what you change on another device when you come back to
-          it, and every few minutes while it&apos;s in sight, as on a wall
+          it, and within five minutes while it&apos;s in sight, as on a wall
           tablet: it loads again once it hasn&apos;t been used for a minute,
           never over text you&apos;re typing or an open dialog. The line at the
           foot of a section says whether your account has a change yet:
