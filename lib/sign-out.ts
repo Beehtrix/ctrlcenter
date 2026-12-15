@@ -30,4 +30,11 @@ export async function signOut(): Promise<void> {
   // A full load on purpose: it drops the client state and router cache a
   // soft navigation would keep alive after sign-out.
   window.location.href = next;
+  // Kept from leaving (an editor's "Leave site?" answered Stay), the page
+  // stays, and loads again on its own as any page does. A page that goes
+  // never gets here.
+  setTimeout(() => {
+    window.removeEventListener("pageshow", back);
+    stay();
+  }, 10_000);
 }

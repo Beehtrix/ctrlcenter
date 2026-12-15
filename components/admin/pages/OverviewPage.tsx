@@ -154,7 +154,7 @@ function VersionLine({ version }: { version: AppVersion }) {
         range.selectNodeContents(text.current);
         selection.removeAllRanges();
         selection.addRange(range);
-        setSaid("Selected: copy it with Ctrl+C or ⌘C");
+        setSaid("Selected: copy it with Ctrl+C or ⌘C, or from the menu");
       } else setSaid("Couldn't copy it: select it instead");
     }
     clear.current = setTimeout(() => setSaid(null), 4000);
@@ -167,8 +167,10 @@ function VersionLine({ version }: { version: AppVersion }) {
       <button type="button" aria-label="Copy the version" onClick={() => void copy()} className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}>
         Copy
       </button>
-      {/* Beside Copy, whose word it is, not after the link. */}
-      <span role="status" className="text-ink-60 empty:hidden">
+      {/* Beside Copy, whose word it is, not after the link. Always in the
+          accessibility tree, so its word is announced; out of sight while
+          empty, so it leaves no gap. */}
+      <span role="status" className="text-ink-60 empty:sr-only">
         {said}
       </span>
       <a
