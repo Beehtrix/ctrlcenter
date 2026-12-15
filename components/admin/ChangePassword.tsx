@@ -126,7 +126,7 @@ export default function ChangePassword({ envPassword = false, onChanged }: { env
             ref={trapRef}
             onSubmit={handleSubmit}
             onMouseDown={(e) => e.stopPropagation()}
-            className="glass-card flex flex-col gap-4 p-6 text-left hover:transform-none"
+            className="glass-card flex flex-col gap-4 p-6 text-left [--surface-lift:0px]"
           >
             <h3 id={titleId} className="font-semibold">
               {title}

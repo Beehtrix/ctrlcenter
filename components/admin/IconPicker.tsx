@@ -214,7 +214,7 @@ export default function IconPicker({
       <div className="w-full max-w-2xl rounded-[var(--surface-radius)] bg-background">
       <div
         ref={trapRef}
-        className="glass-card flex max-h-[70vh] flex-col gap-4 p-5 hover:transform-none"
+        className="glass-card flex max-h-[70vh] flex-col gap-4 p-5 [--surface-lift:0px]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">

@@ -248,7 +248,7 @@ export default function TwoFactor({
           <div
             ref={trapRef}
             onMouseDown={(e) => e.stopPropagation()}
-            className="glass-card flex flex-col gap-4 p-6 text-left hover:transform-none"
+            className="glass-card flex flex-col gap-4 p-6 text-left [--surface-lift:0px]"
           >
             {step === "enroll" && (
               <form onSubmit={activate} className="flex flex-col gap-4">

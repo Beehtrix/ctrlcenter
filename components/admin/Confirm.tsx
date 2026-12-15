@@ -111,7 +111,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               aria-modal="true"
               aria-labelledby={titleId}
               aria-describedby={pending.message ? messageId : undefined}
-              className="glass-card space-y-4 p-5 hover:transform-none"
+              className="glass-card space-y-4 p-5 [--surface-lift:0px]"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <h2 id={titleId} className="font-semibold">

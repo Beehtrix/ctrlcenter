@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Dialogs stay still under the pointer.** Confirm it's you, the
+  two-factor and password dialogs, the icon picker, a monitor's dialog and
+  the note about a preference too big to keep rose slightly when the
+  pointer was over them, as cards on the page do. (#1104)
 - **An editor's question about leaving takes the keyboard**: pressing
   **Close** or **Cancel** in an editor with a change that can't be saved,
   such as an app with no name, put **Keep editing** and **Discard changes**

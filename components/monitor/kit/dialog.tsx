@@ -69,7 +69,7 @@ export function Dialog({
           aria-labelledby={titleId}
           aria-describedby={description ? descriptionId : undefined}
           tabIndex={-1}
-          className={`glass-card p-5 outline-none hover:transform-none ${wide ? "flex h-[70vh] flex-col gap-3" : "space-y-4"}`}
+          className={`glass-card p-5 outline-none [--surface-lift:0px] ${wide ? "flex h-[70vh] flex-col gap-3" : "space-y-4"}`}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-baseline justify-between gap-3">
