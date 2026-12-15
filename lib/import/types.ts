@@ -5,6 +5,7 @@
 import type { CheckType } from "../status";
 import type { ServiceId } from "../services/ids";
 import type { AlertType, ChannelType } from "../schema/alerts";
+import type { AdminPageId } from "../admin-nav";
 
 // How an imported app is checked.
 export type ImportCheck = {
@@ -27,8 +28,10 @@ export type ImportCheck = {
 
 // Every item has `ref`, its place in this preview, by which the admin's
 // picks come back, and `exists` when something like it is there already
-// (it starts unpicked). `note` says what changed on the way in.
-type Item = { ref: string; exists?: boolean; note?: string };
+// (it starts unpicked). `held`: it starts unpicked too, as it won't work as
+// it comes, which its note says (#914). `note` says what changed on the way
+// in.
+type Item = { ref: string; exists?: boolean; held?: boolean; note?: string };
 
 export type ImportedApp = Item & {
   // Shown to everyone where it came from (Flame's public items, #756): the
@@ -66,8 +69,9 @@ export type ImportedChannel = Item & {
   smtp?: { host: string; port: number; secure: boolean; user: string; pass: string; from: string; to: string };
 };
 
-// Something in a file that isn't brought in, and why.
-export type ImportSkip = { what: string; why: string };
+// Something in a file that isn't brought in, and why. `page`: the admin
+// page where it can be set up by hand, for a link to it (#914).
+export type ImportSkip = { what: string; why: string; page?: AdminPageId };
 
 // What a file was read as ("Homepage services"), or why it couldn't be.
 // `notes`: what the admin should know about how it came in (Flame's, #756).
@@ -119,6 +123,11 @@ export const MAX_IMPORT_APPS = 1000;
 export const MAX_IMPORT_BOOKMARKS = 2000;
 export const MAX_IMPORT_INTEGRATIONS = 50;
 export const MAX_IMPORT_CHANNELS = 50;
+
+// The codes an imported app is up on when its source named none: a success
+// or a redirect, as one added by hand starts (#710). The preview says so
+// (#874).
+export const IMPORT_UP_OK = "200-399";
 
 export const emptyItems = (): ImportItems => ({ apps: [], bookmarks: [], integrations: [], channels: [], skipped: [] });
 

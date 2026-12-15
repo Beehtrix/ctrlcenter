@@ -122,7 +122,7 @@ describe("ArrDetail", () => {
     expect(screen.getByText("Healthy")).toBeDefined();
     expect(screen.queryByRole("region", { name: "Health" })).toBeNull();
     // An empty queue takes no room; nothing missing says so.
-    expect(screen.queryByRole("region", { name: /Downloading/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Queue/ })).toBeNull();
     expect(screen.getByText("Nothing is missing.")).toBeDefined();
   });
 
@@ -152,7 +152,7 @@ describe("ArrDetail", () => {
         }}
       />
     );
-    const queue = screen.getByRole("region", { name: /Downloading/ });
+    const queue = screen.getByRole("region", { name: /Queue/ });
     expect(within(queue).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "SeveranceS02E03 · 2.0 GB · 14m leftDownloading62%",
       // No artwork: the title's initial stands in for the poster.
@@ -163,9 +163,21 @@ describe("ArrDetail", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(queue.querySelector("img")?.getAttribute("src")).toBe("https://art.example/severance.jpg");
     // The stuck import shows in the headline tile.
-    expect(screen.getByText("Downloading", { selector: "span.uppercase" }).closest("div")?.textContent).toBe("Downloading21 needs a look");
+    expect(screen.getByText("Queue", { selector: "span.uppercase" }).closest("div")?.textContent).toBe("Queue21 needs a look");
     const missing = screen.getByRole("region", { name: /Missing/ });
     expect(within(missing).getByRole("link", { name: /See them all/ }).getAttribute("href")).toBe("http://sonarr.lan/wanted/missing");
     expect(within(screen.getByRole("region", { name: /Disk space/ })).getByRole("listitem").textContent).toBe("/tv2.0 TB free of 20 TB90% used");
+  });
+});
+
+// #918: "Coming up" and "Disk space" were stretched to their neighbours'
+// height, with a large empty space under their lists.
+describe("ArrDetail's paired cards", () => {
+  it("are each as tall as their own rows", () => {
+    render(<ArrDetail kind="sonarr" data={data} />);
+    for (const name of ["Coming up", "Disk space"]) {
+      const grid = screen.getByRole("region", { name: new RegExp(`^${name}`) }).parentElement!;
+      expect(grid.className, name).toContain("lg:items-start");
+    }
   });
 });

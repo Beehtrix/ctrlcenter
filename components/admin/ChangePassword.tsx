@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { TextField, Button } from "./ui";
 import { useToast } from "./Toast";
@@ -12,7 +12,15 @@ import { fetchWithReauth } from "./reauth";
 // its account page, which is the one place for it, admins included (#578).
 // `envPassword` is true only for the account ADMIN_PASSWORD stands in for
 // right now (#576): the founding admin, while it has no stored password.
-export default function ChangePassword({ envPassword = false }: { envPassword?: boolean } = {}) {
+// Once one is set it's a change from then on, said in place (#909), and
+// `onChanged` tells the section around it.
+export default function ChangePassword({ envPassword = false, onChanged }: { envPassword?: boolean; onChanged?: () => void } = {}) {
+  const [env, setEnv] = useState(envPassword);
+  // One name for the card's button, the dialog and its own button (#909):
+  // the dialog was titled "Set a password" with "Change password" on it.
+  const title = env ? "Set a password" : "Change password";
+  const titleId = useId();
+  const currentHintId = useId();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -61,7 +69,9 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
         toast(apiErrorMessage(data, "Couldn't change password"), "error");
         return;
       }
-      toast("Password changed");
+      toast(env ? "Password set. ADMIN_PASSWORD no longer signs you in" : "Password changed");
+      setEnv(false);
+      onChanged?.();
       close();
     } catch {
       toast("Couldn't change password", "error");
@@ -76,11 +86,12 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0 flex-1 basis-56">
         <span className="text-sm text-ink-70">Your password</span>
-        {envPassword ? (
+        {env ? (
           <p className="text-xs text-ink-40">
             You sign in with the
             <code className="mx-1 rounded bg-fg/10 px-1">ADMIN_PASSWORD</code>
-            environment variable for now. Set a password here and it is stored with the app, where it can be changed without a restart.
+            environment variable for now. Set a password here and it is stored with the app, where it can be changed without a restart,
+            and the variable no longer signs you in.
           </p>
         ) : (
           <p className="text-xs text-ink-40">Change the password you sign in with.</p>
@@ -92,7 +103,7 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
         className="shrink-0"
         onClick={() => setOpen(true)}
       >
-        {envPassword ? "Set a password" : "Change password"}
+        {title}
       </Button>
 
       {/* The dialog goes to <body> (#409): this card is a glass surface
@@ -105,7 +116,7 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
           onMouseDown={close}
           role="dialog"
           aria-modal="true"
-          aria-label="Change password"
+          aria-labelledby={titleId}
         >
           {/* An opaque base under the glass card, as the confirmation's (#269):
               the glass alone takes its colour from the scrim, which left
@@ -115,18 +126,30 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
             ref={trapRef}
             onSubmit={handleSubmit}
             onMouseDown={(e) => e.stopPropagation()}
-            className="glass-card flex flex-col gap-4 p-6 text-left hover:transform-none"
+            className="glass-card flex flex-col gap-4 p-6 text-left [--surface-lift:0px]"
           >
-            <h3 className="font-semibold">{envPassword ? "Set a password" : "Change password"}</h3>
-            <TextField
-              label="Current password"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              required
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
+            <h3 id={titleId} className="font-semibold">
+              {title}
+            </h3>
+            <div className="flex flex-col gap-1.5">
+              <TextField
+                label="Current password"
+                // Setting the first one, it's the environment's: say so,
+                // beside the name rather than in it.
+                aria-describedby={env ? currentHintId : undefined}
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                required
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+              />
+              {env && (
+                <p id={currentHintId} className="text-xs text-ink-60">
+                  The ADMIN_PASSWORD you signed in with.
+                </p>
+              )}
+            </div>
             <TextField
               label="New password (min 12 characters)"
               type="password"
@@ -145,7 +168,7 @@ export default function ChangePassword({ envPassword = false }: { envPassword?: 
             />
             <div className="flex gap-2">
               <Button type="submit" disabled={saving}>
-                {saving ? "Changing…" : "Change password"}
+                {saving ? (env ? "Setting…" : "Changing…") : env ? "Set password" : "Change password"}
               </Button>
               <Button type="button" variant="ghost" onClick={close}>
                 Cancel

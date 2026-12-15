@@ -1,5 +1,6 @@
 // Admin credential, TOTP second factor, and their request bodies.
 import { z } from "zod";
+import { lenientItems } from "./shared";
 
 // Opt-in TOTP second factor (#198). All server-side under `auth`, so stripAuth
 // keeps it out of every public/exported config (never in a browser after
@@ -61,6 +62,21 @@ export const providerLinkSchema = z.object({
 export type ProviderLink = z.infer<typeof providerLinkSchema>;
 export const userRoleSchema = z.enum(["admin", "member"]);
 export type UserRole = z.infer<typeof userRoleSchema>;
+// An account's passkeys, read leniently: a malformed one is left out.
+const passkeyList = z
+  .array(z.unknown())
+  .catch([])
+  .default([])
+  .transform((list) =>
+    list
+      .flatMap((p) => {
+        const r = passkeySchema.safeParse(p);
+        return r.success ? [r.data] : [];
+      })
+      .slice(0, MAX_PASSKEYS)
+  );
+lenientItems.set(passkeyList, passkeySchema);
+
 export const userSchema = z.object({
   id: z
     .string()
@@ -82,15 +98,9 @@ export const userSchema = z.object({
   lastSignInAt: z.string().default(""),
   // The provider identity it is connected to (#555), or none.
   provider: providerLinkSchema.nullable().catch(null).default(null),
-  // Its passkeys (#537); a malformed one is dropped on read.
-  passkeys: z
-    .array(z.unknown())
-    .catch([])
-    .default([])
-    .transform((list) => list.flatMap((p) => {
-      const r = passkeySchema.safeParse(p);
-      return r.success ? [r.data] : [];
-    }).slice(0, MAX_PASSKEYS)),
+  // Its passkeys (#537); a malformed one is dropped on read, and named
+  // (lib/config/unread.ts, #890).
+  passkeys: passkeyList,
 });
 export type User = z.infer<typeof userSchema>;
 

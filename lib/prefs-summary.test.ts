@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { STYLESHEET_BACKGROUND, favoriteNames, summarizePrefs } from "./prefs-summary";
+import { STYLESHEET_BACKGROUND, summarizePrefs } from "./prefs-summary";
 import { BASE_THEMES, THEME_PACKS, type ThemePack } from "./theme";
 
 // Each side of the question, summed up (#637).
@@ -48,6 +48,22 @@ describe("summarizePrefs", () => {
     expect(sum(changed, true, THEME_PACKS).look).toBe("Your own colors, dark");
   });
 
+  // #1051: a look made from a theme kept only in another browser (#1023)
+  // arrived as "Your own colors".
+  it("names a look by the theme it was put on from, where that theme is kept in another browser", () => {
+    const mono = BASE_THEMES[0];
+    const harbor = { dark: { ...mono.dark, background: "#101820" }, light: { ...mono.light, background: "#f0f4f8" } };
+    const carried = { "ctrlcenter:theme": "dark", "ctrlcenter:activeTheme": JSON.stringify({ ...harbor, names: { dark: "Harbor", light: "Harbor" } }) };
+    expect(sum(carried).look).toBe("Harbor, dark");
+    // A mode whose look was changed since forgot it.
+    const halfway = { ...carried, "ctrlcenter:activeTheme": JSON.stringify({ ...harbor, names: { light: "Harbor" } }) };
+    expect(sum(halfway).look).toBe("Your own colors, dark");
+    expect(sum({ ...halfway, "ctrlcenter:theme": "light" }).look).toBe("Harbor, light");
+    // A theme of that name kept here is named by matching it, as before.
+    const other = [{ id: "t1", dark: mono.dark, light: mono.light, name: "Harbor", design: "glass", scene: "aurora", font: "inter", designLight: "glass", sceneLight: "aurora", fontLight: "inter" }];
+    expect(sum({ ...carried, "ctrlcenter:themes": JSON.stringify(other) }).look).toBe("Your own colors, dark");
+  });
+
   it("names a saved theme by the mode it shows", () => {
     const mono = BASE_THEMES[0];
     const harbor = { dark: { ...mono.dark, background: "#101820" }, light: { ...mono.light, background: "#f0f4f8" } };
@@ -74,14 +90,6 @@ describe("summarizePrefs", () => {
 
   it("reads hand-edited junk as nothing chosen", () => {
     expect(sum({ "ctrlcenter:activeTheme": "{", "ctrlcenter:favorites": '"plex"', "ctrlcenter:prefs": "[]" })).toEqual(sum({}));
-  });
-});
-
-describe("favoriteNames", () => {
-  const names = { a: "Sonarr", b: "Radarr", c: "Grafana", d: "Plex", e: "NAS" };
-  it("names up to three, then counts the rest, leaving out what isn't an app here", () => {
-    expect(favoriteNames(["a", "gone", "b"], names)).toBe("Sonarr, Radarr");
-    expect(favoriteNames(["a", "b", "c", "d", "e"], names)).toBe("Sonarr, Radarr, Grafana and 2 more");
   });
 });
 

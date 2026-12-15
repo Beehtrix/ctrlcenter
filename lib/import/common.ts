@@ -2,14 +2,68 @@
 // placeholders for secrets, and the items' defaults.
 import { guessIcon, labelIcon, type IconIndex } from "../discovery";
 import { matchesStatus } from "../status";
+import { MAX_GROUP_NAME } from "../schema/groups";
 import type { ImportCheck } from "./types";
 
 // What a reader is given beside the file: the icon set's names, to match
-// icons by.
-export type ReadContext = { icons: IconIndex | null };
+// icons by. `cutGroups`: where a reader puts the groups whose names it cut
+// to fit, as they come in, for the preview to say (#900).
+export type ReadContext = { icons: IconIndex | null; cutGroups?: Set<string> };
+
+// A cut that lands inside a character written as two (an emoji) steps
+// back a half, or it shows as "\uFFFD" (#900).
+export const wholeEnd = (s: string) => s.replace(/[\uD800-\uDBFF]$/, "");
+export const wholeStart = (s: string) => s.replace(/^[\uDC00-\uDFFF]/, "");
 
 export const text = (v: unknown, max = 200): string =>
-  typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "";
+  typeof v === "string" ? wholeEnd(v.trim().slice(0, max)) : typeof v === "number" ? String(v) : "";
+
+const CLOSES: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+// What a cut leaves at its end that it shouldn't: a space, a comma, a dash,
+// a bracket just opened.
+const LOOSE_END = /[\s,;:/&+|([{\u2013\u2014-]+$/;
+
+// The brackets a text opens and doesn't close, where each opens.
+function unclosed(s: string): { at: number; close: string }[] {
+  const open: { at: number; close: string }[] = [];
+  for (let i = 0; i < s.length; i++) {
+    if (CLOSES[s[i]]) open.push({ at: i, close: CLOSES[s[i]] });
+    else if (open.length > 0 && s[i] === open.at(-1)!.close) open.pop();
+  }
+  return open;
+}
+
+// A name cut to `max` characters (#900, #874): at the end of a word, with
+// "…" to say there was more, and no bracket left open. A bracket opened in
+// the name's second half goes with what follows it; one opened earlier is
+// closed after the "…". A name that fits comes as it is.
+export function cutText(v: unknown, max: number): string {
+  const s = text(v, Infinity);
+  if (s.length <= max) return s;
+  const shorten = (room: number) => {
+    let cut = wholeEnd(s.slice(0, room));
+    const space = cut.lastIndexOf(" ");
+    if (!/\s/.test(s[room] ?? "") && space >= room / 2) cut = cut.slice(0, space);
+    cut = cut.replace(LOOSE_END, "");
+    const late = unclosed(cut).find((b) => b.at >= max / 2);
+    return late ? cut.slice(0, late.at).replace(LOOSE_END, "") : cut;
+  };
+  // Shorter still when brackets have to be closed after the "…".
+  for (let room = max - 1; room > 1; room--) {
+    const cut = shorten(room);
+    const closes = unclosed(cut).map((b) => b.close).reverse().join("");
+    if (cut.length + 1 + closes.length <= max) return `${cut}…${closes}`;
+  }
+  return `${wholeEnd(s.slice(0, max - 1))}…`;
+}
+
+// A group's name, cut to the length a group's name may be (#900): one cut
+// is noted for the preview.
+export function groupName(v: unknown, ctx: ReadContext): string {
+  const name = cutText(v, MAX_GROUP_NAME);
+  if (name !== text(v, Infinity)) ctx.cutGroups?.add(name);
+  return name;
+}
 
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 

@@ -8,10 +8,13 @@ import { CustomizeProvider, useCustomize } from "@/components/Customize";
 
 // The site bar (#640): search in the middle, one menu on the right.
 const push = vi.fn();
+// Where the account's changes stand (#1043).
+const sync = vi.hoisted(() => ({ state: "saved" as string }));
 // An app's icon reads the look's surface.
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
   useLookPrefs: () => ({ surfaceIsLight: false }),
+  useAccountSyncStatus: () => ({ state: sync.state, tooLarge: null, waiting: { keys: [], kept: [] } }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -54,7 +57,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const field = () => screen.getByRole("combobox", { name: "Search apps, bookmarks, boards and pages" });
+// An admin's says it finds settings too (#875).
+const field = () => screen.getByRole("combobox", { name: /^Search apps, bookmarks, boards and pages/ });
 
 // The site bar's Menu, not the bottom bar's of the same name (#793), which
 // CSS hides on a wide screen and jsdom doesn't.
@@ -79,6 +83,33 @@ describe("the site bar's search", () => {
     await user.keyboard("{Enter}");
     expect(opened).toEqual(["https://plex.example"]);
     expect((field() as HTMLInputElement).value).toBe("");
+    // This tab is left where it was, the keyboard in the field (#794): it
+    // was on nothing when the tab was come back to.
+    expect(document.activeElement).toBe(field());
+    expect(field().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("brings the result the arrows reach into sight, in a list that scrolls itself", async () => {
+    const seen: string[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.id);
+    };
+    try {
+      const user = userEvent.setup();
+      render(<SiteBarClient {...base} />);
+      await user.type(field(), "p");
+      const list = screen.getByRole("listbox", { name: "Results" });
+      // The field's popup scrolls, not a box around it (axe's
+      // scrollable-region-focusable).
+      expect(list.className).toContain("overflow-y-auto");
+      expect(list.parentElement!.className).not.toContain("overflow-y-auto");
+      await user.keyboard("{ArrowDown}{ArrowDown}");
+      const options = within(list).getAllByRole("option");
+      expect(seen.at(-1)).toBe(options[2].id);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
   });
 
   it("moves through the results with the arrows, and goes to a page in this tab", async () => {
@@ -184,6 +215,46 @@ describe("an admin's search (#669)", () => {
     await user.type(field(), "time zone");
     await user.keyboard("{Enter}");
     expect(push).toHaveBeenCalledWith("/admin/general#settings-card-site");
+  });
+
+  // #875: the field's name left the settings out, and every admin result
+  // wore the admin's shield, Sonarr too.
+  it("says it finds settings, and shows an integration by its logo and a channel by a bell", async () => {
+    const user = userEvent.setup();
+    const own = [
+      { id: "integration:sonarr", label: "Sonarr", where: "Integration", href: "/admin/integrations?edit=sonarr", words: "sonarr", kind: "setting" as const, icon: "sonarr" },
+      { id: "channel:c1", label: "Phone", where: "Alert channel", href: "/admin/alerts?edit=c1", words: "telegram", kind: "setting" as const, channel: true as const },
+    ];
+    // jsdom has no image decoding, which the logo asks for.
+    Object.defineProperty(HTMLImageElement.prototype, "decode", { value: () => Promise.resolve(), configurable: true });
+    render(<SiteBarClient {...base} admin index={{ ...base.index, admin: { first: true, own } }} current="admin" />);
+    expect(field().getAttribute("aria-label")).toBe("Search apps, bookmarks, boards and pages, and settings");
+    await user.type(field(), "sonarr");
+    const sonarr = await screen.findByRole("option", { name: /^Sonarr/ });
+    const shield = "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z";
+    expect([...sonarr.querySelectorAll("svg path")].map((p) => p.getAttribute("d"))).not.toContain(shield);
+    await user.clear(field());
+    await user.type(field(), "phone");
+    const phone = await screen.findByRole("option", { name: /^Phone/ });
+    expect(phone.querySelector("svg path")?.getAttribute("d")).toMatch(/^M6 8a6 6 0 0 1 12 0/);
+  });
+
+  // #875: "sonarr" listed Inbound webhooks with no reason, and "api key" 6
+  // of 28 integrations with no "more".
+  it("says why a page was found, and how many more matched", async () => {
+    const user = userEvent.setup();
+    const own = Array.from({ length: 10 }, (_, i) => ({
+      id: `integration:b${i}`, label: `Box ${i}`, where: "Integration", href: `/admin/integrations?edit=b${i}`, words: "api key", kind: "setting" as const,
+    }));
+    render(<SiteBarClient {...base} admin index={{ ...base.index, admin: { first: true, own } }} current="admin" />);
+    await user.type(field(), "sonarr");
+    const webhooks = await screen.findByRole("option", { name: /^Inbound webhooks/ });
+    expect(webhooks.textContent).toContain("Events pushed in by Sonarr");
+    await user.clear(field());
+    await user.type(field(), "api key");
+    const admin = await screen.findByRole("group", { name: /^Admin, \d+ more not listed$/ });
+    expect(within(admin).getAllByRole("option")).toHaveLength(6);
+    expect(admin.textContent).toMatch(/\d+ more\. Type more to narrow it down\./);
   });
 
   it("marks the Admin portal in the menu while in the admin", async () => {
@@ -448,5 +519,36 @@ describe("the site bar's menu", () => {
     await user.click(screen.getByRole("button", { name: "Edit this dashboard" }));
     screen.getByText("Site bar · always shown");
     expect(screen.getByRole("link", { name: "Search settings" }).getAttribute("href")).toBe("/admin/general#settings-card-search");
+  });
+});
+
+// #1043: pinning a favorite offline said nothing outside My account.
+describe("a change that hasn't reached the account", () => {
+  afterEach(() => {
+    sync.state = "saved";
+  });
+
+  it("marks the avatar, quietly, in the site bar and the bottom bar, and says so to a screen reader", () => {
+    const { container, unmount } = render(<SiteBarClient {...base} />);
+    expect(container.querySelectorAll("[data-unsaved]")).toHaveLength(0);
+    unmount();
+    sync.state = "unsent";
+    const again = render(<SiteBarClient {...base} />);
+    expect(again.container.querySelectorAll("[data-unsaved]")).toHaveLength(2);
+    expect(siteMenu().textContent).toContain("a change not saved to your account yet");
+    expect(screen.getByRole("link", { name: /^My account/ }).textContent).toContain("a change not saved to your account yet");
+    // In one piece of text with the label: a part of its own in the tab's
+    // column was read "My account , a change not saved…".
+    expect(within(screen.getByRole("link", { name: /^My account/ })).getByText("My account, a change not saved to your account yet").className).toContain("sr-only");
+  });
+
+  it("isn't marked while a change is only on its way, nor for a visitor", () => {
+    sync.state = "saving";
+    const { container, unmount } = render(<SiteBarClient {...base} />);
+    expect(container.querySelectorAll("[data-unsaved]")).toHaveLength(0);
+    unmount();
+    sync.state = "unsent";
+    const visitor = render(<SiteBarClient {...base} you={null} />);
+    expect(visitor.container.querySelectorAll("[data-unsaved]")).toHaveLength(0);
   });
 });

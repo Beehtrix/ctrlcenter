@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
@@ -37,6 +39,22 @@ export function Hint({ children }: { children: ReactNode }) {
   return <p className="text-xs text-ink-40">{children}</p>;
 }
 
+// What a field with a limit says once it's reached (#916, #928, #940): it
+// stopped taking what was typed, and cut a pasted name short mid-word,
+// without a word why. A status, so it's said as it appears: empty below the
+// limit, and then out of the layout but still there to a screen reader,
+// which says a status's change and not one that arrives with its words.
+// Outside the field's label, which would take it into the field's name;
+// the field points its aria-describedby at `id` instead.
+export function MaxLengthNote({ id, value, max }: { id?: string; value: unknown; max: number | undefined }) {
+  const at = typeof value === "string" && !!max && value.length >= max;
+  return (
+    <span id={id} role="status" className="text-xs text-ink-60 empty:sr-only">
+      {at ? `It takes up to ${max} characters.` : ""}
+    </span>
+  );
+}
+
 // `ref` reaches the input (React 19 passes it as a prop), for a form that
 // decides where focus starts.
 export function TextField({
@@ -48,12 +66,31 @@ export function TextField({
   hint?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 } & InputHTMLAttributes<HTMLInputElement>) {
+  const noteId = useId();
+  if (props.maxLength === undefined) {
+    return (
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className={fieldLabelClasses}>{label}</span>
+        <input {...props} className={controlClasses} />
+        {hint && <span className="text-xs text-ink-40">{hint}</span>}
+      </label>
+    );
+  }
+  // With a limit, its note sits beside the label, not in it, laid out as
+  // if it were (`contents`), and describes the field.
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className={fieldLabelClasses}>{label}</span>
-      <input {...props} className={controlClasses} />
-      {hint && <span className="text-xs text-ink-40">{hint}</span>}
-    </label>
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="contents">
+        <span className={fieldLabelClasses}>{label}</span>
+        <input
+          {...props}
+          aria-describedby={[props["aria-describedby"], noteId].filter(Boolean).join(" ")}
+          className={controlClasses}
+        />
+        {hint && <span className="text-xs text-ink-40">{hint}</span>}
+      </label>
+      <MaxLengthNote id={noteId} value={props.value} max={props.maxLength} />
+    </div>
   );
 }
 
@@ -137,7 +174,7 @@ type NumberSpec = {
   decimal?: boolean;
   // Greater than 0, with no lower limit to settle on (a gauge's "full").
   positive?: boolean;
-  // Stop a value above the maximum at that maximum as it is typed.
+  // Stop a positive value above the maximum at that maximum as it is typed.
   clampOnInput?: boolean;
 };
 
@@ -196,7 +233,17 @@ function useNumberInput(props: NumberProps) {
   // Only an optional field is ever handed null.
   const emit = props.onChange as (value: number | null) => void;
   const id = useId();
-  const [announcement, setAnnouncement] = useState("");
+  // "At most …", with the value it was said of: once the value changes by
+  // other means (an import, a reset), it no longer says the field is at
+  // its maximum (#929).
+  const [announcement, setAnnouncement] = useState<{ text: string; value: number } | null>(null);
+  const announcementTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
+    },
+    []
+  );
   // The raw text while the admin types, with the stored value it belongs to:
   // when the value changes under it (a city search sets the coordinates), the
   // text is dropped for the new value.
@@ -208,7 +255,9 @@ function useNumberInput(props: NumberProps) {
     typed !== null && (Number.isNaN(typed) || !accepts(typed, spec)) ? rangeMessage(spec) : null;
 
   const onInput = (raw: string) => {
-    setAnnouncement("");
+    if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
+    announcementTimer.current = null;
+    setAnnouncement(null);
     const n = readNumber(raw);
     if (n === null && optional) {
       setDraft({ text: raw, value: null });
@@ -219,7 +268,9 @@ function useNumberInput(props: NumberProps) {
     } else if (clampOnInput && n !== null && max !== undefined && n > max && n > 0) {
       // Over the top, where more digits only take it further: stop at the top.
       setDraft({ text: String(max), value: max });
-      setAnnouncement(`At most ${max}.`);
+      // Cleared above, set again a moment later: a live region only speaks
+      // when its text changes, so a second clamp in a row is read out too.
+      announcementTimer.current = window.setTimeout(() => setAnnouncement({ text: `At most ${max}.`, value: max }), 120);
       if (max !== value) emit(max);
     } else {
       setDraft({ text: raw, value });
@@ -231,7 +282,6 @@ function useNumberInput(props: NumberProps) {
       const settled = n === null || Number.isNaN(n) ? null : settle(n, spec);
       if (settled !== null && settled !== value) emit(settled);
     }
-    setAnnouncement("");
     setDraft(null);
   };
 
@@ -249,7 +299,7 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement, input };
+  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
 }
 
 const describedBy = (...ids: (string | false | null | undefined)[]) =>
@@ -288,9 +338,11 @@ export function NumberField({
           {hint}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announcement !== undefined && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }
@@ -324,9 +376,11 @@ export function NumberRow({
           {error}
         </p>
       )}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {announcement !== undefined && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 }

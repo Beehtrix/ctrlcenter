@@ -1,6 +1,31 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { useRovingFocus } from "@/components/useRovingFocus";
+
+// A named grid of option tiles (#350), one Tab stop for the lot (#795): the
+// arrow keys move between the tiles, Up and Down by the rows on screen, and
+// Enter or Space picks one. Each tile was a Tab stop of its own, so passing
+// 25 scenes took 25 presses. The tiles stay buttons, so the group's
+// description says the arrows move. `className` lays the tiles out; without
+// it the group wraps a list that does.
+export function OptionGrid({
+  labelledBy,
+  className,
+  children,
+}: {
+  labelledBy: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const rove = useRovingFocus({ grid: true });
+  return (
+    <div role="group" aria-labelledby={labelledBy} {...rove.props} className={className}>
+      {rove.hint}
+      {children}
+    </div>
+  );
+}
 
 // The card box shared by every option tile and by its rename state, so a shell
 // restyle (padding, radius, gap) can't leave one behind (#144).
@@ -50,6 +75,7 @@ export function OptionCard({
   return (
     <button
       type="button"
+      data-rove-item
       onClick={onClick}
       aria-pressed={selected}
       aria-expanded={expanded}
@@ -74,7 +100,11 @@ export function OptionCard({
         )}
       </span>
       {badge && (
-        <span className="absolute top-1 right-1 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase">
+        // Clear of the tick when the card is chosen too: the site's own
+        // theme in use had its Default under it (#864).
+        <span
+          className={`absolute top-1 ${selected ? "right-3.5" : "right-1"} rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase`}
+        >
           {badge}
         </span>
       )}

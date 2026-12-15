@@ -2,7 +2,7 @@
 
 import type { AlertChannel, AlertType, QuietKind } from "@/lib/schema";
 import { ALERT_TYPES, CHANNEL_TYPES } from "@/lib/schema";
-import { CHANNEL_LABELS, missingFields, subjectFilterKey } from "@/lib/alert-channels";
+import { CHANNEL_LABELS, channelKind, missingFields, subjectFilterKey } from "@/lib/alert-channels";
 import { quietEnd } from "@/lib/quiet-hours";
 import { formatInZone } from "@/lib/datetime";
 import { useNow } from "@/components/useNow";
@@ -60,6 +60,7 @@ export function ChannelDestination({
   stored = true,
   formatLabel,
   urlPlaceholder,
+  onTested,
 }: PaneProps & {
   // The Send test goes through the stored channel, so it waits out a save.
   saving: boolean;
@@ -67,6 +68,8 @@ export function ChannelDestination({
   stored?: boolean;
   formatLabel: Record<AlertType, string>;
   urlPlaceholder: Record<AlertType, string>;
+  // After a Send test, for the page to read the channel's deliveries again.
+  onTested?: () => void;
 }) {
   const missing = missingFields(ch);
   const smtp = (patch: Partial<AlertChannel["smtp"]>) => onChange({ smtp: { ...ch.smtp, ...patch } });
@@ -86,13 +89,13 @@ export function ChannelDestination({
             </option>
           ))}
         </SelectField>
-        <TextField label="Name" placeholder={CHANNEL_LABELS[ch.type]} value={ch.name} onChange={(e) => onChange({ name: e.target.value })} />
+        <TextField label="Name" placeholder={channelKind(ch)} value={ch.name} onChange={(e) => onChange({ name: e.target.value })} />
       </div>
 
       <ChannelFields ch={ch} onChange={onChange} smtp={smtp} formatLabel={formatLabel} urlPlaceholder={urlPlaceholder} />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {stored && <AlertTest channel={ch.id} ready={missing.length === 0} saving={saving} ariaLabel={`Send test from ${name}`} />}
+        {stored && <AlertTest channel={ch.id} ready={missing.length === 0} saving={saving} ariaLabel={`Send test from ${name}`} onSent={onTested} />}
         {missing.length > 0 && <p className="text-xs text-status-warning">Add {andList(missing)} to start sending.</p>}
       </div>
     </>

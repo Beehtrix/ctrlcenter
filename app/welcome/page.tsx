@@ -22,6 +22,8 @@ export default async function Welcome() {
     <main id="main-content" tabIndex={-1} className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-8">
       <WelcomeFlow
         name={account.name || account.id}
+        displayName={account.name}
+        id={account.id}
         choosePassword={account.mustChangePassword && !usesEnvPassword(account)}
         apps={config.apps.map((a) => ({ id: a.id, name: a.name, icon: a.icon }))}
         theme={{

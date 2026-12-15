@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { JUMP_TARGETS, ownTargets, searchJump } from "./admin-search";
+import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, searchJump } from "./admin-search";
 import { ADMIN_PAGES, adminPageAt } from "./admin-nav";
 
 const labels = (q: string) => searchJump(q).map((t) => t.label);
@@ -65,6 +65,10 @@ describe("jump to a setting (#591)", () => {
     expect(searchJump("connect a service")[0]).toMatchObject({ href: "/admin/integrations?add=1" });
     expect(searchJump("add a theme")[0]).toMatchObject({ href: "/admin/themes?add=1" });
     expect(searchJump("maintenance windows")[0]).toMatchObject({ href: "/admin/announcements?add=maintenance" });
+    // #968: an incident is posted, where "incident note" found only the
+    // notes on past outages.
+    expect(searchJump("post an incident")[0]).toMatchObject({ where: "Announcements", href: "/admin/announcements?add=incident" });
+    for (const q of ["incident", "incident note", "outage"]) expect(labels(q), q).toContain("Post an incident");
     // A page is still the page.
     expect(searchJump("apps")[0]).toMatchObject({ label: "Apps", href: "/admin/apps" });
   });
@@ -113,5 +117,46 @@ describe("the admin's own integrations and channels", () => {
   it("are where a service's key is changed", () => {
     expect(first("sonarr key")).toMatchObject({ where: "Integration" });
     expect(first("sonarr api")).toMatchObject({ where: "Integration" });
+  });
+
+  // #875: "api key" listed 6 of 28 with nothing to say there were more.
+  it("are all among the matches, for a list to say how many it leaves out", () => {
+    const many = [
+      ...JUMP_TARGETS,
+      ...ownTargets({
+        integrations: Array.from({ length: 28 }, (_, i) => ({ id: `s${i}`, type: "sonarr" as const, name: `Sonarr ${i}` })),
+        channels: [],
+      }),
+    ];
+    const all = jumpMatches("api key", many);
+    expect(all.filter((t) => t.where === "Integration")).toHaveLength(28);
+    expect(searchJump("api key", 8, many)).toEqual(all.slice(0, 8));
+  });
+});
+
+// #875: a page found by what it's for, not its name, says what it's for.
+describe("why a page was found", () => {
+  const page = (q: string, label: string) => jumpMatches(q).find((t) => t.label === label)!;
+
+  it("is what the page is for, when its name doesn't hold what was typed", () => {
+    const webhooks = page("sonarr", "Inbound webhooks");
+    expect(jumpWhy(webhooks, "sonarr")).toMatch(/^Events pushed in by Sonarr/);
+    expect(jumpWhy(page("inbound", "Inbound webhooks"), "inbound")).toBeUndefined();
+    expect(jumpWhy(page("webhooks sonarr", "Inbound webhooks"), "webhooks sonarr")).toBeUndefined();
+    expect(jumpWhy(page("inb", "Inbound webhooks"), "inb")).toBeUndefined();
+  });
+
+  // Any letters of the name hid it: the "in" of "sonarr in" is in "Inbound".
+  it("is said unless what was typed starts a word of the name, three letters or more", () => {
+    const webhooks = page("sonarr", "Inbound webhooks");
+    expect(jumpWhy(webhooks, "sonarr in")).toMatch(/^Events pushed in by Sonarr/);
+    expect(jumpWhy(webhooks, "sonarr bound")).toMatch(/^Events pushed in by Sonarr/);
+    expect(jumpWhy(webhooks, "sonarr hooks")).toMatch(/^Events pushed in by Sonarr/);
+    expect(jumpWhy(webhooks, "sonarr web")).toBeUndefined();
+  });
+
+  it("is never said of a setting, whose other words aren't a sentence", () => {
+    const connect = page("sonarr", "Connect a service");
+    expect(jumpWhy(connect, "sonarr")).toBeUndefined();
   });
 });

@@ -51,6 +51,7 @@ export default function FoundCard({
   integrations,
   onAdd,
   onEdit,
+  skipTo,
 }: {
   apps: { name: string; url: string }[];
   // The integrations set up, so one isn't offered twice (#543).
@@ -59,6 +60,9 @@ export default function FoundCard({
   onAdd: (f: FoundService) => Promise<void>;
   // Open a new app's editor on it; `added` is called once it's saved.
   onEdit: (f: FoundService, anchor: Element | null, added?: () => void) => void;
+  // The id of what comes after the card, your own apps, for the way past
+  // its rows.
+  skipTo?: string;
 }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [looking, setLooking] = useState(true);
@@ -178,6 +182,14 @@ export default function FoundCard({
     const lead = wasIgnored ? "ghost" : "primary";
     return (
       <>
+        {/* First, at the group's far end from the row's edge: after Edit
+            first it pushed Add and Edit first out of line with the rows
+            above and below (#916). */}
+        {connect && (
+          <Link href={connectHref(f)} className={buttonClasses(app ? lead : "ghost", "sm")}>
+            Connect {SERVICE_META[connect].label}
+          </Link>
+        )}
         {!app && (
           <>
             <button type="button" disabled={busy !== null} onClick={() => void add(f, wasIgnored)} className={buttonClasses(lead, "sm")}>
@@ -193,11 +205,6 @@ export default function FoundCard({
             </button>
           </>
         )}
-        {connect && (
-          <Link href={connectHref(f)} className={buttonClasses(app ? lead : "ghost", "sm")}>
-            Connect {SERVICE_META[connect].label}
-          </Link>
-        )}
         <button type="button" disabled={busy !== null} onClick={() => void ignore(f, !wasIgnored)} className={buttonClasses("ghost", "sm")}>
           {wasIgnored ? "Bring back" : "Ignore"}
         </button>
@@ -210,8 +217,25 @@ export default function FoundCard({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 pt-1">
         <h2 id="found-heading" className="text-sm font-semibold">
           Found on your servers
-          {waiting.length > 0 && <span className="ml-2 font-normal text-ink-60">{waiting.length}</span>}
+          {/* A space between, so it isn't read "Found on your servers21" (#977). */}
+          {waiting.length > 0 && <span className="ml-1 font-normal text-ink-60">{" "}{waiting.length}</span>}
         </h2>
+        {/* The way past the rows, each two or three Tab stops, to your own
+            apps under them (#794): Skip to content landed above them, some
+            22 presses from New app. Seen while it has the keyboard, as Skip
+            to content is. */}
+        {skipTo && (
+          <a
+            href={`#${skipTo}`}
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(skipTo)?.focus();
+            }}
+            className="sr-only text-sm text-ink-70 underline underline-offset-2 focus:not-sr-only"
+          >
+            Skip to your apps
+          </a>
+        )}
         <span className="flex-1" />
         <button
           type="button"

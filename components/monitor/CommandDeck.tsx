@@ -8,9 +8,10 @@ import { usePolling } from "@/components/usePolling";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
 import type { LiteSnapshot } from "@/lib/services/registry";
 import { formatBytes, formatSpeed } from "@/lib/format";
-import { integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
+import { INTEGRATIONS_PATH, integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
 import { shadowedTautullis } from "@/lib/streams";
 import { guardVerdict } from "@/lib/vpn-guard";
+import { isLiteType } from "@/lib/services/ids";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
@@ -134,7 +135,13 @@ function StatusCore({
   );
 }
 
-type Vital = { label: string; value: string; sub?: string; tone?: Tone; href: string; trend?: number[] };
+// `sums`: the integrations a total adds up, when it's two or more (#797). It
+// opens their cards, where it linked to the first's page, which said a part
+// of it. The ones it adds up, by id: not every one of their kinds, as one
+// not reporting the figure, or turned off, isn't in it. `newTab`: one
+// lighter service's, whose address is the service's own (#755), opens in a
+// tab of its own, as its card's Open does.
+type Vital = { label: string; value: string; sub?: string; tone?: Tone; href: string; sums?: string[]; newTab?: true; trend?: number[] };
 
 // The reading each total's trend line follows over the last hour (#530),
 // summed across the integrations of its type (the fullest pool for TrueNAS).
@@ -219,13 +226,21 @@ function useTrends(snapshot: MonitorSnapshot): Trends {
 }
 
 // The totals across every integration of a type (#300), for the types that
-// have answered; each links to the first of its type.
+// have answered. One of a kind links to its page; two or more say what they
+// sum (`sums`), and open their cards (#797).
 // Exported for the unit tests.
 // `timeZone` sets the days of an *arr's week: the viewer's (#752).
 export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: Trends = {}, timeZone?: string): Vital[] {
   const ofType = <K extends MonitorEntry["type"]>(type: K) =>
     snapshot.filter((e): e is Extract<MonitorEntry, { type: K }> => e.type === type && e.data !== null);
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  // Where a total leads: the page of the one it reads, or the cards of the
+  // ones it adds up when it's several. A lighter one has no page: its
+  // address leads to the service, in a new tab.
+  const opens = (entries: readonly MonitorEntry[]): Pick<Vital, "href" | "sums" | "newTab"> =>
+    entries.length > 1
+      ? { href: INTEGRATIONS_PATH, sums: entries.map((e) => e.id) }
+      : { href: page(entries[0].id), ...(isLiteType(entries[0].type) ? { newTab: true as const } : {}) };
   const out: Vital[] = [];
 
   // Plex's streams, read directly (#664) or through Tautulli, and
@@ -264,7 +279,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       value: formatCount(queries),
       sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`,
       tone: off ? "down" : undefined,
-      href: page((ag[0] ?? ph[0]).id),
+      ...opens([...ag, ...ph]),
     });
   }
   const un = ofType("unifi");
@@ -277,7 +292,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       value: `${sum(un.map((e) => e.data!.clients.total))} clients`,
       sub: down ? "Internet down" : lost > 0 ? `${lost} device${lost === 1 ? "" : "s"} down` : "Internet up",
       tone: down ? "down" : lost > 0 ? "warn" : undefined,
-      href: page(un[0].id),
+      ...opens(un),
       trend: trends.unifi,
     });
   }
@@ -309,7 +324,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       value: `${formatBytes(sum(pools.map((p) => p.free ?? 0)))} free`,
       sub: fullest !== null ? `Fullest pool ${Math.round(fullest * 100)}%` : undefined,
       tone: fullest !== null && fullest >= 0.9 ? "down" : fullest !== null && fullest >= 0.8 ? "warn" : undefined,
-      href: page(tn[0].id),
+      ...opens(tn),
       trend: trends.truenas,
     });
   }
@@ -324,7 +339,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       value: `${running}/${total}`,
       sub: unhealthy > 0 ? `${unhealthy} unhealthy` : "running",
       tone: unhealthy > 0 ? "down" : undefined,
-      href: page(pt[0].id),
+      ...opens(pt),
       trend: trends.portainer,
     });
   }
@@ -335,7 +350,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       label: "Requests",
       value: `${pending} waiting`,
       sub: `${sum(sr.map((e) => e.data!.processing))} processing`,
-      href: page(sr[0].id),
+      ...opens(sr),
       trend: trends.seerr,
     });
   }
@@ -346,7 +361,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       // Empty until mounted: the week is counted in the viewer's zone.
       value: now === null ? "–" : String(sum(arrs.map((e) => arrWeek(e.data!, now, timeZone).thisWeek))),
       sub: "grabbed or imported this week",
-      href: page(arrs[0].id),
+      ...opens(arrs),
     });
   }
   // Last, as downloads are among the cards (#876). qBittorrent's,
@@ -368,7 +383,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       label: "Downloads",
       value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}`,
       sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`,
-      href: page((qb[0] ?? lite[0]).id),
+      ...opens([...qb, ...lite]),
       // The trend is qBittorrent's history alone: with another client in
       // the total, it would end somewhere else.
       trend: lite.length ? undefined : trends.qbittorrent,
@@ -379,12 +394,28 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
 
 type Problem = { tone: "down" | "warn"; message: string; source: string; href: string };
 
+// Names in a sentence: "Radarr", "Radarr and TrueNAS", "Radarr, TrueNAS
+// and qBittorrent".
+const namesSaid = (names: readonly string[]): string =>
+  names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 // Where the problems past the list's few are, so none goes unnamed (#743):
 // ", from Radarr, TrueNAS and qBittorrent".
 function hiddenFrom(rest: Problem[]): string {
   const names = [...new Set(rest.map((p) => p.source))];
   if (names.length === 0) return "";
-  return `, from ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+  return `, from ${namesSaid(names)}`;
+}
+
+// The verdict's word on the integrations whose tiles are red for trouble of
+// their own (#1072): "2 problems" named nothing, where the list under it
+// does. Whose they are, the first few by name: "Prowlarr and Scrutiny need
+// fixing", "Prowlarr, Scrutiny and 2 more need fixing".
+const FIXING_NAMED = 3;
+export function needFixing(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const shown = names.length > FIXING_NAMED ? [...names.slice(0, FIXING_NAMED - 1), `${names.length - FIXING_NAMED + 1} more`] : names;
+  return `${namesSaid(shown)} ${names.length === 1 ? "needs" : "need"} fixing`;
 }
 
 // The few problems the list shows (#804): the red first, up to five, and
@@ -416,6 +447,8 @@ export function deckTrouble(
   now: number | null = null
 ): {
   counts: Record<TroubleKind, number>;
+  // The integrations whose own trouble turned their tile red, in order.
+  fixing: string[];
   attention: boolean;
   degraded: boolean;
   problems: Problem[];
@@ -438,6 +471,7 @@ export function deckTrouble(
   const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, found.filter((t) => t.kind === k).length])) as Record<TroubleKind, number>;
   return {
     counts,
+    fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
     problems: sorted.map((t) => ({ tone: t.tone, message: t.message, source: t.entry.label, href: page(t.entry.id) })),
@@ -445,15 +479,19 @@ export function deckTrouble(
 }
 
 // `onShowProblems` makes the list's "and N more" a button that shows the
-// rest (#936): the Integrations page's Problems filter.
+// rest (#936): the Integrations page's Problems filter. `onShowSums` does
+// the same for a total of several services (#797): the cards of the ones it
+// adds up.
 export default function CommandDeck({
   snapshot,
   now,
   onShowProblems,
+  onShowSums,
 }: {
   snapshot: MonitorSnapshot;
   now: number | null;
   onShowProblems?: () => void;
+  onShowSums?: (label: string, ids: string[]) => void;
 }) {
   const entries = snapshot.map((e) => ({
     label: e.label,
@@ -469,7 +507,7 @@ export default function CommandDeck({
   const disabled = n("disabled");
   const connected = live + stale + offline;
 
-  const { counts, attention, degraded, problems } = deckTrouble(snapshot, now);
+  const { counts, fixing, attention, degraded, problems } = deckTrouble(snapshot, now);
   const tone: Tone = attention ? "down" : degraded ? "warn" : connected > 0 ? "up" : "muted";
   const verdict = attention
     ? "Attention needed"
@@ -484,9 +522,11 @@ export default function CommandDeck({
     ? [
         offline ? `${offline} offline` : null,
         counts.guard ? "VPN guard" : null,
-        counts.alert ? `${counts.alert} alert${counts.alert === 1 ? "" : "s"}` : null,
-        // A red tile for another reason (#743).
-        counts.tile ? `${counts.tile} ${counts.tile === 1 ? "problem" : "problems"}` : null,
+        // TrueNAS's own alerts, the only ones counted here, said as whose
+        // they are: "2 alerts" didn't say (#936).
+        counts.alert ? `${counts.alert} TrueNAS alert${counts.alert === 1 ? "" : "s"}` : null,
+        // A red tile for another reason (#743), said whose (#1072).
+        needFixing(fixing),
       ]
         .filter(Boolean)
         .join(" · ")
@@ -552,12 +592,11 @@ export default function CommandDeck({
 
           {vitals.length > 0 && (
             <ul className="col-span-2 grid grid-cols-2 gap-2.5 sm:col-span-1 sm:grid-cols-3 xl:grid-cols-4">
-              {vitals.map((v) => (
-                <li key={v.label} className="min-w-0">
-                  <Link
-                    href={v.href}
-                    className="block h-full rounded-[var(--control-radius)] border-l-2 border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/[0.04] px-3.5 py-2.5 transition-colors hover:bg-fg/[0.08]"
-                  >
+              {vitals.map((v) => {
+                const look =
+                  "block h-full w-full rounded-[var(--control-radius)] border-l-2 border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/[0.04] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.08]";
+                const body = (
+                  <>
                     <span className="block truncate text-[10px] font-semibold tracking-[0.14em] text-ink-50 uppercase">
                       {v.label}
                     </span>
@@ -565,18 +604,37 @@ export default function CommandDeck({
                     <span className="mt-0.5 block text-lg font-semibold tracking-tight tabular-nums text-ink-90 max-sm:line-clamp-2 sm:truncate">
                       {v.value}
                     </span>
+                    {/* Two lines at any width: Library's "grabbed or
+                        imported this week" was cut short on a desktop's
+                        four across (#878, #936). */}
                     {v.sub && (
-                      <span
-                        className={`block text-xs max-sm:line-clamp-2 sm:truncate ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}
-                      >
+                      <span className={`line-clamp-2 text-xs ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}
                     {/* The last hour, when there's a line to draw (#530). */}
                     {v.trend && <Sparkline data={v.trend} points={60} area className="mt-1.5 h-5 w-full" />}
-                  </Link>
-                </li>
-              ))}
+                  </>
+                );
+                const sums = v.sums;
+                return (
+                  <li key={v.label} className="min-w-0">
+                    {/* A total of several shows their cards, here on the
+                        page, where it opened the first one's (#797). */}
+                    {sums && onShowSums ? (
+                      <button type="button" onClick={() => onShowSums(v.label, sums)} className={look}>
+                        {body}
+                      </button>
+                    ) : (
+                      // A lighter service's own address: a new tab, said so.
+                      <Link href={v.href} className={look} {...(v.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                        {body}
+                        {v.newTab && <span className="sr-only"> (opens in a new tab)</span>}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -591,7 +649,7 @@ export default function CommandDeck({
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block text-sm text-ink-85" title={p.message}>
+                  <span className="line-clamp-2 text-sm text-ink-85" title={p.message}>
                     {/* The icon's color says how bad; a screen reader hears it (#518). */}
                     <span className="sr-only">{p.tone === "down" ? "Critical: " : "Warning: "}</span>
                     {p.message}

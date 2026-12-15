@@ -15,6 +15,7 @@ import { announcementWindowLabel, visibleAnnouncements } from "./status-announce
 import type { ChecklistRow } from "./security-checklist";
 import { GAVE_UP, TOO_MANY, type DeliveryEntry } from "./delivery-log-shape";
 import { DOCS_PLACES } from "./docs-site";
+import { checklistRowId } from "./nav";
 
 export type OverviewLevel = "bad" | "warn" | "info";
 // `checks`: an app whose check passes on a proxy's error (#667); `alerts`:
@@ -290,9 +291,15 @@ export function buildOverview(f: OverviewFacts): Overview {
       title: `${app.name} is down`,
       detail: `${lasted}${
         status?.status
-          ? `Its last check got HTTP ${status.status}.`
+          ? // A keyword or JSON check's miss says what was missing (#1071).
+            status.reason
+            ? `Its last check got HTTP ${status.status}: ${reasonInSentence(status.reason)}.`
+            : `Its last check got HTTP ${status.status}.`
           : status?.reason
-            ? `Its last check got no answer: ${reasonInSentence(status.reason)}.`
+            ? // A push check asks nothing: its reason is the whole story (#873).
+              app.checkType === "push"
+              ? `${status.reason}.`
+              : `Its last check got no answer: ${reasonInSentence(status.reason)}.`
             : "Its last check got no answer."
       }`,
       where: "Apps",
@@ -416,13 +423,15 @@ export function buildOverview(f: OverviewFacts): Overview {
 
   // The security checklist's red and amber rows, each where it is fixed:
   // your own second factor on your account page, a sign-in method on its
-  // page, the rest where the checklist is.
+  // page, the rest on the checklist, at the row itself (#960): it opened at
+  // the checklist's top, with an old copy's row a phone's screen and more
+  // further down.
   const flagged = f.checklist.filter((r) => r.level !== "ok");
   for (const r of flagged) {
     const fix = CHECKLIST_FIX[r.id] ?? {
       where: "Security",
       action: "Open checklist",
-      href: "/admin/security",
+      href: `/admin/security#${checklistRowId(r.id)}`,
     };
     attention.push({
       id: `security:${r.id}`,

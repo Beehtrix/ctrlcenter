@@ -29,6 +29,11 @@ let started = false;
 // (#292), so a tick checks only the apps that are due; after a restart every
 // app is due at once.
 const lastChecked = new Map<string, number>();
+// What each app was last checked as (its checkSignature): an app whose check
+// has changed since is due at once (#895), so its history and the result
+// /api/status serves follow the check as saved within a tick, rather than
+// a whole interval on.
+const checkedAs = new Map<string, string>();
 
 const TICK_MS = 60_000;
 const FIRST_DELAY_MS = 8_000;
@@ -109,12 +114,16 @@ async function round(): Promise<void> {
     // smallest interval, so half of one never makes an app due a tick early.
     const due = apps.filter(
       (a) =>
+        checkedAs.get(a.id) !== checkSignature(a) ||
         now - (lastChecked.get(a.id) ?? 0) >=
-        checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2
+          checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2
     );
     if (due.length === 0) return;
     // Claim the slots before the awaits, so a slow round can't be re-entered.
-    for (const a of due) lastChecked.set(a.id, now);
+    for (const a of due) {
+      lastChecked.set(a.id, now);
+      checkedAs.set(a.id, checkSignature(a));
+    }
     const checked: StatusResult[] = await mapLimit(
       due,
       CHECK_CONCURRENCY,
@@ -153,6 +162,7 @@ async function round(): Promise<void> {
     // buckets, outages and readings don't ride along forever.
     const ids = new Set(apps.map((a) => a.id));
     for (const id of lastChecked.keys()) if (!ids.has(id)) lastChecked.delete(id);
+    for (const id of checkedAs.keys()) if (!ids.has(id)) checkedAs.delete(id);
     pruneHistory(allApps.map((a) => a.id));
     await flush();
     // Held apps skip alerting entirely rather than having their alerts

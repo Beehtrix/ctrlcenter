@@ -19,7 +19,8 @@ import {
   type WidgetType,
 } from "@/lib/layout";
 import { useEditMode } from "./EditMode";
-import { CardHide, CustomizeBanner, HiddenLine, cardHideable, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
+import { focusSiteMenu, handFocus } from "./handFocus";
+import { CardHide, CustomizeBanner, HiddenLine, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
 import { reorder } from "./admin/useReorder";
 import { WidgetFrame, EditToolbar } from "./LayoutEditor";
@@ -33,6 +34,7 @@ import { createWidget } from "./admin/settingsApi";
 // visitors never download the editors.
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { useGridLayout } from "./useGridLayout";
+import { prepackScript } from "./packGrid";
 import { useLayoutEditor } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
@@ -44,6 +46,10 @@ import type { EmptyNote } from "@/lib/visibility";
 
 
 
+
+// How long the layout editor's "Left the layout editor." stays in its live
+// region once said (#1087).
+const ANNOUNCED_MS = 5_000;
 
 // How many of the 24 columns each widget spans. Complete, static class strings
 // (no interpolation) so Tailwind's extractor keeps every variant.
@@ -90,7 +96,10 @@ export default function Dashboard({
   data,
   empty = "add",
   here = "/",
+  nonce,
 }: {
+  // The page's script nonce, for the grid's first layout (#957).
+  nonce?: string;
   // The board shown (#298), and whether it's the first board (Reset's target).
   boardId: string;
   isHome: boolean;
@@ -128,7 +137,7 @@ export default function Dashboard({
   // The tray of widgets not on the live page (edit mode), a drop target too.
   const trayRef = useRef<HTMLDivElement>(null);
   const { favorites } = useFavorites();
-  const { editing, setEditing } = useEditMode();
+  const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const { on: customizing, locked } = useCustomize();
   const { hiddenApps, hiddenGroups } = useMyDashboard();
 
@@ -203,13 +212,15 @@ export default function Dashboard({
 
 
   // Pinned apps, in pin order, dropping any that no longer exist or are
-  // checks alone, on no board (#662).
+  // checks alone, on no board (#662), and any this person hid: hiding
+  // unpins, but two devices, one pinning offline while the other hid it,
+  // could leave one pinned and hidden (#1056), shown here and under Hidden.
   const favoriteApps = useMemo(() => {
     const byId = new Map(boardApps(apps).map((a) => [a.id, a]));
     return favorites
       .map((id) => byId.get(id))
-      .filter((a): a is AppItem => a !== undefined);
-  }, [apps, favorites]);
+      .filter((a): a is AppItem => a !== undefined && !hiddenApps.has(a.id));
+  }, [apps, favorites, hiddenApps]);
 
   // Whether there's anything configured at all (drives the empty state). A
   // check alone (#662) is nothing to show.
@@ -233,9 +244,9 @@ export default function Dashboard({
     hiddenGroups,
     viewAs: locked === true,
   };
-  // What's hidden, for the line under the page (#643): the apps this member
-  // can see, and this board's groups.
-  const hiddenAppCount = apps.filter((a) => hiddenApps.has(a.id)).length;
+  // What's hidden, for the line under the page (#643): the apps this board
+  // would show this member (#1026), and this board's groups.
+  const hiddenAppCount = hiddenAppsOn(layout.sections, data.instances, apps, hiddenApps);
   const hiddenGroupCount = hiddenGroupsOn(layout.sections, hiddenGroups);
   const hiddenCardCount = ownHome ? hiddenCardsOn(layout.sections, hiddenGroups) : 0;
   // Any other card this account hid from its home board (#716): gone from
@@ -426,6 +437,39 @@ export default function Dashboard({
   // loud. A repeat of the same words still re-announces (the key changes).
   const [announcement, setAnnouncement] = useState({ text: "", n: 0 });
   const announce = (text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 }));
+  // Leaving the editor is said (#796): a second Escape left it without a
+  // word.
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (wasEditing !== editing) {
+    setWasEditing(editing);
+    if (!editing) announce("Left the layout editor.");
+  }
+  // Said, then gone (#1087): it stayed at the end of the board until the
+  // page reloaded, for a screen reader reading down the page to come upon.
+  useEffect(() => {
+    if (editing || !announcement.text) return;
+    const timer = setTimeout(() => setAnnouncement((a) => ({ ...a, text: "" })), ANNOUNCED_MS);
+    return () => clearTimeout(timer);
+  }, [editing, announcement]);
+  // Where the keyboard goes as the editor opens and closes (#794): the menu
+  // item that opened it went with the menu, and Done and Escape went with
+  // the editor, so the focus fell to the page with no ring anywhere. Opened,
+  // it's on the first card (Add widget on an empty board); closed, on the
+  // site's Menu, where the editor is opened. Not on a page that opens with
+  // the editor (?edit=1).
+  const editedBefore = useRef(editing);
+  useEffect(() => {
+    if (editedBefore.current === editing) return;
+    editedBefore.current = editing;
+    if (!editing) {
+      focusSiteMenu();
+      return;
+    }
+    handFocus(
+      gridRef.current?.querySelector<HTMLElement>(":scope > [data-widget-id]") ??
+        document.querySelector<HTMLElement>("[data-widget-palette-button]")
+    );
+  }, [editing]);
   function selectCard(id: string) {
     if (id !== selectedId) announce(`${labelFor(layout.sections.find((w) => w.id === id)!)} selected`);
     select(id);
@@ -497,6 +541,8 @@ export default function Dashboard({
           deterministic and the editor previews exactly what ships. */}
       <div
         ref={gridRef}
+        // The grid's first layout sets its rows before React (#957).
+        suppressHydrationWarning
         className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-24 lg:items-start"
         // How far a sized cell may let its cards' shadows (and a cut-off row's
         // fade) reach past its edge: the row gap, capped (#353).
@@ -525,7 +571,7 @@ export default function Dashboard({
             // hidden, as a hidden app is.
             if (customizing && cardHideable(widget.type, ownHome)) {
               return (
-                <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space}>
+                <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space} suppressHydrationWarning>
                   <CardHide id={widget.id} name={labelFor(widget)} />
                   <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
                     {content}
@@ -534,7 +580,9 @@ export default function Dashboard({
               );
             }
             return (
-              <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={heightStyle} {...space}>
+              // Its span and margins may come from the grid's first layout,
+              // before React (#957): their style isn't React's to compare.
+              <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={heightStyle} {...space} suppressHydrationWarning>
                 {content}
               </Cell>
             );
@@ -578,8 +626,31 @@ export default function Dashboard({
           );
         })}
       </div>
+      {/* The grid's first layout, as soon as its cards are in the page, so
+          they're painted where they'll stay rather than in source order
+          until this has loaded (#957). It runs only from the server's page:
+          React doesn't run a script it renders, so a later render is inert. */}
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap) }} />
 
       {!editing && <HiddenLine apps={hiddenAppCount} groups={hiddenGroupCount} cards={hiddenCardCount} />}
+
+      {/* A board with nothing on it was a blank page, with no title and no
+          word, for anyone, the admin under View as among them (#958). It
+          says so, by name, and offers the admin the editor. */}
+      {!editing && hasAnyContent && liveCells.length === 0 && hiddenAppCount + hiddenGroupCount + hiddenCardCount === 0 && (
+        <p data-empty-board className="text-ink-60">
+          Nothing on {boardName || "this board"} yet.
+          {canEdit && (
+            <>
+              {" "}
+              <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2 hover:text-ink-80">
+                Edit this dashboard
+              </button>{" "}
+              to put cards on it.
+            </>
+          )}
+        </p>
+      )}
 
       {/* Widgets the live page doesn't render, kept discoverable while editing:
           hidden ones can be shown (then placed in the grid above), empty ones
@@ -710,19 +781,23 @@ export default function Dashboard({
           pill wraps to more rows. */}
       {editing && <div aria-hidden className="h-40 sm:h-28" />}
 
-      {/* What the cards' descriptions point at, and the live region (#313). */}
+      {/* What the cards' descriptions point at (#313). */}
       {editing && (
         <div className="sr-only">
-          <p id="layout-card-help">Press Enter to select this widget.</p>
+          <p id="layout-card-help">Press Enter to select this widget, or Escape to leave the editor.</p>
           <p id="layout-selected-help">
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
             and Escape deselects it. Its controls follow.
           </p>
-          <p aria-live="polite" key={announcement.n}>
-            {announcement.text}
-          </p>
         </div>
       )}
+      {/* The editor's live region (#313), there after it closes too, to say
+          it has (#796). */}
+      <div className="sr-only">
+        <p aria-live="polite" key={announcement.n}>
+          {announcement.text}
+        </p>
+      </div>
 
       {editing && (
         <ConfirmProvider>

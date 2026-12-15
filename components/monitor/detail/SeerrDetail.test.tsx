@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { SeerrDetail as SeerrDetailData } from "@/lib/services/seerr";
 import { ConfirmProvider } from "@/components/admin/Confirm";
 import { MonitorIntegrationContext } from "../actions";
 import { ToastProvider } from "@/components/admin/Toast";
 import SeerrDetail, { seasonsLabel } from "./SeerrDetail";
 
-// Seerr's page (#511): what's waiting for approval, and Approve and Deny on
-// it only when actions are on.
+// Seerr's page (#511): what's waiting for approval, and Approve and Decline
+// on it only when actions are on.
 const data: SeerrDetailData = {
   pending: 1,
   processing: 2,
@@ -68,6 +69,31 @@ describe("SeerrDetail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve Dune: Part Two" }));
     await screen.findByText("Approved Dune: Part Two");
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Approve Andor" })));
+  });
+
+  // #868: a decline said nothing, and declining the last one with the
+  // keyboard dropped the focus to the page; the button said Deny, where
+  // Seerr, the rows and the Help say decline.
+  it("says a decline in the list, and moves focus to the list after the last", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    const { rerender } = mount(true);
+    expect(screen.queryByRole("button", { name: /^Deny/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Decline Dune: Part Two" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Decline" }));
+    const waiting = screen.getByRole("region", { name: /Waiting for approval/ });
+    await waitFor(() => expect(within(waiting).getByRole("status").textContent).toBe("Declined Dune: Part Two"));
+    // The refetch comes back without it.
+    rerender(
+      <ToastProvider>
+        <ConfirmProvider>
+          <MonitorIntegrationContext.Provider value="seerr">
+            <SeerrDetail data={{ ...data, pending: 0, waiting: [] }} actionsAllowed onActed={() => {}} />
+          </MonitorIntegrationContext.Provider>
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    await waitFor(() => expect(document.activeElement?.contains(waiting)).toBe(true));
   });
 
   it("says 4K and the seasons asked for, and how to turn actions on", () => {

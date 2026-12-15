@@ -6,7 +6,7 @@ import type { CustomTheme } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
 import { useThemeDraft, type ThemeDraft } from "./theme-builder/useThemeDraft";
-import { OptionCard } from "./theme-builder/OptionCard";
+import { OptionCard, OptionGrid } from "./theme-builder/OptionCard";
 import { ThemeTile } from "./theme-builder/ThemeTile";
 import ThemeEditor, { ModeSwitch } from "./theme-builder/ThemeEditor";
 import type { Mode } from "./prefs/themeApply";
@@ -40,13 +40,14 @@ function ForMode({ hydrated, mode, render }: { hydrated: boolean; mode: Mode; re
   );
 }
 
-// Which theme a mode is wearing: a site theme, one of yours, your own
-// colors, or the site's look where it's none of its themes.
+// Which theme a mode is wearing: a site theme, one of yours (kept here, or
+// in another browser, #1051), your own colors, or the site's look where
+// it's none of its themes.
 function wornName(d: ThemeDraft, packs: ThemePack[], mode: Mode): string {
   return (
     packs.find((p) => d.packActive(p, mode))?.name ??
     d.customThemes.find((t) => d.savedActive(t, mode))?.name ??
-    (d.chosenFor(mode) ? "your own look" : "the site's look")
+    (d.chosenFor(mode) ? (d.nameFromElsewhere(mode) ?? "your own look") : "the site's look")
   );
 }
 
@@ -137,13 +138,18 @@ export default function ThemeBuilder({
   // go on Dark and then on Light. Over a look no theme holds, it asks
   // first (#760), as Use the site's theme does.
   const press = async (o: Open, apply: () => void) => {
+    // A theme another browser keeps (#1051) isn't one this browser can put
+    // back either.
+    const elsewhere = d.nameFromElsewhere(editMode);
     if (
       ownLook &&
       !(await d.confirm({
         title: `Use ${nameOf(o) ?? "this theme"}?`,
-        message: `Your ${editMode} look is colors of your own, not saved as a theme, and can't be recovered once replaced.${
-          packsOnly ? "" : " To keep it, close this, then Edit your own look and Save as my theme."
-        }`,
+        message: `${
+          elsewhere
+            ? `Your ${editMode} look is ${elsewhere}, a theme saved in another browser, not this one, so here it can't be recovered once replaced.`
+            : `Your ${editMode} look is colors of your own, not saved as a theme, and can't be recovered once replaced.`
+        }${packsOnly ? "" : " To keep it, close this, then Edit your own look and Save as my theme."}`,
         confirmLabel: `Use ${nameOf(o) ?? "this theme"}`,
         danger: true,
       }))
@@ -201,7 +207,7 @@ export default function ThemeBuilder({
         </span>
         {/* A named group around a plain list: the group's role on the list
             itself would leave its items orphaned. */}
-        <div role="group" aria-labelledby={packsLabel}>
+        <OptionGrid labelledBy={packsLabel}>
         <ul className={grid}>
           {packs.map((p) => {
             const o: Open = { kind: "pack", key: packKey(p) };
@@ -228,7 +234,7 @@ export default function ThemeBuilder({
             );
           })}
         </ul>
-        </div>
+        </OptionGrid>
       </div>
 
       {!packsOnly && <YourThemes d={d} labelId={savedLabel} grid={grid} isOpen={isOpen} press={press} editorFor={editorFor} />}
@@ -309,7 +315,7 @@ function YourThemes({
           None yet. Change a theme above and save it as yours, paste a code, or import a file from another browser.
         </p>
       ) : (
-        <div role="group" aria-labelledby={labelId}>
+        <OptionGrid labelledBy={labelId}>
         <ul className={grid}>
           {customThemes.map((t: CustomTheme) => {
             const o: Open = { kind: "saved", id: t.id };
@@ -335,7 +341,7 @@ function YourThemes({
             );
           })}
         </ul>
-        </div>
+        </OptionGrid>
       )}
       {/* Two of your themes can share a name (an import keeps any that
           differ); Save overwrites by id, so it's only a nudge (#144). */}

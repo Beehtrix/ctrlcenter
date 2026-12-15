@@ -257,6 +257,34 @@ export function useIsLarge(): boolean {
 // bottom editor bar (EditToolbar renders it).
 export const SELECTION_SLOT_ID = "layout-selection-slot";
 
+
+// Where a card moved up or down a row lands (#796): the place of the card
+// drawn above or below it, overlapping it across, the nearest; failing
+// that, the nearest one that way at all. Below lg the grid is one column,
+// and that's the card before or after. Without a layout to read (a test's
+// document), one place in the order.
+export function cardAcross(frame: HTMLElement, index: number, dir: 1 | -1): number | undefined {
+  const cards = frame.parentElement ? [...frame.parentElement.querySelectorAll<HTMLElement>(":scope > [data-widget-id]")] : [];
+  const r = frame.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return index + dir;
+  let best: { at: number; gap: number; across: number; overlaps: boolean } | undefined;
+  cards.forEach((card, at) => {
+    if (card === frame) return;
+    const b = card.getBoundingClientRect();
+    // Wholly above or below this one.
+    const gap = dir > 0 ? b.top - r.bottom : r.top - b.bottom;
+    if (gap < -1) return;
+    const overlaps = Math.min(b.right, r.right) - Math.max(b.left, r.left) > 0;
+    const across = Math.abs(b.left + b.width / 2 - (r.left + r.width / 2));
+    const better =
+      !best ||
+      (overlaps && !best.overlaps) ||
+      (overlaps === best.overlaps && (gap < best.gap - 1 || (Math.abs(gap - best.gap) <= 1 && across < best.across)));
+    if (better) best = { at, gap, across, overlaps };
+  });
+  return best?.at;
+}
+
 // One widget cell in the editor (#313). Unselected it is the live card plus a
 // thin outline and a small name tag floating over its top-right corner —
 // nothing in the flow changes, so the editor packs exactly like the live
@@ -394,8 +422,12 @@ export function WidgetFrame({
     if (dir === 0) return;
     e.preventDefault();
     if (!e.shiftKey) {
-      const to = index + dir;
-      if (to < 0 || to >= count) return;
+      // Left and Right go one place in the order; Up and Down to the place
+      // of the card drawn above or below (#796), where Down had moved it one
+      // place along, often sideways.
+      const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+      const to = vertical && frameRef.current ? cardAcross(frameRef.current, index, dir) : index + dir;
+      if (to === undefined || to < 0 || to >= count || to === index) return;
       refocus.current = true;
       onMove(index, to);
       return;
@@ -409,8 +441,10 @@ export function WidgetFrame({
       onSpan(key, next);
       onAnnounce(`${label} width ${next} of ${GRID_COLUMNS} columns`);
     } else {
-      // Up is taller, as on the height handle.
-      const next = clampHeight(currentHeight() - dir * WIDGET_HEIGHT_STEP);
+      // Down is taller: the bottom edge moves down, as Right moves the right
+      // edge out (#796). The height handle, a slider, keeps the slider's
+      // Up for more.
+      const next = clampHeight(currentHeight() + dir * WIDGET_HEIGHT_STEP);
       gesture.group(`height:${key}`);
       onHeight(key, next);
       onAnnounce(`${label} height ${next} pixels`);
@@ -562,6 +596,8 @@ export function WidgetFrame({
   return (
     <div
       ref={frameRef}
+      // The grid's first layout may set its span before React (#957).
+      suppressHydrationWarning
       data-widget-id={key}
       data-selected={selected || undefined}
       role="group"
@@ -615,6 +651,40 @@ export function WidgetFrame({
         <span aria-hidden>⠿</span>
         <span className="truncate">{label}</span>
       </span>
+      {/* What the keys do, in sight while the card has the keyboard (#796):
+          it was said only to a screen reader, which has it from the card's
+          description, so this one is hidden from it. Not for a press or a
+          tap, which focus-visible leaves out. */}
+      {!placeholder && (
+        <span
+          aria-hidden
+          data-key-hint
+          className="pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-violet-600 px-2 py-1 text-[11px] leading-4 text-white shadow-sm group-focus-visible/frame:flex"
+        >
+          {selected ? (
+            <>
+              <span>
+                <KeyCap>Arrows</KeyCap> move
+              </span>
+              <span>
+                <KeyCap>Shift</KeyCap>+<KeyCap>Arrows</KeyCap> resize
+              </span>
+              <span>
+                <KeyCap>Esc</KeyCap> deselects
+              </span>
+            </>
+          ) : (
+            <>
+              <span>
+                <KeyCap>Enter</KeyCap> selects
+              </span>
+              <span>
+                <KeyCap>Esc</KeyCap> leaves the editor
+              </span>
+            </>
+          )}
+        </span>
+      )}
       {selected && !moving && !placeholder && controls}
       {/* Drag-to-resize (#312): the right edge sets the width (lg+, where
           spans apply), the bottom edge the height, any corner both (#343). Shown on
@@ -704,6 +774,11 @@ export function WidgetFrame({
       {drag && <ResizeFeedback drag={drag} />}
     </div>
   );
+}
+
+// A key's name in the card's key hint.
+function KeyCap({ children }: { children: ReactNode }) {
+  return <kbd className="rounded border border-white/40 px-1 font-sans text-[10px]">{children}</kbd>;
 }
 
 // While a resize drag runs: the new value in a badge beside the pointer
@@ -931,11 +1006,14 @@ function PageSteppers({ buttonClass, children }: { buttonClass: string; children
 //
 // Large screens get one floating pill. Small screens get a full-width bar
 // pinned to the bottom edge (#271): a centered pill that wraps turned into a
-// tall circle running off-screen, hiding Done. There, row one keeps the
-// essentials (status, Undo, Done) always in reach and row two scrolls
-// sideways. The rows are `lg:contents`, so on large screens their children
-// flow into the single pill row: the label and steppers keep source order
-// (order 0) and `lg:order-*` puts status, Undo, Revert, Reset and Done after.
+// tall circle running off-screen, hiding Done. There, a row that scrolls
+// sideways holds the board, the steppers, Revert and Reset, and the row
+// under it, at the screen's edge, the essentials (status, Undo, Done),
+// always in reach. The rows are `lg:contents`, so on large screens their
+// children flow into the single pill row in the same order, Done last: the
+// Tab order is the order on screen at every width (#796), where `lg:order-*`
+// had drawn Done last but left it third in Tab order. Only the label, which
+// takes no focus, is moved to the front.
 // `lg:w-max`: centered with left-1/2, a fixed box's shrink-to-fit width is
 // capped at the right half of the screen, which wrapped the pill in two.
 // Between lg and xl the three steppers don't fit the pill beside everything
@@ -994,47 +1072,6 @@ export function EditToolbar({
     >
       {/* Where the selected card's controls dock on small screens (#313). */}
       <div id={SELECTION_SLOT_ID} className="empty:hidden lg:hidden" />
-      <div className="flex items-center gap-2 lg:contents">
-        {/* Left out of the pill below 2xl (#738): at 1280px it pushed Done
-            onto a row of its own once "Saved" showed. The toolbar's own
-            name says it. */}
-        <span className="text-sm font-medium whitespace-nowrap text-ink-80 lg:max-2xl:hidden">Editing layout</span>
-        <span className="lg:order-5">
-          <SaveStatus status={status} error={error} />
-        </span>
-        <span className="flex-1 lg:hidden" aria-hidden />
-        <button
-          type="button"
-          disabled={!canUndo}
-          onClick={onUndo}
-          title="Undo the last change (Ctrl+Z)"
-          className={`${ghostBtn} lg:order-6`}
-        >
-          <span aria-hidden className="lg:hidden">
-            ↶
-          </span>
-          <span className="max-lg:sr-only">Undo</span>
-        </button>
-        <button
-          type="button"
-          disabled={!canRedo}
-          onClick={onRedo}
-          title="Redo what you undid (Ctrl+Shift+Z)"
-          className={`${ghostBtn} lg:order-6`}
-        >
-          <span aria-hidden className="lg:hidden">
-            ↷
-          </span>
-          <span className="max-lg:sr-only">Redo</span>
-        </button>
-        <button
-          type="button"
-          onClick={onDone}
-          className="btn-accent shrink-0 rounded-full px-4 py-1.5 text-sm font-medium lg:order-9"
-        >
-          Done
-        </button>
-      </div>
       <div className="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 lg:contents">
         {leading}
         <span className="shrink-0 text-xs text-ink-60 lg:hidden">
@@ -1079,7 +1116,7 @@ export function EditToolbar({
           type="button"
           onClick={onRevert}
           title="Go back to how the layout was when you started editing"
-          className={`${ghostBtn} lg:order-7`}
+          className={ghostBtn}
         >
           Revert
         </button>
@@ -1097,9 +1134,50 @@ export function EditToolbar({
             if (ok) onReset();
           }}
           title={resetsToEmpty ? "Move every widget to the tray" : "Restore the stock arrangement"}
-          className={`${ghostBtn} lg:order-8`}
+          className={ghostBtn}
         >
           Reset
+        </button>
+      </div>
+      <div className="flex items-center gap-2 lg:contents">
+        {/* Left out of the pill below 2xl (#738): at 1280px it pushed Done
+            onto a row of its own once "Saved" showed. The toolbar's own
+            name says it. */}
+        <span className="text-sm font-medium whitespace-nowrap text-ink-80 lg:order-first lg:max-2xl:hidden">Editing layout</span>
+        <span>
+          <SaveStatus status={status} error={error} />
+        </span>
+        <span className="flex-1 lg:hidden" aria-hidden />
+        <button
+          type="button"
+          disabled={!canUndo}
+          onClick={onUndo}
+          title="Undo the last change (Ctrl+Z)"
+          className={ghostBtn}
+        >
+          <span aria-hidden className="lg:hidden">
+            ↶
+          </span>
+          <span className="max-lg:sr-only">Undo</span>
+        </button>
+        <button
+          type="button"
+          disabled={!canRedo}
+          onClick={onRedo}
+          title="Redo what you undid (Ctrl+Shift+Z)"
+          className={ghostBtn}
+        >
+          <span aria-hidden className="lg:hidden">
+            ↷
+          </span>
+          <span className="max-lg:sr-only">Redo</span>
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="btn-accent shrink-0 rounded-full px-4 py-1.5 text-sm font-medium"
+        >
+          Done
         </button>
       </div>
     </div>

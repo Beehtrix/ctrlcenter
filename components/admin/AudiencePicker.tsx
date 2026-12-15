@@ -100,6 +100,11 @@ export default function AudiencePicker({
           })}
         </div>
       )}
+      {/* Nobody ticked is "admins only" (#972): said, so applying it to a
+          batch doesn't hide them from everyone else without a word. */}
+      {data !== undefined && (members.length > 0 || known.length > 0) && users.length === 0 && groups.length === 0 && (
+        <p className="text-[11px] text-ink-55">Nobody chosen yet, so only admins will see it.</p>
+      )}
     </fieldset>
   );
 }

@@ -36,7 +36,7 @@ import {
   type AmbientPanel,
 } from "../ambient";
 import type { LayoutWidget } from "../layout";
-import { feedUrls, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
+import { boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
 import { loadApiViews, loadIntegrationTiles, loadSystemStats } from "./load";
 
 // How far ahead the calendars are read: this week, and what's coming up past
@@ -107,6 +107,15 @@ function calendarTrouble(unread: number, of: number): string | null {
   if (unread === 0) return null;
   if (unread === of) return of === 1 ? "Can't read the calendar" : "Can't read the calendars";
   return unread === 1 ? "Can't read one of the calendars" : `Can't read ${unread} of the calendars`;
+}
+
+// What's still being read, the same way: "the calendar", or "one of the
+// calendars" where the rest have answered (#903: with one of two late, the
+// week listed the other's events over "Reading the calendar…").
+function calendarReading(pending: number, of: number): string | null {
+  if (pending === 0) return null;
+  if (pending === of) return of === 1 ? "the calendar" : "the calendars";
+  return pending === 1 ? "one of the calendars" : `${pending} of the calendars`;
 }
 
 export async function loadAmbient({
@@ -210,6 +219,7 @@ export async function loadAmbient({
   const troubles: string[] = [];
   const unread = calendarTrouble(lists.filter((l) => l && l.value === null).length, lists.length);
   if (unread) troubles.push(unread);
+  const reading = calendarReading(lists.filter((l) => l === undefined).length, lists.length);
 
   const countdowns: AmbientCountdown[] = of("countdown", parts.countdowns).flatMap((c) => c.items.map(({ label, date }) => ({ label, date })));
   const clocks = of("worldClocks", parts.worldClocks)
@@ -241,15 +251,18 @@ export async function loadAmbient({
       const feed = answer.value;
       const title = w.title.trim() || feed?.title.trim() || "";
       if (!feed) troubles.push(`Can't read ${title || "the news"}`);
-      // A feed that answers with no entries has nothing to show, which
-      // isn't one that can't be read (#883): no panel, as no box is empty.
-      else if (feed.items.length > 0)
-        panels.push({
-          kind: "news",
-          id: w.id,
-          title: title || "News",
-          items: feed.items.map((i) => ({ title: i.title, at: i.publishedAt, ...(i.source ? { source: i.source } : {}) })),
-        });
+      // One that can't be read, or that answers with no entries (which
+      // isn't one that can't be read, #883), has nothing to show: no box is
+      // empty, so the view draws it only where it stood while the feed was
+      // being read, until the next turn (#903: its neighbours moved the
+      // moment it answered).
+      panels.push({
+        kind: "news",
+        id: w.id,
+        title: title || "News",
+        items: (feed?.items ?? []).map((i) => ({ title: i.title, at: i.publishedAt, ...(i.source ? { source: i.source } : {}) })),
+        ...(feed ? {} : { unread: true }),
+      });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });
     } else if (w.type === "calendar" || w.type === "countdown") {
@@ -270,6 +283,11 @@ export async function loadAmbient({
   // Where favorites stand in for the board's apps cards, only the apps
   // those cards show are offered.
   const standIn = parts.favorites && parts.standIn ? of("apps", parts.standIn) : null;
+  const favoriteIds = standIn ? apps.filter((a) => standIn.some((w) => appMatches(a, w.filter))).map((a) => a.id) : null;
+  // A favorite can say it's down only where one of the apps it could be is
+  // checked: else the page would poll status for nothing it can show (#903).
+  const markable =
+    parts.favorites && statusEnabled && monitoredApps(boardApps(apps)).some((a) => favoriteIds === null || favoriteIds.includes(a.id));
 
   return {
     now: t,
@@ -284,7 +302,7 @@ export async function loadAmbient({
     events: read.length > 0 ? events : null,
     ...(read.length > 0 && read.length < lists.length ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.
-    ...(lists.some((l) => l === undefined) ? { eventsPending: true } : {}),
+    ...(reading ? { eventsPending: true, eventsReading: reading } : {}),
     // Once each: two untitled feeds that fail both say "Can't read the news".
     troubles: [...new Set(troubles)],
     ...(late ? { late: true } : {}),
@@ -292,8 +310,8 @@ export async function loadAmbient({
     clocks,
     panels,
     favorites: parts.favorites,
-    ...(parts.favorites && statusEnabled ? { appStatus: true } : {}),
+    ...(markable ? { appStatus: true } : {}),
     ...(parts.favorites && parts.leftOut.length > 0 ? { leftOut: parts.leftOut } : {}),
-    ...(standIn ? { favoriteIds: apps.filter((a) => standIn.some((w) => appMatches(a, w.filter))).map((a) => a.id) } : {}),
+    ...(favoriteIds ? { favoriteIds } : {}),
   };
 }

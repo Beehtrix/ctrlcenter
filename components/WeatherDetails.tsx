@@ -18,6 +18,7 @@ import {
   weatherCodeLabel,
   locationMinuteOfDay,
   type Forecast,
+  type Units,
 } from "@/lib/weather";
 
 // Times come back in the location's own timezone as "YYYY-MM-DDTHH:MM", so read
@@ -96,6 +97,15 @@ function WindArrow({ deg }: { deg: number }) {
   );
 }
 
+// How far the sun is along its arc, 0 at sunrise to 1 at sunset; null while
+// it's down, when the arc shows no sun rather than one sitting at sunrise
+// through the night (#959), or when a time is missing.
+export function sunAlong(sr: number | null, ss: number | null, nowMin: number | null): number | null {
+  if (sr == null || ss == null || nowMin == null || ss <= sr) return null;
+  if (nowMin < sr || nowMin > ss) return null;
+  return (nowMin - sr) / (ss - sr);
+}
+
 // Sunrise → sunset arc with the sun positioned by the location's current time.
 function SunArc({
   sunrise,
@@ -106,12 +116,7 @@ function SunArc({
   sunset: string;
   nowMin: number | null;
 }) {
-  const sr = minutesOfDay(sunrise);
-  const ss = minutesOfDay(sunset);
-  let frac: number | null = null;
-  if (sr != null && ss != null && nowMin != null && ss > sr) {
-    frac = Math.min(1, Math.max(0, (nowMin - sr) / (ss - sr)));
-  }
+  const frac = sunAlong(minutesOfDay(sunrise), minutesOfDay(sunset), nowMin);
   const angle = frac != null ? Math.PI * (1 - frac) : null;
   const sunX = angle != null ? 100 + 90 * Math.cos(angle) : null;
   const sunY = angle != null ? 80 - 70 * Math.sin(angle) : null;
@@ -121,7 +126,9 @@ function SunArc({
       <span className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
         Sun
       </span>
-      <svg viewBox="0 0 200 92" className="w-full" aria-hidden>
+      {/* Drawn past its box: the sun's glow at either end of the arc was cut
+          square at the SVG's edge (#863); the card's padding has room. */}
+      <svg viewBox="0 0 200 92" className="w-full overflow-visible" aria-hidden>
         <path
           d="M10,80 A90,70 0 0 1 190,80"
           fill="none"
@@ -168,9 +175,10 @@ export default function WeatherDetails({
 }: {
   initial: Forecast | null;
 }) {
-  const { location, units } = useLocalePrefs();
+  const { location, units, siteUnits } = useLocalePrefs();
   const { surfaceIsLight, motion } = useLookPrefs();
-  const [fetched, setFetched] = useState<Forecast | null>(null);
+  // With the units it was read in: the server's in the site's (#1030).
+  const [fetched, setFetched] = useState<{ forecast: Forecast; units: Units } | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
   // Always refetch live on mount (and every 10 min) so the page stays current and
@@ -178,7 +186,7 @@ export default function WeatherDetails({
   const loadForecast = useCallback(
     async (signal: AbortSignal) => {
       const f = await fetchForecast(location.latitude, location.longitude, units, signal);
-      if (f && !signal.aborted) setFetched(f);
+      if (f && !signal.aborted) setFetched({ forecast: f, units });
     },
     [location.latitude, location.longitude, units]
   );
@@ -200,13 +208,16 @@ export default function WeatherDetails({
     overflows: hourlyOverflows,
   } = useEdgeFade<HTMLDivElement>();
 
-  const forecast = fetched ?? initial;
+  const forecast = fetched?.forecast ?? initial;
   if (!forecast) {
     return <p className="text-ink-50">Couldn&apos;t load the forecast.</p>;
   }
 
-  const sym = unitSymbol(units);
-  const windUnit = windUnitLabel(units);
+  // Its figures wear the units they were read in, until a reading in the
+  // viewer's own comes (#1030): °F's figures showed with °C.
+  const shown = fetched ? fetched.units : siteUnits;
+  const sym = unitSymbol(shown);
+  const windUnit = windUnitLabel(shown);
   const { current, hourly, daily } = forecast;
   const today = daily[0];
   // In the location's time, like its sunrise and sunset (#486).
@@ -285,7 +296,7 @@ export default function WeatherDetails({
             <>
               {current.precipitation.toFixed(1)}{" "}
               <span className="text-sm font-normal text-ink-50">
-                {precipUnitLabel(units)}
+                {precipUnitLabel(shown)}
               </span>
             </>
           }

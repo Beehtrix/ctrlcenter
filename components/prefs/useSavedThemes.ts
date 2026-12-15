@@ -13,6 +13,7 @@ import {
   saveStatusColors,
   saveWallpaper,
   newThemeId,
+  themeName,
   type HeadingChoice,
   type WallpaperChoice,
   type TuneChoice,
@@ -84,6 +85,7 @@ export function useSavedThemes({
   applyThemeColors,
   update,
   paintChrome,
+  renameLook,
   resolveHeading,
   resolveDensity,
   resolveStatus,
@@ -98,11 +100,14 @@ export function useSavedThemes({
   resolveFont: (dark: boolean) => FontId;
   resolveTune: (dark: boolean) => Tune | null;
   resolveSceneFx: (dark: boolean) => SceneFx | null;
-  applyThemeColors: (colors: ModeColors, mode?: Mode) => void;
+  applyThemeColors: (colors: ModeColors, mode?: Mode, name?: string) => void;
   // The look state's writer and the chrome paint (see useLook): both work
   // from the latest state, so a restore's parts are what they paint.
   update: UpdateLook;
   paintChrome: () => void;
+  // The look's name follows a saved theme renamed, deleted or saved over
+  // here (#1051): to the new name, or none when the theme is gone.
+  renameLook: (from: string, to: string | null) => void;
   resolveHeading: (dark: boolean) => FontId | null;
   resolveDensity: (dark: boolean) => Density;
   resolveStatus: (dark: boolean) => SemanticColors | null;
@@ -119,6 +124,17 @@ export function useSavedThemes({
     return true;
   }, []);
 
+  // A theme's old name, once no theme kept here has it, isn't the look's
+  // any more: a device that doesn't keep the theme would show a name
+  // that's gone, and this one would call it "saved in another browser".
+  const followName = useCallback(
+    (from: string, next: CustomTheme[], to: string | null) => {
+      if (from === to || next.some((t) => t.name === from)) return;
+      renameLook(from, to);
+    },
+    [renameLook]
+  );
+
   // Capture the current full look — both modes' design/scene/font, colors,
   // tune and scene effects — as a theme object, baking each mode's effective
   // accent into its colorset so it restores exactly as shown. Saving stores
@@ -133,7 +149,7 @@ export function useSavedThemes({
       };
       const entry: CustomTheme = {
         id,
-        name: name.trim().slice(0, 40) || "Custom",
+        name: themeName(name) || "Custom",
         design: resolveDesign(true),
         scene: resolveScene(true),
         font: resolveFont(true),
@@ -199,13 +215,12 @@ export function useSavedThemes({
         ? customThemes.find((t) => t.id === overwriteId)
         : undefined;
       const entry = captureTheme(name, existing ? existing.id : newThemeId());
-      return commitThemes(
-        existing
-          ? customThemes.map((t) => (t.id === existing.id ? entry : t))
-          : [...customThemes, entry]
-      );
+      const next = existing ? customThemes.map((t) => (t.id === existing.id ? entry : t)) : [...customThemes, entry];
+      if (!commitThemes(next)) return false;
+      if (existing) followName(existing.name, next, entry.name);
+      return true;
     },
-    [customThemes, commitThemes, captureTheme]
+    [customThemes, commitThemes, captureTheme, followName]
   );
 
   // Restore a saved theme: both modes' parts, then the colors (which paint
@@ -253,7 +268,8 @@ export function useSavedThemes({
       saveDensity(densities);
       saveStatusColors(statuses);
       saveWallpaper(wallpapers);
-      applyThemeColors({ dark: t.dark, light: t.light });
+      // With its name, for a device it isn't kept on (#1051).
+      applyThemeColors({ dark: t.dark, light: t.light }, undefined, t.name);
       paintChrome();
     },
     [update, applyThemeColors, paintChrome]
@@ -267,24 +283,29 @@ export function useSavedThemes({
     [customThemes, applyTheme]
   );
 
-  const deleteNamedTheme = useCallback((id: string) => {
-    setCustomThemes((prev) => {
-      const next = prev.filter((t) => t.id !== id);
+  const deleteNamedTheme = useCallback(
+    (id: string) => {
+      const gone = customThemes.find((t) => t.id === id);
+      const next = customThemes.filter((t) => t.id !== id);
       saveThemes(next);
-      return next;
-    });
-  }, []);
+      setCustomThemes(next);
+      if (gone) followName(gone.name, next, null);
+    },
+    [customThemes, followName]
+  );
 
   // Rename one saved theme in place, leaving the rest of its look untouched.
   const renameNamedTheme = useCallback(
     (id: string, name: string) => {
-      const trimmed = name.trim().slice(0, 40);
-      if (!trimmed || !customThemes.some((t) => t.id === id)) return false;
-      return commitThemes(
-        customThemes.map((t) => (t.id === id ? { ...t, name: trimmed } : t))
-      );
+      const trimmed = themeName(name);
+      const was = customThemes.find((t) => t.id === id);
+      if (!trimmed || !was) return false;
+      const next = customThemes.map((t) => (t.id === id ? { ...t, name: trimmed } : t));
+      if (!commitThemes(next)) return false;
+      followName(was.name, next, trimmed);
+      return true;
     },
-    [customThemes, commitThemes]
+    [customThemes, commitThemes, followName]
   );
 
   // Append imported themes (already sanitized by parseThemesExport), skipping

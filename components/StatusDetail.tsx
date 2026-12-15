@@ -34,6 +34,8 @@ import {
   type OutageEntry,
   inPlainWords,
   reasonInPlainWords,
+  DNS_PROBE_NAME,
+  WAITING_WORDS,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
 
@@ -234,7 +236,8 @@ export default function StatusDetail({
 }: {
   app: StatusAppMeta;
   // Read-only check context: how this app's reachability is measured.
-  check: { type: CheckType; expectStatus: string; port: number | null };
+  // `dnsName`: what a DNS check asks for (#780), "" for DNS_PROBE_NAME.
+  check: { type: CheckType; expectStatus: string; port: number | null; dnsName?: string };
   defaultRange: StatusRangeKey;
   // Unlocks the incident-note editor on the outage log (#176). Presentation-
   // only trust decided server-side; the note API re-checks every write.
@@ -296,25 +299,21 @@ export default function StatusDetail({
   );
 
   const uptime = detail ? detail.uptime[range as keyof UptimeWindows] : null;
-  const latency = detail ? detail.latency[range as keyof LatencyWindows] : null;
   const series = detail?.series[range] ?? [];
-  const windowMs = STATUS_RANGE_MS[range];
-  const coverageSince =
-    detail && detail.since != null && detail.since - (now - windowMs) > windowMs * 0.05
-      ? detail.since
-      : null;
   const outageStart =
     live && isOutage(live) && detail?.downSince != null ? detail.downSince : null;
   const dur = outageStart != null ? downDuration(outageStart, now) : null;
   const since = outageStart != null ? instantLabel(outageStart, timezone, zoneTag) : null;
   // The live state in words. A push app nothing has pinged yet has no
-  // reading (#766). The household reads the rest in plain words, an admin
-  // the code and the reason that are the clue to fixing it (#803). When it
-  // went down is said in words (#771): a tooltip a phone can't open held it.
+  // reading (#766): once the statuses have come, it's waiting for its first
+  // check, as every page says (#873, #917). The household reads the rest in
+  // plain words, an admin the code and the reason that are the clue to
+  // fixing it (#803). When it went down is said in words (#771): a tooltip a
+  // phone can't open held it.
   const liveDetail = (() => {
-    if (!live) return check.type === "push" ? "Waiting for the first ping" : "Checking…";
+    if (!live) return checkedAt !== null ? WAITING_WORDS : "Checking…";
     if (live.maintenance) return "Under maintenance";
-    if (live.pending) return "Waiting for the first ping";
+    if (live.pending) return WAITING_WORDS;
     if (live.up) {
       if (live.warning) return live.warning;
       if (check.type === "push") return "Pinging on schedule";
@@ -325,8 +324,9 @@ export default function StatusDetail({
       const plain = inPlainWords(live);
       return dur && since ? `${plain} since ${since}, for ${dur}` : plain;
     }
-    // The list's words (#803): down, and why.
-    const why = live.status ? ` · HTTP ${live.status}` : live.reason ? ` · ${live.reason}` : "";
+    // The list's words (#803): down, and why. A keyword or JSON check's
+    // miss says so over the code it expected (#1071).
+    const why = live.reason ? ` · ${live.reason}` : live.status ? ` · HTTP ${live.status}` : "";
     return dur && since ? `Down since ${since}, for ${dur}${why}` : `Down${why}`;
   })();
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
@@ -399,7 +399,7 @@ export default function StatusDetail({
               <p className="text-xs text-ink-45">{r.label}</p>
               <p className="text-lg font-semibold tabular-nums">{fmtPct(pct)}</p>
               <p className="text-xs text-ink-45 tabular-nums">
-                {lat ? `avg ${lat.avg} ms · max ${lat.max} ms` : " "}
+                {lat ? `avg ${lat.avg}\u00a0ms · max ${lat.max}\u00a0ms` : " "}
               </p>
               {since != null && (
                 <p className="text-xs text-ink-45">
@@ -411,20 +411,11 @@ export default function StatusDetail({
         })}
       </div>
 
-      {/* The large uptime graph. */}
+      {/* The large uptime graph. Its range's figures are the tile above
+          (#983: the heading said them again, so a phone read each twice). */}
       <div className="glass-card space-y-3 px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-ink-70">
-            Uptime over {rangeLabel}
-            <span className="ml-2 font-semibold tabular-nums text-ink-90">
-              {fmtPct(uptime)}
-            </span>
-            {coverageSince != null && (
-              <span className="ml-2 text-xs text-ink-45">
-                since {formatSince(coverageSince, timezone, range, zoneTag)}
-              </span>
-            )}
-          </p>
+          <p className="text-sm text-ink-70">Uptime over {rangeLabel}</p>
           <ChipGroup
             label="Uptime range"
             size="xs"
@@ -448,16 +439,10 @@ export default function StatusDetail({
         )}
       </div>
 
-      {/* Response time over the same window. */}
+      {/* Response time over the same window; its average and peak are the
+          range's tile above (#983). */}
       <div className="glass-card space-y-3 px-5 py-4">
-        <p className="text-sm text-ink-70">
-          Response time over {rangeLabel}
-          {latency && (
-            <span className="ml-2 text-xs tabular-nums text-ink-45">
-              avg {latency.avg} ms · max {latency.max} ms
-            </span>
-          )}
-        </p>
+        <p className="text-sm text-ink-70">Response time over {rangeLabel}</p>
         <LatencyChart points={series} timeZone={timezone} zoneTag={zoneTag} range={range} />
       </div>
 
@@ -497,17 +482,30 @@ export default function StatusDetail({
             <dt className="text-ink-45">Method</dt>
             <dd className="text-ink-80">{checkTypeLabel}</dd>
             <dt className="text-ink-45">Target</dt>
-            {/* Show the endpoint actually checked, including the DNS/TCP port. */}
-            <dd className="truncate text-ink-80" title={checkTarget(app.url, check.type, check.port)}>
-              {checkTarget(app.url, check.type, check.port)}
-            </dd>
-            {(check.type === "tcp" || check.type === "dns") && check.port != null && (
+            {/* The endpoint actually checked, with the port the check picks
+                (#898, #902); a push check contacts nothing. */}
+            {check.type === "push" ? (
+              <dd className="text-ink-80">None: it waits to be pinged</dd>
+            ) : (
+              <dd className="truncate text-ink-80" title={checkTarget(app.url, check.type, check.port)}>
+                {checkTarget(app.url, check.type, check.port)}
+              </dd>
+            )}
+            {(check.type === "tcp" || check.type === "dns" || check.type === "tls") && check.port != null && (
               <>
                 <dt className="text-ink-45">Port</dt>
                 <dd className="tabular-nums text-ink-80">{check.port}</dd>
               </>
             )}
-            {(check.type === "http" || check.type === "keyword") && (
+            {check.type === "dns" && (
+              <>
+                <dt className="text-ink-45">Looks up</dt>
+                <dd className="truncate text-ink-80">
+                  {check.dnsName?.trim() || `${DNS_PROBE_NAME}, to see that the server answers`}
+                </dd>
+              </>
+            )}
+            {(check.type === "http" || check.type === "keyword" || check.type === "json") && (
               <>
                 <dt className="text-ink-45">Expected status</dt>
                 <dd className="tabular-nums text-ink-80">

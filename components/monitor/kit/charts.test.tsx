@@ -25,6 +25,14 @@ describe("Donut", () => {
     // The track, and an arc for each of the two parts that have any.
     expect(container.querySelectorAll("circle")).toHaveLength(3);
   });
+
+  // #877: "Unaired …" and "Safe Browsi…" beside the donut, with room to spare.
+  it("wraps a long name in its legend rather than cutting it short", () => {
+    render(<Donut label="Episodes" center="9" caption="episodes" parts={[{ label: "Unaired episodes, monitored", value: 9, color: 1 }]} />);
+    const name = screen.getByText("Unaired episodes, monitored");
+    expect(name.className).not.toMatch(/\btruncate\b/);
+    expect(name.className).toContain("[overflow-wrap:anywhere]");
+  });
 });
 
 describe("BarChart", () => {

@@ -1,7 +1,11 @@
 "use client";
 
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMyDashboard } from "./PrefsProvider";
+import { appMatches } from "@/lib/groups";
+import type { AppItem } from "@/lib/schema";
+import type { InstanceOf } from "@/lib/schema/instances";
+import { focusLost, focusSiteMenu, handFocus } from "./handFocus";
 
 // Customize (#642): your own changes to the dashboard, which only you see.
 // A 44px pin on every app, so favorites can be made by touch (#633), and for
@@ -23,14 +27,33 @@ export function CustomizeProvider({ locked = false, children }: { locked?: boole
 
 // Says Customize is on, and ends it. `cards`: on the account's home board,
 // where any card can be hidden (#716).
+//
+// Turned on from the site's Menu, the keyboard goes to it, and turned off
+// with what went away (its Done, the menu's item), back to Menu, where
+// Customize is (#794): the menu item went with the menu, and Done with the
+// banner, and the focus fell to the page with no ring anywhere. A toggle
+// that stays (Favorites' Customize) keeps it.
 export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
   const { on, set } = useCustomize();
   const { canHide } = useMyDashboard();
+  const ref = useRef<HTMLDivElement>(null);
+  const was = useRef(on);
+  useEffect(() => {
+    if (was.current === on) return;
+    was.current = on;
+    // The bottom bar's sheet gives the keyboard back to its Menu as it
+    // closes.
+    const fromMenu = focusLost() || !!document.activeElement?.closest("[data-site-menu]");
+    if (on && fromMenu) handFocus(ref.current);
+    else if (!on && focusLost()) focusSiteMenu();
+  }, [on]);
   if (!on) return null;
   return (
     <div
+      ref={ref}
+      tabIndex={-1}
       role="status"
-      className="flex items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)] py-2 pr-2 pl-4 text-sm"
+      className="flex items-center justify-between gap-3 rounded-2xl border outline-offset-2 focus-visible:outline-2 focus-visible:outline-[color:var(--scene-from)] border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)] py-2 pr-2 pl-4 text-sm"
     >
       <span>
         <strong>Customizing.</strong>{" "}
@@ -76,7 +99,9 @@ export function PhoneFold({
   const id = useId();
   return (
     <>
-      <div className="mb-2.5 flex items-center gap-2 md:hidden">
+      {/* Folded, no room is kept for the content under it, and the next
+          folded group's heading sits close (globals.css, #900). */}
+      <div data-phone-fold={open ? "open" : "closed"} className={`flex items-center gap-2 md:hidden ${open ? "mb-2.5" : ""}`}>
         <button
           type="button"
           aria-expanded={open}
@@ -84,9 +109,10 @@ export function PhoneFold({
           onClick={() => setOpen((o) => !o)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span className="text-xs font-bold tracking-[0.16em] text-ink-70 uppercase">{title}</span>
-          <span className="text-[0.8125rem] text-ink-55">{count}</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="ml-auto text-ink-55">
+          <span className="min-w-0 text-xs font-bold tracking-[0.16em] text-ink-70 uppercase [overflow-wrap:anywhere]">{title}</span>
+          {/* "12 apps" stays on one line beside a long name (#900). */}
+          <span className="shrink-0 text-[0.8125rem] whitespace-nowrap text-ink-55">{count}</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="ml-auto shrink-0 text-ink-55">
             <path d={open ? "M6 9l6 6 6-6" : "M9 18l6-6-6-6"} />
           </svg>
         </button>
@@ -123,6 +149,23 @@ export function GroupHide({ id, name }: { id: string; name: string }) {
 // not one the admin hid for everyone, which isn't theirs to show (#660).
 export function hiddenGroupsOn(sections: readonly { id: string; type: string; hidden: boolean }[], hidden: ReadonlySet<string>): number {
   return sections.filter((w) => w.type === "apps" && !w.hidden && hidden.has(w.id)).length;
+}
+
+// How many of the hidden apps this board would show (#1026): ones a group
+// of apps on it takes. A board without one hides no apps, whatever was
+// hidden elsewhere.
+export function hiddenAppsOn(
+  sections: readonly { id: string; type: string; hidden: boolean }[],
+  instances: Readonly<Record<string, { type: string } | undefined>>,
+  apps: readonly AppItem[],
+  hidden: ReadonlySet<string>
+): number {
+  const filters = sections
+    .filter((w) => w.type === "apps" && !w.hidden)
+    .map((w) => instances[w.id])
+    .filter((i): i is InstanceOf<"apps"> => i?.type === "apps")
+    .map((i) => i.filter);
+  return apps.filter((a) => hidden.has(a.id) && filters.some((f) => appMatches(a, f))).length;
 }
 
 // Any card but a group of apps, which hides from beside its title, can be

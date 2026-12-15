@@ -4,6 +4,7 @@ import { useAdmin } from "../AdminContext";
 import AdminPageFrame from "../AdminPageFrame";
 import MonitoringSection from "../settings/MonitoringSection";
 import ChecksTable from "../checks/ChecksTable";
+import { SavedAsTyped } from "../useAutosave";
 import { useAppStatuses } from "../apps/useAppStatuses";
 
 // The status checks (#589): the switch and the site's defaults, then every
@@ -12,11 +13,13 @@ import { useAppStatuses } from "../apps/useAppStatuses";
 export default function ChecksPage() {
   const { draft, items } = useAdmin();
   const { statusChecks, statusInterval } = draft.settings;
-  const statuses = useAppStatuses(statusChecks);
+  const { statuses, loaded } = useAppStatuses(statusChecks);
   return (
     <AdminPageFrame page="checks" save={draft}>
-      <MonitoringSection d={draft} only="checks" />
-      <ChecksTable apps={items.apps} statuses={statuses} checksOn={statusChecks} siteInterval={statusInterval} />
+      <SavedAsTyped status={draft.status}>
+        <MonitoringSection d={draft} only="checks" />
+      </SavedAsTyped>
+      <ChecksTable apps={items.apps} statuses={statuses} loaded={loaded} checksOn={statusChecks} siteInterval={statusInterval} />
     </AdminPageFrame>
   );
 }

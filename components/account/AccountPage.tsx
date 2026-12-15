@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncStatus, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import type { AccountSyncState } from "@/components/prefs/useAccountSync";
 import { ToastProvider } from "@/components/admin/Toast";
-import { ConfirmProvider } from "@/components/admin/Confirm";
+import { ConfirmProvider, useConfirm } from "@/components/admin/Confirm";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 import Sessions from "@/components/admin/Sessions";
 import ApiTokens from "@/components/admin/ApiTokens";
-import ProfileCard from "@/components/account/ProfileCard";
+import ProfileCard, { NAME_OFFLINE } from "@/components/account/ProfileCard";
+import { UNSAVED_WORDS } from "@/components/site-bar/Unsaved";
 import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
-import { flushAccountPrefs, readLocalPrefs, type FlushResult } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs } from "@/lib/account-prefs-client";
+import { DASHBOARD_KEYS, MODE_KEY, type ReplacedChoices } from "@/lib/account-prefs-keys";
+import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, THEMES_KEY } from "@/lib/prefs";
 import { summarizePrefs } from "@/lib/prefs-summary";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
-import PreferencesSection from "./PreferencesSection";
+import PreferencesSection, { takeSwitched } from "./PreferencesSection";
 import type { AccountSection } from "@/lib/account-page";
 import FavoritesSection, { type AccountApp } from "./FavoritesSection";
 import DashboardSection, { homeCards, type AccountBoard, type AccountGroup, type AccountWidget } from "./DashboardSection";
@@ -98,6 +102,28 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   const [tokens, setTokens] = useState<number | null>(null);
   const [following, setFollowing] = useState(notifications?.following.length ?? 0);
 
+  // Whether this browser keeps its own choices for this account (#1020),
+  // read once storage is there.
+  const [ownHere, setOwnHere] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
+    setOwnHere(account ? keepsOwnPrefs(account.id) : false);
+  }, [account]);
+  // Kept with the account, or in this browser only.
+  const synced = Boolean(account) && !ownHere;
+  // The badge was drawn with the page: until the page knows, it's as drawn.
+  // A display name still to reach the account is a change waiting too
+  // (#1052): the badge said "Saved to your account" beside it. And one on
+  // its way is saving, as a preference is (#1074).
+  const [nameUnsent, setNameUnsent] = useState<string | null>(null);
+  const [nameSaving, setNameSaving] = useState(false);
+  const prefsState = ((s) => (s === "checking" ? "saved" : s))(useAccountSyncStatus().state);
+  const syncState: AccountSyncState = prefsState !== "saved" ? prefsState : nameUnsent ? "unsent" : nameSaving ? "saving" : "saved";
+  const badgeOffline = syncState === "unsent" && (offline() || (prefsState === "saved" && nameUnsent === NAME_OFFLINE));
+  // Which sections have a change that hasn't reached the account (#1043):
+  // the list says so beside each, as the badge can't say where.
+  const notSaved = unsavedSections(useAccountSyncStatus());
+
   // The look summed up from what this browser holds, once it's there.
   const [lookLine, setLookLine] = useState("");
   useEffect(() => {
@@ -110,7 +136,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   // Held for a second factor (#449), or a password to change first: Sign-in
   // is where to start.
   const mustSignIn = Boolean(account && (account.mustChangePassword || (account.twoFactorRequired && !twoFactor && passkeys === 0)));
-  const pinned = favorites.filter((id) => apps.some((a) => a.id === id)).length;
+  const pinned = favorites.filter((id) => !hiddenApps.has(id) && apps.some((a) => a.id === id)).length;
   const hidden =
     apps.filter((a) => hiddenApps.has(a.id)).length +
     groups.filter((g) => hiddenGroups.has(g.id)).length +
@@ -118,7 +144,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   const pinnedLine = pinned === 0 ? "No favorites" : pinned === 1 ? "1 favorite" : `${pinned} favorites`;
   const where = locale.location.isDefault ? locale.timezone : (locale.location.label ?? locale.timezone);
   const prefsLine = locale.weatherEnabled ? `${where} · ${locale.units === "imperial" ? "°F" : "°C"}` : where;
-  const kept = account ? "the same on every device you sign in on" : "in this browser";
+  const kept = synced ? "the same on every device you sign in on" : "in this browser";
 
   // The sections there are, in order: an account's seven (six for a member
   // with no API tokens), and Notifications while they're on; a visitor's
@@ -158,6 +184,20 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
     }
   }
 
+  // Just switched On this browser (#1020): the page loaded again, and opens
+  // where the switch was made, so focus can come back to the choice, even
+  // for an account that would open on Sign-in (#1031).
+  const [switched, setSwitched] = useState<"account" | "own" | null>(null);
+  useEffect(() => {
+    const to = account ? takeSwitched() : null;
+    if (!to) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
+    setSwitched(to);
+    choose("preferences", null);
+    // Once, as the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const sections: Section[] = [
     ...(account
       ? [
@@ -170,7 +210,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             body: (
               <>
                 <div className="flex flex-col gap-4 pb-5">
-                  <ProfileCard id={account.id} name={account.name} />
+                  <ProfileCard id={account.id} name={account.name} onUnsent={setNameUnsent} onSaving={setNameSaving} />
                 </div>
                 <Row label="Role and groups" hint="Set by an admin.">
                   <div className="flex flex-wrap gap-1.5">
@@ -202,7 +242,9 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: "Preferences",
       blurb: `Your greeting, time zone, units and weather, ${kept}.`,
       saves: true,
-      body: <PreferencesSection signedIn={Boolean(account)} onProfile={() => choose("profile")} />,
+      body: (
+        <PreferencesSection signedIn={Boolean(account)} accountId={account?.id} ownHere={ownHere} switched={switched} onProfile={() => choose("profile")} />
+      ),
     },
     {
       id: "dashboard",
@@ -211,9 +253,9 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: account ? "Your dashboard" : "Favorites",
       blurb: account
         ? "What your dashboard shows you. Only you see these changes."
-        : "Apps you pin show first on every board. Saved in this browser.",
+        : "Apps you pin show in each board's Favorites card. Saved in this browser.",
       saves: true,
-      body: account ? <DashboardSection apps={apps} boards={boards} groups={groups} widgets={widgets} /> : <FavoritesSection apps={apps} />,
+      body: account ? <DashboardSection apps={apps} boards={boards} groups={groups} widgets={widgets} /> : <FavoritesSection apps={apps} label="Pinned apps" />,
     },
     ...(account && notifications
       ? [
@@ -222,8 +264,10 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             label: "Notifications",
             summary: following === 0 ? "No apps followed" : following === 1 ? "1 app followed" : `${following} apps followed`,
             title: "Notifications",
-            blurb: "What your bell tells you about. Only you see these.",
-            saves: true,
+            // Saved straight to the server, each change as it's made, with
+            // a word only when one fails: not the look's save line, which
+            // says where the synced preferences stand.
+            blurb: "What your bell tells you about. Only you see these, and each change is saved as you make it.",
             body: <NotificationsSection initial={notifications} onCount={setFollowing} />,
           },
         ]
@@ -306,15 +350,30 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
               <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl">{account.name || account.id}</h1>
               <div className="flex flex-wrap items-center gap-2.5 text-sm text-ink-60">
                 <span>
-                  <span className="font-mono">{account.id}</span> · {account.role}
+                  {/* The role as its chip says it (#1054). */}
+                  <span className="font-mono">{account.id}</span> · {account.role === "admin" ? "Admin" : "Member"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
-                    <path d="M9 14l2 2 4-4" />
-                  </svg>
-                  Synced to your account
-                </span>
+                {synced && syncState !== "saved" ? (
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${
+                      troubled(syncState) && !badgeOffline ? "border-status-down/45 text-status-down" : "border-fg/20 text-ink-60"
+                    }`}
+                  >
+                    {SYNC_BADGE[badgeOffline ? "offline" : syncState]}
+                  </span>
+                ) : synced ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-status-up/45 px-2.5 py-0.5 text-xs text-status-up">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z" />
+                      <path d="M9 14l2 2 4-4" />
+                    </svg>
+                    Saved to your account
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-fg/20 px-2.5 py-0.5 text-xs text-ink-60">
+                    This browser&apos;s own settings
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -374,8 +433,19 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             >
               <span>{s.label}</span>
               <span className="flex min-h-[1.25rem] items-center gap-1.5 text-[0.8125rem] font-normal text-ink-60">
-                {s.warn && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-status-warning-mark" />}
-                {s.summary}
+                {(s.warn || notSaved.has(s.id)) && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-status-warning-mark" />}
+                {/* One piece of text for a screen reader, the summary and
+                    what's not saved: a part of its own in this row was read
+                    with a space before its comma ("Look The site's theme ,
+                    a change…"). */}
+                {notSaved.has(s.id) ? (
+                  <>
+                    <span aria-hidden="true">{s.summary}</span>
+                    <span className="sr-only">{s.summary ? `${s.summary}${UNSAVED_WORDS}` : UNSAVED_WORDS.replace(/^, /, "")}</span>
+                  </>
+                ) : (
+                  s.summary
+                )}
               </span>
             </button>
           ))}
@@ -389,7 +459,10 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
               id={`you-panel-${s.id}`}
               aria-labelledby={`you-title-${s.id}`}
               hidden={s.id !== active}
-              className="glass-card flex flex-col px-5 pt-6 hover:transform-none sm:px-7 sm:pt-7"
+              // It doesn't lift under the pointer: hover:transform-none lost
+              // to .glass-card:hover, and a save line stuck to the foot of
+              // the screen rose 2px off it, the rows under it showing below.
+              className="glass-card flex flex-col px-5 pt-6 [--surface-lift:0px] sm:px-7 sm:pt-7"
             >
               <button
                 type="button"
@@ -397,7 +470,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                   setPhoneOpen(false);
                   requestAnimationFrame(() => tabRefs.current.get(s.id)?.focus());
                 }}
-                className="-mt-1 mb-3 inline-flex items-center gap-1.5 self-start text-sm text-ink-60 hover:text-ink-90 md:hidden"
+                className="-mt-3 mb-1 inline-flex min-h-11 items-center gap-1.5 self-start pr-2 text-sm text-ink-60 hover:text-ink-90 md:hidden"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -418,7 +491,15 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
                 <p className="text-sm leading-relaxed text-ink-60">{s.blurb}</p>
               </div>
               <div className="pb-6">{s.body}</div>
-              {s.saves && <SaveBar signedIn={Boolean(account)} />}
+              {/* A browser keeping its own (#1020) keeps the look and
+                  preferences; the dashboard still follows the account. */}
+              {s.saves && (
+                <SaveBar
+                  signedIn={Boolean(account)}
+                  ownHere={ownHere && (s.id === "look" || s.id === "preferences")}
+                  boardName={(id) => boards.find((b) => b.id === id)?.name}
+                />
+              )}
             </section>
           ))}
         </div>
@@ -427,34 +508,277 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   );
 }
 
-// Under the sections that save as they change: where they're kept, and for
-// an account a Save now that sends a change still waiting (#637).
-// What Save now did (#654): saved, or why not.
-const SAVE_NOW_SAID: Record<FlushResult, string> = {
-  ok: "Saved to your account",
-  "too-large": "Some of it is more than an account keeps, so it stays in this browser",
-  failed: "Couldn't reach your account; it's kept here and sent when it can be",
-  inactive: "Not syncing with your account on this page: answer its question first",
-};
+// What a change made here that wasn't kept was to (#1024, #1055, #1056): a
+// setting by its name where one key is one, else the part of the page, in
+// the page's order. The rest of the look's keys are the theme's.
+const THEME_NAME = "your theme";
+const DASHBOARD_NAME = "your dashboard";
+const REPLACED_NAMES: [string | null, string][] = [
+  [MODE_KEY, "Mode"],
+  [MOTION_KEY, "Motion"],
+  [SCHEDULE_KEY, "Day and night"],
+  [DENSITY_KEY, "Density"],
+  [null, THEME_NAME],
+  [THEMES_KEY, "your saved themes"],
+  [PREFS_KEY, "Preferences"],
+  [FAVORITES_KEY, "your favorites"],
+  [DASHBOARD_KEY, DASHBOARD_NAME],
+];
+const replacedName = (key: string) => REPLACED_NAMES.find(([k]) => k === key)?.[1] ?? THEME_NAME;
 
-function SaveBar({ signedIn }: { signedIn: boolean }) {
-  const [said, setSaid] = useState<FlushResult | null>(null);
+// The account can't know when a change made offline was made, as a
+// device's clock isn't trusted: one saved from another device while this
+// one waited is kept, even when this one was made later. So that's what
+// the line says, not that the other was newer: "a change to Density from
+// another device, saved while the one made here waited, was kept instead".
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// It doesn't open with "Saved to your account": the change made here
+// wasn't (the second try-out).
+// A start board or My board a merge left out is named (#1056), the start
+// board with the one kept: "your start board (Kitchen)".
+function replacedWords(keys: readonly string[], choices: ReplacedChoices | null = null, boardName: (id: string) => string | undefined = () => undefined): string {
+  const names = REPLACED_NAMES.map(([, name]) => name)
+    .filter((name) => keys.some((k) => replacedName(k) === name))
+    .flatMap((name) => {
+      if (name !== DASHBOARD_NAME || !choices || (!("start" in choices) && !choices.mine)) return [name];
+      const kept = choices.start ? boardName(choices.start) : undefined;
+      return [...("start" in choices ? [kept ? `your start board (${kept})` : "your start board"] : []), ...(choices.mine ? ["My board"] : [])];
+    });
+  const what = names.length === 0 ? "" : ` to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+  return names.length > 1
+    ? `Your account kept changes${what} from another device, saved while the ones made here waited`
+    : `Your account kept a change${what} from another device, saved while the one made here waited`;
+}
+
+// Under the sections that save as they change: where they're kept, and for
+// an account a Save now that sends a change still waiting (#637). For an
+// account, it says where its changes stand (#1022): "saved" only once the
+// account has them.
+const SYNC_SAID: Record<AccountSyncState, string> = {
+  checking: "",
+  saved: "Saved to your account · follows you to every device",
+  saving: "Saving to your account…",
+  unsent: "Not saved to your account yet: kept in this browser, and sent when it can be",
+  "too-large": "Some of it is more than an account keeps, so it stays in this browser",
+  off: "Not syncing with your account on this page: load it again to try once more",
+  "signed-out": "Not saved: you've been signed out here. Sign in again, and it's sent",
+  replaced: replacedWords([]),
+};
+// The badge by the name says the same, shorter.
+const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "checking"> | "offline", string> = {
+  saving: "Saving…",
+  unsent: "Not saved to your account yet",
+  offline: "Offline · kept here for now",
+  "too-large": "Partly kept in this browser",
+  off: "Not syncing on this page",
+  "signed-out": "Signed out",
+  replaced: "Another device's change was kept",
+};
+// Offline, a change waiting is no trouble: it goes once the browser's back.
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const troubled = (state: AccountSyncState) =>
+  (state === "unsent" && !offline()) || state === "too-large" || state === "off" || state === "signed-out";
+
+// The section of My account a kept key is changed in (#1043).
+type SyncedSection = "look" | "preferences" | "dashboard";
+const SYNCED_ORDER: SyncedSection[] = ["look", "preferences", "dashboard"];
+const sectionOf = (key: string): SyncedSection =>
+  key === PREFS_KEY ? "preferences" : (DASHBOARD_KEYS as readonly string[]).includes(key) ? "dashboard" : "look";
+const sectionsOf = (keys: readonly string[]): SyncedSection[] => SYNCED_ORDER.filter((id) => keys.some((k) => sectionOf(k) === id));
+
+// The sections with a change that hasn't reached the account: one waiting
+// to be sent while it can't be, or kept here as too big.
+function unsavedSections({ state, waiting }: ReturnType<typeof useAccountSyncStatus>): Set<SectionId> {
+  const out = new Set<SectionId>(sectionsOf(waiting.kept));
+  if (state === "unsent" || state === "signed-out") for (const id of sectionsOf(waiting.keys)) out.add(id);
+  return out;
+}
+
+// "a change to Look", "changes to Look and your dashboard".
+const SECTION_WORDS: Record<SyncedSection, string> = { look: "Look", preferences: "Preferences", dashboard: "your dashboard" };
+function changeTo(ids: SyncedSection[]): { words: string; many: boolean } {
+  const names = ids.map((id) => SECTION_WORDS[id]);
+  if (names.length <= 1) return { words: `a change to ${names[0] ?? "your settings"}`, many: false };
+  return { words: `changes to ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`, many: true };
+}
+
+// The save lines that stick, each with the room it takes at the foot of the
+// screen: its height, and above a phone's bottom bar, that too. The page's
+// scroll padding is the most of them, so a control the keyboard reaches is
+// scrolled clear of the line, not left under it (WCAG 2.4.11): on Your
+// dashboard, 14 of 53 Tab stops ended partly under it, and 6 entirely.
+const stuckBars = new Map<HTMLElement, number>();
+function padForStuckBars() {
+  const room = Math.max(0, ...stuckBars.values());
+  const root = document.documentElement.style;
+  if (room > 0) root.setProperty("scroll-padding-bottom", `${Math.ceil(room) + 8}px`);
+  else root.removeProperty("scroll-padding-bottom");
+}
+function useClearOfFocus(ref: { current: HTMLElement | null }, sticks: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !sticks) return;
+    // A section out of sight has a line of no height.
+    const measure = () => {
+      const height = el.getBoundingClientRect().height;
+      stuckBars.set(el, height > 0 ? height + (parseFloat(getComputedStyle(el).bottom) || 0) : 0);
+      padForStuckBars();
+    };
+    measure();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch?.disconnect();
+      window.removeEventListener("resize", measure);
+      stuckBars.delete(el);
+      padForStuckBars();
+    };
+  }, [ref, sticks]);
+}
+
+// How long "Saved" stays in sight once a change has reached the account,
+// and Save now's word on what it did.
+const SETTLED_MS = 4000;
+
+// One line for the page, in sight wherever the open section is scrolled to
+// (#1043): it was at the foot of each section, some 1,300px down Look, and
+// said the same under each, a Look change offline making Preferences "not
+// saved" too. It names the sections a change is waiting in. It stays in
+// sight only while there's something to see, a change on its way, kept
+// here, or not kept, and a moment after it's saved; in step, it sits at the
+// foot of the section, where it covers nothing: on a phone it stood some
+// 106px over the bottom bar, and at the top of Your dashboard it covered
+// half of Make my board.
+function SaveBar({
+  signedIn,
+  ownHere,
+  boardName,
+}: {
+  signedIn: boolean;
+  ownHere: boolean;
+  // A board's name, to name a start board kept (#1056).
+  boardName: (id: string) => string | undefined;
+}) {
+  const { state, tooLarge, waiting: left, replaced, replacedChoices, reloadWaiting, hasDraft } = useAccountSyncStatus();
+  const confirm = useConfirm();
+  const pending = changeTo(sectionsOf(left.keys.filter((k) => !left.kept.includes(k))));
+  const kept = changeTo(sectionsOf(left.kept));
+  // A moment's word on what Save now did: saved, or not just now (it said
+  // nothing when the account answered with an error).
+  const [said, setSaid] = useState<"saved" | "failed" | null>(null);
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
+  // A change just saved: the line says so a moment before it goes back to
+  // the section's foot.
+  const [settled, setSettled] = useState(false);
+  const was = useRef(state);
+  useEffect(() => {
+    const from = was.current;
+    was.current = state;
+    if (state !== "saved" || (from !== "saving" && from !== "unsent")) return;
+    setSettled(true);
+    const t = setTimeout(() => setSettled(false), SETTLED_MS);
+    return () => {
+      clearTimeout(t);
+      setSettled(false);
+    };
+  }, [state]);
+  const synced = signedIn && !ownHere;
+  const failed = said === "failed" && state === "unsent";
+  const trouble = synced && (troubled(state) || (failed && !offline()));
+  // Offered only with a change to send (#1049). Held with aria-disabled,
+  // not disabled, so focus stays on it once what it sent is saved.
+  const waiting = state === "unsent" || state === "saving";
+  const sticks = synced && ((state !== "saved" && state !== "checking") || said !== null || settled);
+  const bar = useRef<HTMLDivElement>(null);
+  useClearOfFocus(bar, sticks);
+  const isAre = pending.many ? "are" : "is";
   return (
-    <div className="-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7">
-      <span className={said && said !== "ok" ? "text-status-down" : "text-ink-60"} role="status">
-        {signedIn ? (said ? SAVE_NOW_SAID[said] : "Saved to your account · follows you to every device") : "Saved in this browser"}
+    <div
+      ref={bar}
+      className={`-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-b-[var(--surface-radius)] border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7 ${
+        // Opaque, the card's own surface over the page's color: what's under
+        // it showed through, its text over the line's.
+        sticks ? "glass-card-solid sticky bottom-0 z-10 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))]" : ""
+      }`}
+    >
+      {/* Wrapped evenly: the error's line left "be" alone on a second line. */}
+      <span className={`text-balance ${trouble ? "text-status-down" : "text-ink-60"}`} role="status">
+        {signedIn && ownHere
+          ? "Saved in this browser only · it keeps its own settings"
+          : signedIn
+            ? said === "saved" && state === "saved"
+              ? "Saved to your account just now"
+              : failed
+                ? offline()
+                  ? `Couldn't save just now, as you're offline: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when you're back`
+                  : `Couldn't save just now: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when it can be`
+              : state === "unsent" && offline()
+                ? left.keys.length
+                  ? `You're offline: ${pending.words} ${isAre} kept in this browser, and sent when you're back`
+                  : "You're offline: kept in this browser, and sent when you're back"
+                : state === "unsent" && left.keys.length
+                  ? `Not saved to your account yet: ${pending.words}, kept in this browser, and sent when it can be`
+                  : state === "too-large" && tooLarge
+                  ? left.kept.length
+                    ? `Saved to your account, all but ${kept.words}, which ${kept.many ? "are" : "is"} too big and ${kept.many ? "stay" : "stays"} in this browser. ${tooLarge}`
+                    : `Saved to your account, all but what's too big, which stays in this browser. ${tooLarge}`
+                  : state === "signed-out"
+                    ? (
+                        <>
+                          Not saved: you&apos;ve been signed out here.{" "}
+                          <a href="/login" className="underline underline-offset-2">
+                            Sign in again
+                          </a>
+                          , and it&apos;s sent
+                        </>
+                      )
+                    : state === "replaced"
+                      ? replacedWords(replaced ?? [], replacedChoices, boardName)
+                      : // On its way, and what wasn't kept still said with it.
+                        state === "saving" && replaced
+                        ? `${SYNC_SAID.saving} · ${lowerFirst(replacedWords(replaced, replacedChoices, boardName))}`
+                        : SYNC_SAID[state]
+            : "Saved in this browser"}
       </span>
-      {signedIn && (
+      {/* While the page waits to load again to show what the account kept,
+          the person can have it now: it shows the losing choice till then,
+          a minute or more once nobody's using the page. */}
+      {signedIn && !ownHere && replaced && reloadWaiting && (
         <button
           type="button"
           onClick={async () => {
-            setSaid(await flushAccountPrefs());
-            clearTimeout(clear.current);
-            clear.current = setTimeout(() => setSaid(null), 4000);
+            // The person's own choice, so it skips the wait; but not over
+            // something typed elsewhere on the page that isn't saved yet,
+            // without asking.
+            const go =
+              !hasDraft() ||
+              (await confirm({
+                title: "Load the page anyway?",
+                message: "Something you typed here isn't saved yet, and loading the page loses it.",
+                confirmLabel: "Load the page",
+              }));
+            if (go) window.location.reload();
           }}
           className={buttonClasses("ghost", "sm")}
+        >
+          Show it now
+        </button>
+      )}
+      {signedIn && !ownHere && (
+        <button
+          type="button"
+          aria-disabled={!waiting}
+          onClick={async () => {
+            if (!waiting) return;
+            const done = await flushAccountPrefs();
+            clearTimeout(clear.current);
+            setSaid(done === "ok" ? "saved" : done === "failed" ? "failed" : null);
+            clear.current = setTimeout(() => setSaid(null), SETTLED_MS);
+          }}
+          className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
         >
           Save now
         </button>

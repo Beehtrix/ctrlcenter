@@ -9,7 +9,8 @@ import type { InstanceEditorProps } from "./index";
 // tile for everyone shows only counts and states.
 export default function IntegrationTileSettings({ w, onChange, integrations }: InstanceEditorProps<"integration">) {
   const tile: InstanceOf<"integration"> = w;
-  const known = integrations.some((i) => i.id === tile.integration);
+  const chosen = integrations.find((i) => i.id === tile.integration);
+  const known = chosen !== undefined;
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -38,7 +39,10 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
       <Hint>
         {tile.visibility === "public"
           ? "Everyone sees a reduced tile: counts and states only — no names, titles, hosts or errors."
-          : "Only you, signed in, see this tile; it opens the integration's page."}
+          : // A lighter one has no page: its tile leads to the service (#916).
+            chosen?.lite
+            ? `Only you, signed in, see this tile; it opens ${chosen.label} itself.`
+            : "Only you, signed in, see this tile; it opens the integration's page."}
         {integrations.length === 0 && " Set up an integration under Admin → Integrations first."}
       </Hint>
     </>

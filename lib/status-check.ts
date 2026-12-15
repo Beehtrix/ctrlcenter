@@ -4,11 +4,12 @@ import dns from "node:dns/promises";
 import { execFile } from "node:child_process";
 import { DNS_PROBE_NAME, gatewayWarning, isDnsName, matchesStatus, passingOnGateway, type AppStatus } from "./status";
 import { readCapped, timeoutSignal } from "./fetch-body";
-import { DNS_NAME_REASONS, failureReason } from "./check-failure";
+import { CONTENT_REASONS, DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
 import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
 import { hasHistory } from "./status-history";
 import type { AppItem } from "./schema";
+import { checkPort } from "./check-port";
 
 // A check's time budget when the app doesn't set its own `timeout` (#292).
 export const DEFAULT_TIMEOUT_MS = 5000;
@@ -49,21 +50,9 @@ function reasonOf(e: unknown, app: CheckInput): { reason?: string } {
 }
 const timedOut = (app: CheckInput): { reason: string } => ({ reason: `Timed out after ${Math.round(timeoutOf(app) / 1000)}s` });
 
-// What a check depends on, as a string: equal signatures mean a stored result
-// still describes the app as configured now (#278).
-export function checkSignature(app: CheckInput): string {
-  return JSON.stringify([
-    app.url,
-    app.expectStatus,
-    app.checkType,
-    app.port,
-    app.keyword,
-    app.jsonQuery,
-    // Only when set, so a stored result from before #780 still matches.
-    ...(app.dnsName?.trim() ? [app.dnsName.trim()] : []),
-    app.certWarnDays,
-  ]);
-}
+// What a check depends on (#278), in lib/status.ts so the admin can tell a
+// changed check too (#895).
+export { checkSignature } from "./status";
 
 // Checks in flight at once when probing every app (the poller, /api/status).
 // Enough to finish a typical homelab list in a few seconds, without opening a
@@ -144,8 +133,8 @@ function expiryWarning(expiresAt: number, warnDays: number): string | null {
 // else the URL's, else 443.
 function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null; ms: number; reason?: string }> {
   const start = Date.now();
-  const { host, urlPort } = hostFromUrl(app.url);
-  const port = app.port ?? urlPort ?? 443;
+  const { host, urlPort, https } = hostFromUrl(app.url);
+  const port = checkPort("tls", app.port, { urlPort, https })!;
   return new Promise((resolve) => {
     if (!host) return resolve({ expiresAt: null, ms: 0 });
     const socket = tls.connect({
@@ -179,18 +168,22 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // read Up, at 0 ms, when the server had started within the interval, and
 // Down at once when it hadn't. After a restart, an app with history keeps
 // the grace from the start of the process, so a restart marks none down.
+// Down says why (#873): no ping yet, or the last one is overdue.
 function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const id = app.id ?? "";
   const now = Date.now();
   const graceMs = ((app.interval ?? ctx.intervalMinutes ?? 5) + 1) * 60_000;
-  if (!pingedSinceStart(id) && !hasHistory(id)) {
+  const pinged = pingedSinceStart(id);
+  if (!pinged && !hasHistory(id)) {
     const waitedMs = now - firstCheckedAt(id, now);
     return waitedMs <= graceMs
       ? { up: false, status: null, ms: 0, untimed: true, pending: true }
-      : { up: false, status: null, ms: 0, untimed: true };
+      : { up: false, status: null, ms: 0, untimed: true, reason: PUSH_REASONS.none };
   }
   const sinceMs = now - lastPushAt(id);
-  return { up: sinceMs <= graceMs, status: null, ms: 0, untimed: true };
+  return sinceMs <= graceMs
+    ? { up: true, status: null, ms: 0, untimed: true }
+    : { up: false, status: null, ms: 0, untimed: true, reason: pinged ? PUSH_REASONS.late : PUSH_REASONS.none };
 }
 
 function checkOnce(app: CheckInput): Promise<AppStatus> {
@@ -234,11 +227,14 @@ async function checkHttp(app: CheckInput, keyword: string): Promise<AppStatus> {
       // An over-cap (or unreadable) body reads as null: the keyword couldn't be
       // verified, so treat it like a keyword miss.
       const body = await readCapped(res, KEYWORD_MAX_BYTES);
-      const up =
-        matchesStatus(res.status, app.expectStatus ?? "") &&
-        body !== null &&
-        body.toLowerCase().includes(keyword.toLowerCase());
-      return { up, status: res.status, ms: Date.now() - start };
+      const ms = Date.now() - start;
+      // A code it didn't expect is the clue on its own; one it did says
+      // what the page lacked (#1071), where it read "HTTP 200" alone.
+      if (!matchesStatus(res.status, app.expectStatus ?? "")) return { up: false, status: res.status, ms };
+      if (body === null) return { up: false, status: res.status, ms, reason: CONTENT_REASONS.tooLarge };
+      return body.toLowerCase().includes(keyword.toLowerCase())
+        ? { up: true, status: res.status, ms }
+        : { up: false, status: res.status, ms, reason: CONTENT_REASONS.keyword };
     }
 
     let res: Response | null = null;
@@ -285,7 +281,8 @@ async function checkHttp(app: CheckInput, keyword: string): Promise<AppStatus> {
 // JSON query (#294): GET the URL, parse the body as JSON, and require the
 // query (`$.status == "ok"`) to hold — plus the status code, when
 // `expectStatus` restricts it. A body that isn't JSON, or a query that doesn't
-// parse, counts as down: the check can't vouch for the service.
+// parse, counts as down: the check can't vouch for the service. With the
+// code it expected, a down check says which of these it was (#1071).
 async function checkJson(app: CheckInput): Promise<AppStatus> {
   const start = Date.now();
   const query = parseJsonQuery(app.jsonQuery ?? "");
@@ -297,18 +294,18 @@ async function checkJson(app: CheckInput): Promise<AppStatus> {
       signal: timeoutSignal(timeoutOf(app)),
     });
     const body = await readCapped(res, KEYWORD_MAX_BYTES);
+    const ms = Date.now() - start;
+    if (!matchesStatus(res.status, app.expectStatus ?? "")) return { up: false, status: res.status, ms };
+    const down = (reason: string): AppStatus => ({ up: false, status: res.status, ms, reason });
+    if ("error" in query) return down(CONTENT_REASONS.badQuery);
+    if (body === null) return down(CONTENT_REASONS.tooLarge);
     let data: unknown;
     try {
-      data = body === null ? undefined : JSON.parse(body);
+      data = JSON.parse(body);
     } catch {
-      data = undefined;
+      return down(CONTENT_REASONS.notJson);
     }
-    const up =
-      matchesStatus(res.status, app.expectStatus ?? "") &&
-      data !== undefined &&
-      !("error" in query) &&
-      evaluateJsonQuery(query, data);
-    return { up, status: res.status, ms: Date.now() - start };
+    return evaluateJsonQuery(query, data) ? { up: true, status: res.status, ms } : down(CONTENT_REASONS.jsonNoMatch);
   } catch (e) {
     return { up: false, status: null, ms: Date.now() - start, ...reasonOf(e, app) };
   }
@@ -343,7 +340,7 @@ function hostFromUrl(raw: string): { host: string; urlPort: number | null; https
 function checkTcp(app: CheckInput): Promise<AppStatus> {
   const start = Date.now();
   const { host, urlPort, https } = hostFromUrl(app.url);
-  const port = app.port ?? urlPort ?? (https ? 443 : 80);
+  const port = checkPort("tcp", app.port, { urlPort, https })!;
   return new Promise((resolve) => {
     if (!host) return resolve({ up: false, status: null, ms: 0 });
     const socket = new net.Socket();
@@ -395,7 +392,7 @@ async function checkDns(app: CheckInput): Promise<AppStatus> {
   // DNS listens on 53; the URL's own port is the web UI (e.g. :8080 on Pi-hole),
   // never the resolver, so it must not leak in — take an explicit `port` or 53.
   // Off-53 servers need host:port form, bracketed for IPv6.
-  const port = app.port ?? 53;
+  const port = checkPort("dns", app.port, { urlPort: null, https: false })!;
   const family = net.isIP(address);
   const server =
     port === 53
@@ -474,8 +471,8 @@ async function checkDnsName(
 // ping refused to (a container without NET_RAW), the name didn't resolve,
 // or no reply came. Exported for the tests.
 export function pingReason(err: { code?: unknown } | null, stderr: string, seconds: number): string {
-  if (err?.code === "ENOENT") return "No ping command here";
-  if (/not permitted|permission denied|socket:|cap_net_raw|setuid/i.test(stderr)) return "Ping isn't allowed here (NET_RAW)";
+  if (err?.code === "ENOENT") return PING_REASONS.missing;
+  if (/not permitted|permission denied|socket:|cap_net_raw|setuid/i.test(stderr)) return PING_REASONS.notAllowed;
   if (/unknown host|not known|cannot resolve|bad address|name resolution|no address associated/i.test(stderr)) return "Name not found";
   return `No reply in ${seconds}s`;
 }

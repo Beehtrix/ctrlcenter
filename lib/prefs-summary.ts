@@ -1,6 +1,6 @@
-// A copy of someone's preferences in three short lines (#637), for the
-// question asked when a browser's own choices meet an account's: which
-// theme in which mode, the density, units and place, and the favorites.
+// A copy of someone's preferences in three short lines (#637): which theme
+// in which mode, the density, units and place, and the favorites. The
+// account page sums up the look with it.
 import {
   ACTIVE_THEME_KEY,
   DENSITY_KEY,
@@ -10,6 +10,8 @@ import {
   PREFS_KEY,
   SCENE_KEY,
   THEMES_KEY,
+  lookNamesOf,
+  nameFromElsewhere,
   sanitizeCustomTheme,
   sanitizeModeColors,
   sanitizePrefs,
@@ -69,8 +71,12 @@ export function summarizePrefs(
     ? pack.name
     : colors
       ? (opts.packs.find((p) => wears(p[m], packDesign(p, dark), packScene(p, dark))) ??
-          saved.find((t) => wears(t[m], dark ? t.design : t.designLight, dark ? t.scene : t.sceneLight)) ??
-          BASE_THEMES.find((t) => colorSetsEqual(colors[m], t[m])))?.name ?? "Your own colors"
+          saved.find((t) => wears(t[m], dark ? t.design : t.designLight, dark ? t.scene : t.sceneLight)))?.name ??
+        // A theme another browser keeps (#1051), by the name the look
+        // carries.
+        nameFromElsewhere(lookNamesOf(json(values[ACTIVE_THEME_KEY])), m, saved) ??
+        BASE_THEMES.find((t) => colorSetsEqual(colors[m], t[m]))?.name ??
+        "Your own colors"
       : "The site's theme";
   const modeWord = mode === "light" || mode === "dark" ? mode : mode === "system" ? "following the device" : null;
   const shown = pack ?? colors;
@@ -94,12 +100,4 @@ export function summarizePrefs(
         ? { background: opts.site[m].background ?? STYLESHEET_BACKGROUND[m], accent: opts.site[m].accent }
         : null,
   };
-}
-
-// "Sonarr, Radarr, Grafana" or "Sonarr, Radarr, Grafana and 2 more", by
-// the names of the apps this person can see; ids that aren't one are left
-// out.
-export function favoriteNames(ids: string[], names: Record<string, string>): string {
-  const known = ids.map((id) => names[id]).filter((n): n is string => Boolean(n));
-  return known.length <= 3 ? known.join(", ") : `${known.slice(0, 3).join(", ")} and ${known.length - 3} more`;
 }

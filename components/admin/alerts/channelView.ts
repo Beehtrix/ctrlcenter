@@ -1,5 +1,5 @@
 import { alertChannelSchema, type AlertChannel, type QuietHours, type QuietKind } from "@/lib/schema";
-import { CHANNEL_LABELS, missingFields } from "@/lib/alert-channels";
+import { channelKind, missingFields } from "@/lib/alert-channels";
 import { quietWindowLabel } from "@/lib/quiet-hours";
 import { formatInZone, normalizeIntlSpaces, withZone } from "@/lib/datetime";
 import type { ChannelLog, DeliveryEntry, DeliveryOutcome } from "@/lib/delivery-log";
@@ -54,13 +54,16 @@ const hasQuiet = (q: QuietHours): boolean => q.enabled && q.hold.length > 0 && q
 const heldLine = (q: QuietHours): string =>
   q.hold.length >= HELD.length ? "everything" : andList(HELD.filter((h) => q.hold.includes(h.kind)).map((h) => h.label));
 
-// Its quiet hours (#541), in a few words: the window, what it holds, and
-// what becomes of that. "Off" while there are none, or none that hold
+// Its quiet hours (#541), in a few words: the window, what it holds, what
+// becomes of that, and that outages come through when they aren't held. "Off" while there are none, or none that hold
 // anything.
 export function quietLine(ch: AlertChannel): string {
   const q = ch.quiet;
   if (!hasQuiet(q)) return "Off";
-  return `${quietWindowLabel(q)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}`;
+  // Outages still coming through is said, as the row's line does it, so
+  // the window doesn't read as quiet altogether (#973).
+  const through = q.hold.includes("outages") ? "" : "; outages still come through";
+  return `${quietWindowLabel(q)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}${through}`;
 }
 
 // The row's part (#729): "warnings and inbound webhooks wait 11:00 PM–7:00
@@ -77,7 +80,8 @@ function quietRowLine(q: QuietHours): string {
 export function channelLine(ch: AlertChannel, label: string): { text: string; warn: boolean } {
   const problem = channelProblem(ch);
   if (problem) return { text: problem, warn: true };
-  const service = label.startsWith(CHANNEL_LABELS[ch.type]) ? null : CHANNEL_LABELS[ch.type];
+  const kind = channelKind(ch);
+  const service = label.startsWith(kind) ? null : kind;
   const hears = `${eventsLine(ch)}, ${subjectsLine(ch)}`;
   const quiet = hasQuiet(ch.quiet) ? quietRowLine(ch.quiet) : null;
   return {
@@ -89,7 +93,7 @@ export function channelLine(ch: AlertChannel, label: string): { text: string; wa
 // The line under each of the editor's sections.
 export function channelSummaries(ch: AlertChannel) {
   return {
-    destination: channelProblem(ch) ?? (ch.enabled ? CHANNEL_LABELS[ch.type] : `${CHANNEL_LABELS[ch.type]} · off`),
+    destination: channelProblem(ch) ?? (ch.enabled ? channelKind(ch) : `${channelKind(ch)} · off`),
     events: `${eventsLine(ch)}, ${subjectsLine(ch)}`,
     quiet: quietLine(ch),
   };

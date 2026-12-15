@@ -48,17 +48,29 @@ a card happens to cross it: the try-out skill does that (#848).
 1. **Build** the code under audit: `npm run build`, and the documentation's
    generated pages: `(cd site && npm ci && npm run generate)`.
 
-2. **Start the instances** each persona needs, as background tasks, one
+2. **Start the instances** each persona needs, in one command (#813), one
    directory per run in the scratchpad:
 
    ```bash
    RUN="$SCRATCH/persona-audit/$(date +%Y-%m-%d)"
-   node .claude/skills/persona-audit/start.mjs fresh "$RUN/fresh"
-   node .claude/skills/persona-audit/start.mjs populated "$RUN/populated"
+   node .claude/skills/persona-audit/instances.mjs start "$RUN"
    ```
 
-   Each writes `instance.json` (address, accounts, fixture files, the site's
-   time zone) once it's healthy. `fresh` is a new install, waiting at the
+   It starts the seven a full run needs (two fresh for the installer, one
+   fresh for the migrator, four populated) in the background, waits until
+   each is healthy (a few seconds), and writes `$RUN/instances.json`: each
+   one's address, accounts and process group, by persona run. The runs
+   are named for the cards: `installer`,
+   `installer-phone` (the installer's phone run), `migrator`,
+   `phone-member`, `keyboard`, `admin` and `media-stack`. Name some to
+   start only those (`… start "$RUN" admin media-stack`). Another start in
+   the same `$RUN` adds to its manifest, and refuses a run that's still
+   going: stop that one first (`… stop "$RUN" admin`). If one exits or
+   isn't healthy in 3 minutes, or the command is interrupted, it stops all
+   it started and shows the end of that run's log (`$RUN/<name>.log`).
+   Each instance's own `instance.json` (address, accounts, fixture files,
+   the site's time zone) is in `$RUN/<name>/`; `start.mjs fresh|populated
+   <dir>` still starts one by hand. `fresh` is a new install, waiting at the
    setup. `populated` is a home lab in use (`populated.mjs`): the README
    screenshots' configuration, every kind of widget, every integration
    answering from the sample services (two Sonarrs among them), an app that
@@ -78,7 +90,9 @@ a card happens to cross it: the try-out skill does that (#848).
 
 5. **Write the drafts and file them** (see Filing).
 
-6. **Stop the instances** (`kill <pid>`, printed by each start).
+6. **Stop the instances**: `node .claude/skills/persona-audit/instances.mjs stop "$RUN"`
+   (or name some). It stops each only once it has checked it's still the
+   instance started there, and keeps in the manifest any it couldn't stop.
 
 ## The persona prompt
 
@@ -144,7 +158,8 @@ Write `$RUN/drafts.md` first, as the run's record. It holds:
    persona by goal (done or abandoned, time, actions).
 2. **One draft per verified finding**, ready to file as written: title,
    label (`bug`, `enhancement`, …, as CLAUDE.md asks), a proposed
-   milestone, a body (what happens, what's expected, the cause with
+   milestone, a body (what happens, exactly what's expected, numbers
+   included, the cause with
    `file:line`, which personas hit it and how badly), the
    duplicate search and its result, and the screenshot paths.
 3. **Dropped**: what the personas reported that didn't survive
@@ -157,6 +172,10 @@ Then file every draft as CLAUDE.md asks, adding the `persona-audit` label
 so later reviews can count what audits find.
 - Bugs for the release under audit go on its milestone and are fixed
   before it ships.
+- A small, self-contained finding nothing this week needs goes to Backlog
+  with `later: good first issue`, never `good first issue` itself: triage
+  turns it into one a day later, never on a release day, so it isn't
+  taken before anyone has read it (#1015).
 - A full run also gets one tracker issue in the style of #806: the themes,
   with each finding a line under its theme beside its issue, so a release
   can be planned around it.

@@ -10,6 +10,9 @@ import type { CalendarEvent } from "@/lib/calendar";
 // whose card links to /calendar. When the calendar is enabled it renders an empty
 // state (so it stays discoverable) unless `hideWhenEmpty` is set, in which case an
 // empty feed renders nothing; a disabled calendar always renders nothing.
+// A calendar whose feed couldn't be read, without its address (#954).
+const UNREADABLE = "This calendar couldn't be read just now.";
+
 export default function CalendarWidget({
   events,
   now,
@@ -17,8 +20,12 @@ export default function CalendarWidget({
   view = "agenda",
   hideWhenEmpty = false,
   showTitle = true,
+  unreadable = false,
 }: {
   events: CalendarEvent[];
+  // Its feed couldn't be read (#954): said in place of "No upcoming
+  // events", which a quiet week keeps.
+  unreadable?: boolean;
   now: number;
   enabled: boolean;
   view?: "agenda" | "month";
@@ -39,6 +46,7 @@ export default function CalendarWidget({
           className="glass-card block p-6 transition-colors hover:bg-fg/[0.03]"
         >
           <MiniMonth events={events} now={now} />
+          {unreadable && <p className="mt-3 text-xs text-ink-60">{UNREADABLE}</p>}
         </SiteLink>
       </section>
     );
@@ -64,7 +72,7 @@ export default function CalendarWidget({
         {events.length > 0 ? (
           <AgendaList events={events} now={now} />
         ) : (
-          <p className="text-sm text-ink-45">No upcoming events.</p>
+          <p className="text-sm text-ink-45">{unreadable ? UNREADABLE : "No upcoming events."}</p>
         )}
       </div>
     </section>

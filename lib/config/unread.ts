@@ -15,8 +15,10 @@ import {
   userSchema,
   widgetInstanceSchema,
   issueClause,
+  configReadSchema,
   type Config,
 } from "../schema";
+import { lenientItems } from "../schema/shared";
 
 // One thing the read left out: where in the file, and why, in a clause.
 // Never the value itself, which can be a secret.
@@ -107,10 +109,58 @@ function at(file: unknown, path: string): unknown {
   return v;
 }
 
+// A row of a list inside another, or of a list that isn't one of LISTS: by
+// its id, key or name, or by its place.
+function rowName(row: unknown, i: number, where: string): string {
+  if (isPlainObject(row))
+    for (const k of ["id", "key", "name"]) if (typeof row[k] === "string" && row[k]) return `${where} "${row[k]}"`;
+  return `${where}, item ${i + 1}`;
+}
+
+// The rows a lenient list anywhere under `schema` leaves out of `value` (#890):
+// the themes, and the lists inside settings and inside a row (alert channels,
+// status announcements, search bangs, webhook buttons, a board's layout rows,
+// a card's items, an account's passkeys), which the read drops without a word.
+function walk(schema: z.ZodType, value: unknown, where: string, out: UnreadEntry[]): void {
+  if (value === undefined || value === null) return;
+  const s = peel(schema);
+  const item = lenientItems.get(s);
+  if (item) {
+    if (!Array.isArray(value)) return void out.push({ what: where, why: "it isn't a list" });
+    value.forEach((row, i) => {
+      const parsed = item.safeParse(row);
+      if (!parsed.success) out.push({ what: rowName(row, i, where), why: why(parsed.error) });
+      else walk(item, row, rowName(row, i, where), out);
+    });
+    return;
+  }
+  if (s instanceof z.ZodPipe) return walk(s.in as z.ZodType, value, where, out);
+  if (s instanceof z.ZodArray) {
+    if (Array.isArray(value)) value.forEach((row, i) => walk(s.element as z.ZodType, row, rowName(row, i, where), out));
+    return;
+  }
+  if (!isPlainObject(value)) return;
+  if (s instanceof z.ZodObject) {
+    for (const [k, field] of Object.entries(s.shape as Record<string, z.ZodType>)) walk(field, value[k], `${where}.${k}`, out);
+    return;
+  }
+  if (s instanceof z.ZodUnion) {
+    // A card's kind: the option the row is.
+    const option = (s.options as z.ZodType[]).find((o) => o.safeParse(value).success);
+    if (option) walk(option, value, where, out);
+  }
+}
+
 // The rows of each list that the read left out: one with a mistake, a second
-// with an id already used, or one past what the list holds.
+// with an id already used, or one past what the list holds; and those of the
+// lists inside settings, the themes and each row (#890).
 export function unreadRows(file: unknown, config: Config): UnreadEntry[] {
   const out: UnreadEntry[] = [];
+  const shape = configReadSchema.shape;
+  if (isPlainObject(file)) {
+    walk(shape.settings, file.settings, "settings", out);
+    walk(shape.themes, file.themes, "themes", out);
+  }
   for (const { key, label, item, firstOfId, read } of LISTS) {
     const rows = at(file, key);
     if (rows === undefined || rows === null) continue;
@@ -128,7 +178,8 @@ export function unreadRows(file: unknown, config: Config): UnreadEntry[] {
       const valid = (parsed.data as { id: string }).id;
       if (firstOfId && seen.has(valid)) return out.push({ what: name, why: "another row has the same id" });
       seen.add(valid);
-      if (!ids.has(valid)) out.push({ what: name, why: `there are more ${label}s than CtrlCenter holds` });
+      if (!ids.has(valid)) return out.push({ what: name, why: `there are more ${label}s than CtrlCenter holds` });
+      walk(item, row, name, out);
     });
   }
   return out;

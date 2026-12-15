@@ -13,8 +13,13 @@ import { chartColor, type ChartColor } from "./charts";
 import { Section } from "./layout";
 import { clock } from "./time";
 import { useViewerZone } from "@/components/PrefsProvider";
+import { useRovingFocus } from "@/components/useRovingFocus";
 
-export type TimeSeries = { label: string; color: ChartColor; values: (number | null)[] };
+// `now`: the figure the page shows beside the chart, where it has one. The
+// legend says it rather than the last reading recorded, which is up to a
+// minute or two old, and lagged the page's cards after an action ("Waiting
+// 3" beside a card saying 2, #868).
+export type TimeSeries = { label: string; color: ChartColor; values: (number | null)[]; now?: number };
 
 const W = 600;
 const H = 160;
@@ -91,8 +96,8 @@ export function LineChart({
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const max = niceMax(Math.max(...all, 0), binary);
   const points = Math.max(...series.map((s) => s.values.filter((v) => v !== null).length), 0);
-  const latest = (s: TimeSeries) => [...s.values].reverse().find((v) => v !== null) ?? null;
-  const peak = (s: TimeSeries) => Math.max(...s.values.filter((v): v is number => v !== null), 0);
+  const latest = (s: TimeSeries) => s.now ?? [...s.values].reverse().find((v) => v !== null) ?? null;
+  const peak = (s: TimeSeries) => Math.max(...s.values.filter((v): v is number => v !== null), s.now ?? 0, 0);
   const summary = series
     .map((s) => (latest(s) === null ? `${s.label}: no readings` : `${s.label} now ${format(latest(s)!)}, peak ${format(peak(s))}`))
     .join("; ");
@@ -222,7 +227,8 @@ export function LineChart({
 
 export type HistoryChart = {
   title: string;
-  metrics: { key: string; label: string; color: ChartColor }[];
+  // `now`: the page's own figure for it, for the legend (#868).
+  metrics: { key: string; label: string; color: ChartColor; now?: number }[];
   format: (v: number) => string;
   binary?: boolean;
 };
@@ -247,17 +253,22 @@ export function HistoryCharts({ charts, title = "Over time" }: { charts: History
     [integration, range]
   );
   usePolling(load, 60_000);
+  // One Tab stop for Hour and 24 hours, on the one shown, and the arrows
+  // between them (#1087), as ChipGroup's.
+  const rangeRove = useRovingFocus();
 
   return (
     <Section
       title={title}
       description={range === "hour" ? "The last hour, a reading a minute." : "The last 24 hours, in 15-minute steps."}
       actions={
-        <div role="group" aria-label="Time range" className="flex items-center gap-1 text-xs">
+        <div role="group" aria-label="Time range" {...rangeRove.props} className="flex items-center gap-1 text-xs">
+          {rangeRove.hint}
           {(["hour", "day"] as const).map((r) => (
             <button
               key={r}
               type="button"
+              data-rove-item
               aria-pressed={range === r}
               onClick={() => setRange(r)}
               className={`rounded-full px-2.5 py-1 transition-colors ${
@@ -280,7 +291,12 @@ export function HistoryCharts({ charts, title = "Over time" }: { charts: History
                 at={history.at}
                 format={c.format}
                 binary={c.binary}
-                series={c.metrics.map((m) => ({ label: m.label, color: m.color, values: history.series[m.key] ?? history.at.map(() => null) }))}
+                series={c.metrics.map((m) => ({
+                  label: m.label,
+                  color: m.color,
+                  values: history.series[m.key] ?? history.at.map(() => null),
+                  ...(m.now !== undefined ? { now: m.now } : {}),
+                }))}
               />
             ) : (
               <p className="flex h-40 items-center justify-center text-sm text-ink-50">Loading…</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { useLocalePrefs } from "./PrefsProvider";
+import { useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { useActiveIncidents, useStatuses } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
@@ -23,7 +23,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { isOutage, statusMessage } from "@/lib/status";
+import { isOutage, listNames, statusMessage } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -87,7 +87,7 @@ const PLACE = {
 
 // What the view makes of what it's given: the week, the panels, and how
 // the screen is laid out for them.
-function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string) {
+function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string, seenRead: ReadonlySet<string>) {
   // The week: its events where the board has a calendar that can be read,
   // its forecast where it shows the weather. With neither, there's no week
   // to draw, and a quiet one says so under the date instead of in a box.
@@ -106,9 +106,11 @@ function read(data: AmbientData, forecast: AmbientForecast | null, now: number, 
   // nothing in it is `leaving`: it's drawn only where it stood while its
   // calendar was being read, and until the next turn (the stage's to say,
   // #904), so the panels beside it don't move the moment the calendar
-  // answers.
-  const filled = data.panels.filter((p) => p.kind !== "numbers" || p.items.length > 0);
-  const leaving = (p: AmbientPanel) => p.kind === "comingUp" && coming.length === 0 && !reading;
+  // answers. So is a feed with nothing to show, where it stood while it
+  // was being read on this screen (#903); elsewhere it has no panel.
+  const empty = (p: AmbientPanel) => p.kind === "news" && p.items.length === 0 && p.pending !== true;
+  const filled = data.panels.filter((p) => (p.kind !== "numbers" || p.items.length > 0) && !(empty(p) && !seenRead.has(p.id)));
+  const leaving = (p: AmbientPanel) => (p.kind === "comingUp" && coming.length === 0 && !reading) || empty(p);
   const staying = filled.filter((p) => !leaving(p)).length;
   const stage = hasWeek || staying > 0;
   // Little on the board (#904: one with only an empty calendar was a small
@@ -135,6 +137,8 @@ export default function Ambient(props: { data: AmbientData; apps: AppItem[] }) {
 
 function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   const { timezone } = useLocalePrefs();
+  // What this person hid is no favorite to offer, and takes no room (#1056).
+  const { hiddenApps } = useMyDashboard();
   const minute = useMinute(latest.now);
   const { time, period } = clockParts(minute, timezone);
   const date = formatInZone(new Date(minute), timezone, { weekday: "long", month: "long", day: "numeric" });
@@ -153,12 +157,19 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // The minute the panels read ages by is held too: a headline's "9
   // minutes ago" turning "10" re-fits its panel under a hold.
   const shown = useHeldAs({ data: latest, forecast: live.forecast, minute });
+  // The feeds seen being read on this screen (#903).
+  const [seenRead, setSeenRead] = useState<ReadonlySet<string>>(() => new Set());
+  const reads = latest.panels.filter((p) => p.kind === "news" && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
+  if (reads.length > 0) setSeenRead(new Set([...seenRead, ...reads]));
   const given = { data: shown.data, forecast: shown.forecast, now: minute };
-  const fresh = read(shown.data, shown.forecast, minute, timezone);
+  const fresh = read(shown.data, shown.forecast, minute, timezone, seenRead);
   const from = useAtTurn(fresh.layout, given);
   const { data, forecast, now } = from;
   const { days, daily, busy, reading, hasWeek, quiet, coming, filled, leaving, staying, stage, bare, layout } =
-    from === given ? fresh : read(data, forecast, now, timezone);
+    from === given ? fresh : read(data, forecast, now, timezone, seenRead);
+
+  // Which calendar is still being read, for the week and Coming up to say.
+  const readingWhat = data.eventsReading ?? "the calendar";
 
   // Each panel by a name of its own. Those that stay are named first, so
   // one that's leaving takes no name from them.
@@ -168,9 +179,13 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
     const label = names.get(p.id) ?? panelName(p);
     switch (p.kind) {
       case "news":
-        return { id: p.id, node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} /> };
+        return {
+          id: p.id,
+          leaving: leaving(p),
+          node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} unread={p.unread} />,
+        };
       case "comingUp":
-        return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} /> };
+        return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
       case "note":
         return { id: p.id, node: <NotePanel id={p.id} label={label} title={p.title} content={p.content} /> };
       case "numbers":
@@ -222,7 +237,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // pin (with none the foot draws nothing), a line for each thing that
   // can't be read (which is set by the clock's size there, #905: it was
   // small print under a clock a third of the screen tall).
-  const offers = offeredApps(apps, data.favorites, data.favoriteIds).length > 0;
+  const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
   const sizing = bare
     ? ({ "--amb-beside": parts.length, "--amb-rest": (parts.length > 0 ? 22 : 0) + (offers ? 19 : 0) + 8 * data.troubles.length } as CSSProperties)
     : undefined;
@@ -278,12 +293,14 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
           // Said, not left as an empty box or as "nothing on": in a line of
           // their own under the clock's row, so they move nothing in it
           // (#883: under the date, they pushed the world clocks out of line).
+          // As large as the world clocks, in the row's own unit (#947: on a
+          // 4:3 tablet it was 20px under a 16px "Overcast").
           <ul className={`flex w-full flex-wrap gap-x-[4vmin] gap-y-[0.8vmin] ${stage ? "" : "justify-center"}`}>
             {data.troubles.map((trouble) => (
               <li
                 key={trouble}
                 data-ambient-trouble
-                className="flex items-baseline gap-[1vmin] text-[length:clamp(1rem,max(2.6vmin,calc(1.9*var(--amb-cu))),calc(1.5rem*var(--amb-most)))] leading-tight text-ink-80"
+                className="flex items-baseline gap-[1vmin] text-[length:clamp(1rem,max(calc(2.6*var(--amb-u)),calc(1.9*var(--amb-cu))),calc(1.5rem*var(--amb-most)))] leading-tight text-ink-80"
               >
                 <span aria-hidden className="font-bold text-status-warning">
                   !
@@ -299,13 +316,14 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
         <Stage
           week={
             hasWeek
-              ? (large, held) => <Week days={days} forecast={daily} current={forecast?.current} large={large} reading={reading} held={held} fill={bare} />
+              ? (large, held) => <Week days={days} forecast={daily} current={forecast?.current} large={large} reading={reading ? readingWhat : null} held={held} fill={bare} />
               : null
           }
           weekKey={days.map((d) => `${d.iso}:${d.events.length}`).join()}
           weekBusiest={Math.max(0, ...days.map((d) => d.events.length))}
           quiet={!busy && !reading}
           reserve={reading}
+          keep={data.panels.some((p) => p.kind === "news" && p.pending === true)}
           fill={bare}
           panels={panels}
         />
@@ -391,7 +409,7 @@ function Weather({ current, place, units }: { current: AmbientForecast["current"
           {current ? Math.round(current.temperature) : "00"}
           {unitSymbol(units)}
         </p>
-        <p className="mt-[calc(1*var(--amb-u))] line-clamp-2 max-w-[16em] text-[length:clamp(0.95rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight text-ink-60">
+        <p className="mt-[calc(1*var(--amb-u))] line-clamp-2 max-w-[16em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight text-ink-60">
           {[sky, place].filter(Boolean).join(" · ") || " "}
         </p>
       </div>
@@ -428,6 +446,17 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
   const down = monitored.filter((a) => isOutage(statuses!.get(a.id)!)).map((a) => a.name);
   const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
+  // When the words name apps, the names and what happened to them, as the
+  // message has them (what's down first, then an incident, then
+  // maintenance), so the names can give way to the ellipsis and not the
+  // verb (#917).
+  const named = !known
+    ? null
+    : down.length > 0
+      ? { names: listNames(down), verb: down.length === 1 ? "is down" : "are down" }
+      : incidents.length === 0 && maintenance.length > 0
+        ? { names: listNames(maintenance), verb: maintenance.length === 1 ? "is under maintenance" : "are under maintenance" }
+        : null;
   return (
     // On a phone the words stand beside the ring, so its row is the two of
     // them (#905: the ring sat under the world clocks with nothing beside
@@ -460,17 +489,19 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
           </p>
         )}
       </div>
-      <p className="max-w-[12.5em] text-[length:clamp(0.95rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
-        {/* The names take the second line; without them the words may. */}
-        <span className={down.length > 1 ? "block truncate" : "line-clamp-2"}>{message}</span>
-        {down.length > 1 && <span className="block truncate text-[0.85em] font-normal text-ink-60">{listNames(down)}</span>}
+      <p className="max-w-[12.5em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
+        {/* The words name what's down (#917), in two lines at most: the
+            names on a line with what happened to them when they fit, else
+            on one of their own above it, cut short there. */}
+        {named ? (
+          <span className="flex flex-wrap gap-x-[0.3em] wall:justify-center">
+            <span className="max-w-full min-w-0 truncate">{named.names}</span>{" "}
+            <span className="whitespace-nowrap">{named.verb}</span>
+          </span>
+        ) : (
+          <span className="line-clamp-2">{message}</span>
+        )}
       </p>
     </div>
   );
-}
-
-// "Plex, Old NAS and 2 more".
-function listNames(names: string[]): string {
-  if (names.length <= 3) return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }

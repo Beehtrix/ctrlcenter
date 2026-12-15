@@ -22,8 +22,8 @@ import type { Settings } from "@/lib/schema";
 import { weatherPlace } from "@/lib/schema/widgets";
 import { inlineThemeScript } from "@/lib/theme-paint";
 import { accountPrefsScript } from "@/lib/account-prefs-keys";
-import { PINS_SCRIPT } from "@/lib/prefs";
-import { readAccountPrefs, startBoardOf } from "@/lib/account-prefs";
+import { PINS_SCRIPT, firstPrefsOf } from "@/lib/prefs";
+import { readStoredPrefs, startBoardOf } from "@/lib/account-prefs";
 import { scheduleState, themeWithPack } from "@/lib/theme-schedule";
 import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
 import { viewAsPath } from "@/lib/what-they-see";
@@ -253,11 +253,23 @@ export default async function RootLayout({
   // ever reach their own page, escaped like the defaults above.
   const account = viewer && !viewer.token ? { id: viewer.account.id, name: viewer.account.name } : null;
   // A copy that couldn't be read (#654) isn't taken for none: the page
-  // leaves this browser's alone and doesn't sync.
-  const stored = account ? await readAccountPrefs(account.id).catch(() => undefined) : null;
+  // leaves this browser's alone and doesn't sync. With when each of its
+  // keys last changed (#1055), so a change that waited here can tell it's
+  // older than one made since elsewhere.
+  const read = account ? await readStoredPrefs(account.id).catch(() => undefined) : null;
+  const stored = read === undefined ? undefined : (read?.values ?? null);
   const prefsScript = accountPrefsScript(
-    serializeForScript({ id: account?.id ?? null, values: stored ?? null, ...(stored === undefined ? { unavailable: true } : {}) })
+    serializeForScript({
+      id: account?.id ?? null,
+      values: stored ?? null,
+      ...(account ? { changed: read?.changed ?? {} } : {}),
+      ...(stored === undefined ? { unavailable: true } : {}),
+    })
   );
+  // And drawn with them (#1030): the page was first drawn with the site's
+  // units and no favorites, then jumped to the account's. Only from a copy
+  // the browser will take: one with nothing kept takes the browser's own.
+  const first = account && stored && Object.keys(stored).length > 0 ? firstPrefsOf(stored) : null;
 
   // suppressHydrationWarning on <html>: the inline theme script below mutates its
   // classes/inline styles (theme-light, design-*, scene-*, font-*, color vars)
@@ -303,7 +315,7 @@ export default async function RootLayout({
           packs={packs}
           schedule={schedule}
           account={account}
-          appNames={account ? Object.fromEntries(config.apps.map((a) => [a.id, a.name])) : undefined}
+          first={first}
           defaults={{
             timezone: settings.timezone || "UTC",
             latitude: weather.latitude,

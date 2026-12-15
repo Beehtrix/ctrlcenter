@@ -197,10 +197,22 @@ function radarr(path, now) {
   }
   if (path.startsWith("/api/v3/queue")) {
     return {
-      totalRecords: 2,
+      totalRecords: 3,
       records: [
         { status: "downloading", trackedDownloadStatus: "ok", size: 58 * GB, sizeleft: 53 * GB, timeleft: "00:52:00", movie: { title: "Dune: Part Two", year: 2024, tmdbId: 693134 } },
         { status: "paused", trackedDownloadStatus: "ok", size: 12 * GB, sizeleft: 9 * GB, timeleft: null, movie: { title: "Aftersun", year: 2022, tmdbId: 965150 } },
+        // A download that failed, as Radarr says it, so "Download failed"
+        // can be seen beside Sonarr's "Import pending" (#918).
+        {
+          status: "completed",
+          trackedDownloadStatus: "error",
+          trackedDownloadState: "failedPending",
+          statusMessages: [{ title: "Past.Lives.2023.1080p.WEB-DL", messages: ["qBittorrent is reporting an error"] }],
+          size: 7 * GB,
+          sizeleft: 2.1 * GB,
+          timeleft: null,
+          movie: { title: "Past Lives", year: 2023, tmdbId: 666277 },
+        },
       ],
     };
   }
@@ -246,7 +258,11 @@ function seerr(path, now, actions = actionState()) {
   const requests = seerrRequests(actions);
   if (path === "/api/v1/request/count") {
     const n = (status) => requests.filter((r) => r.status === status).length;
-    return { pending: n(1), approved: n(2), processing: 2, available: 41, total: 52 };
+    // Processing as Seerr counts it, approved and not yet available (#1072),
+    // which the rows say too: from the list, so an approval here moves it
+    // (#868: it stayed at 2 while the rows said 3, and 5 after two).
+    const processing = requests.filter((r) => r.status === 2 && r.mediaStatus !== 5).length;
+    return { pending: n(1), approved: n(2), processing, available: 41, total: 52 };
   }
   if (path.startsWith("/api/v1/request?")) {
     const filter = new URL(path, "http://x").searchParams.get("filter");
@@ -343,6 +359,8 @@ const TORRENTS = [
   ["Silo.S02E05.1080p.ATVP.WEB-DL", "checkingDL", 0.12, 0],
   ["Blue.Eye.Samurai.S01.1080p.NF.WEB-DL", "stalledUP", 1, 0],
   ["ubuntu-24.04.2-desktop-amd64.iso", "uploading", 1, 0],
+  // Its files gone from the disk, which a recheck is for (#869).
+  ["Aftersun.2022.1080p.MUBI.WEB-DL.DDP5.1.H.264", "missingFiles", 0.64, 0],
 ];
 // A torrent's info-hash, 40 hex as qBittorrent keys it, which the app's
 // actions insist on (#379, #692).
@@ -355,14 +373,16 @@ function actionState() {
   return { torrents: new Map(), removed: new Set(), requests: new Map(), docker: new Set() };
 }
 
-// qBittorrent 5's stop, start and delete, each for the torrents named by
-// `hashes` ("a|b"); one it doesn't hold is passed over, as qBittorrent does.
+// qBittorrent 5's stop, start, recheck and delete, each for the torrents
+// named by `hashes` ("a|b"); one it doesn't hold is passed over, as
+// qBittorrent does. A recheck leaves it checking.
 function torrentAction(state, action, hashes) {
   for (const hash of hashes.split("|")) {
     const t = TORRENTS.find(([name]) => torrentHash(name) === hash);
     if (!t || state.removed.has(hash)) continue;
     const done = t[2] === 1;
     if (action === "delete") state.removed.add(hash);
+    else if (action === "recheck") state.torrents.set(hash, done ? "checkingUP" : "checkingDL");
     else state.torrents.set(hash, action === "stop" ? (done ? "stoppedUP" : "stoppedDL") : done ? "uploading" : "downloading");
   }
 }
@@ -781,11 +801,13 @@ function portainer(path) {
 // the page's error names the setting. No credentials, as a proxy has none.
 
 // Name, state, status, image, compose project, published ports, labels.
+// Nothing here is also one of TrueNAS's apps (#1074): an Immich on both was
+// found twice, each offered "Connect Immich", which read as a fault.
 const DOCKER_HOST = [
-  ["/immich_server", "running", "Up 6 days (healthy)", "ghcr.io/immich-app/immich-server:release", "immich", [[2283, 2283]], {}],
-  ["/immich_machine_learning", "running", "Up 6 days (healthy)", "ghcr.io/immich-app/immich-machine-learning:release", "immich", [], {}],
-  ["/immich_postgres", "running", "Up 6 days (healthy)", "ghcr.io/immich-app/postgres:14-vectorchord0.4.3", "immich", [], {}],
-  ["/immich_redis", "running", "Up 6 days (healthy)", "docker.io/valkey/valkey:8-bookworm", "immich", [], {}],
+  ["/authentik_server", "running", "Up 6 days (healthy)", "ghcr.io/goauthentik/server:2025.6", "authentik", [[9000, 9000]], {}],
+  ["/authentik_worker", "running", "Up 6 days (healthy)", "ghcr.io/goauthentik/server:2025.6", "authentik", [], {}],
+  ["/authentik_postgresql", "running", "Up 6 days (healthy)", "docker.io/library/postgres:16-alpine", "authentik", [], {}],
+  ["/authentik_redis", "running", "Up 6 days (healthy)", "docker.io/library/redis:alpine", "authentik", [], {}],
   ["/homeassistant", "running", "Up 2 days", "ghcr.io/home-assistant/home-assistant:stable", "home", [[8123, 8123]], { "homepage.name": "Home Assistant", "homepage.group": "Home" }],
   ["/mosquitto", "running", "Up 2 days", "eclipse-mosquitto:2", "home", [[1883, 1883]], {}],
   ["/zigbee2mqtt", "running", "Up 40 minutes (unhealthy)", "koenkk/zigbee2mqtt:latest", "home", [], {}],
@@ -869,7 +891,8 @@ function truenas(path) {
     return [
       app("immich", "RUNNING", ["server", "machine-learning", "redis", "postgres"], { upgrade: true, web: 30041, title: "Immich" }),
       app("nextcloud", "RUNNING", ["nextcloud", "cron", "postgres"], { web: 30027, title: "Nextcloud" }),
-      app("home-assistant", "RUNNING", ["home-assistant"], { web: 30103, title: "Home Assistant" }),
+      // Not Home Assistant, which the compose box runs (#1074).
+      app("frigate", "RUNNING", ["frigate"], { web: 30193, title: "Frigate" }),
       app("syncthing", "RUNNING", ["syncthing"], { upgrade: true, web: 20910, title: "Syncthing" }),
       app("minio", "STOPPED", ["minio"], { web: 30001, ports: [30000], title: "MinIO" }),
       app("paperless-ngx-with-a-long-application-name", "DEPLOYING", ["web", "broker"], { web: 30070, title: "Paperless-ngx", catalog: "paperless-ngx" }),
@@ -1604,9 +1627,9 @@ function handle(req, res, actions) {
     return res.end(png(jid(art)));
   }
 
-  // The integrations' actions (#692): qBittorrent 5's stop, start and
-  // delete, and Seerr's approve and decline.
-  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|delete)$/.exec(bare) : null;
+  // The integrations' actions (#692): qBittorrent 5's stop, start, recheck
+  // (#869) and delete, and Seerr's approve and decline.
+  const torrentVerb = service === "qbittorrent" && req.method === "POST" ? /^\/api\/v2\/torrents\/(stop|start|recheck|delete)$/.exec(bare) : null;
   if (torrentVerb) {
     readForm(req).then((form) => {
       torrentAction(actions, torrentVerb[1], form.get("hashes") ?? "");

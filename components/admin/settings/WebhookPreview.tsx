@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import type { AlertConfig, Integration, WebhooksConfig } from "@/lib/schema";
-import { CHANNEL_LABELS, activeChannels, channelNamer, sendsReports } from "@/lib/alert-channels";
+import { activeChannels, channelKind, channelNamer, sendsReports } from "@/lib/alert-channels";
 import { buildNotificationEmail, buildPreheader, cleanHeader } from "@/lib/webhook-email";
 import { appriseNotification } from "@/lib/webhook-markdown";
 import {
@@ -247,7 +247,7 @@ export default function WebhookPreview({
                 <span className="text-sm text-ink-80">
                   {name(ch)}
                   {ch.name.trim() && (
-                    <span className="ml-2 text-xs text-ink-45">{CHANNEL_LABELS[ch.type]}</span>
+                    <span className="ml-2 text-xs text-ink-45">{channelKind(ch)}</span>
                   )}
                 </span>
                 {/* Named per channel for assistive tech: the row's channel

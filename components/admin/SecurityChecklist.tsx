@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button, Hint } from "./ui";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { helpHref } from "@/lib/help-topics";
-import { settingsCardId } from "@/lib/nav";
+import { checklistRowId, settingsCardId } from "@/lib/nav";
 import { useToast } from "./Toast";
 import { useConfirm } from "./Confirm";
 import { apiErrorMessage } from "./apiError";
@@ -50,11 +50,30 @@ const ROW_LINK: Record<string, { href: string; external?: boolean }> = {
 };
 const LINK = "font-medium text-ink-90 underline decoration-fg/30 underline-offset-2 hover:decoration-fg/70";
 
-// What each old copy is, for the question before it's deleted (#888).
-const copyMessage = (file: string) =>
+// What config.yaml.bak was kept before, where that was noted (#960).
+const KEPT_BEFORE: Record<NonNullable<ChecklistRow["fileFrom"]> | "either", string> = {
+  import: "import",
+  upgrade: "upgrade that rewrote it",
+  save: "save that left out what CtrlCenter couldn't read in it",
+  either: "import or upgrade",
+};
+
+// What each old copy is, for the question before it's deleted (#888), and
+// which config.yaml.bak is, where that's known (#960).
+const copyMessage = (file: string, from?: ChecklistRow["fileFrom"]) =>
   file.startsWith("config.v2.bak")
     ? `It's the 2.x config, kept from the upgrade to go back to 2.x with. Once it's deleted, going back to 2.x needs a backup of your own. CtrlCenter goes on reading config.yaml as before.`
-    : `It's the copy of config.yaml from before the last import or format change, kept to go back to. The next import makes a new one, with the credentials encrypted. CtrlCenter goes on reading config.yaml as before.`;
+    : `It's the copy of config.yaml from before the last ${KEPT_BEFORE[from ?? "either"]}, kept to go back to. The next import makes a new one, with the credentials encrypted. CtrlCenter goes on reading config.yaml as before.`;
+
+// Where an old copy's row leads (#960): how to go back to it, as the other
+// rows lead to where they're fixed. Several in one row lead to going back
+// to 2.x when that's what they all are.
+const isV2 = (file: string) => file.startsWith("config.v2.bak");
+const copyLink = (file: string) => ({ href: isV2(file) ? DOCS_PLACES.upgradeTo3 : DOCS_PLACES.oldCopies, external: true });
+const copiesLink = (files: readonly { name: string }[]) => ({
+  href: files.every((f) => isV2(f.name)) ? DOCS_PLACES.upgradeTo3 : DOCS_PLACES.oldCopies,
+  external: true,
+});
 
 // `onChange`: a copy was deleted, for the page to read what follows from it
 // again (Recent activity, the sidebar's counts).
@@ -73,8 +92,8 @@ export default function SecurityChecklist({ version, onChange }: { version: numb
     requestAnimationFrame(() => summaryRef.current?.focus());
   };
 
-  async function deleteCopy(file: string) {
-    const ok = await confirm({ title: `Delete ${file}?`, message: copyMessage(file), confirmLabel: "Delete", danger: true });
+  async function deleteCopy(file: string, from?: ChecklistRow["fileFrom"]) {
+    const ok = await confirm({ title: `Delete ${file}?`, message: copyMessage(file, from), confirmLabel: "Delete", danger: true });
     if (!ok) return;
     setDeleting(file);
     try {
@@ -143,9 +162,12 @@ export default function SecurityChecklist({ version, onChange }: { version: numb
       </p>
       <ul className="flex flex-col gap-2">
         {rows.map((r) => {
-          const link = ROW_LINK[r.id];
+          const link = r.href
+            ? { href: r.href, external: false }
+            : (ROW_LINK[r.id] ?? (r.file ? copyLink(r.file) : r.files?.length ? copiesLink(r.files) : undefined));
           return (
-          <li key={r.id} className="flex items-start gap-3 text-sm">
+          // Its id is where the Overview's item for it lands (#960).
+          <li key={r.id} id={checklistRowId(r.id)} className="flex items-start gap-3 text-sm">
             <span
               aria-hidden
               className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.level]}`}
@@ -176,10 +198,38 @@ export default function SecurityChecklist({ version, onChange }: { version: numb
                   // while "Confirm it's you" was still asking.
                   disabled={deleting === r.file}
                   aria-label={`Delete ${r.file}`}
-                  onClick={() => void deleteCopy(r.file!)}
+                  onClick={() => void deleteCopy(r.file!, r.fileFrom)}
                 >
                   Delete
                 </Button>
+              )}
+              {/* Several copies: a line each, its Delete beside it (#960),
+                  where each took a paragraph of its own. */}
+              {r.files && (
+                <ul className="mt-2 flex flex-col gap-2">
+                  {r.files.map((c) => (
+                    <li key={c.name} className="flex items-start justify-between gap-3 border-l-2 border-fg/10 pl-3">
+                      <div className="min-w-0 text-xs">
+                        <a href={copyLink(c.name).href} target="_blank" rel="noopener noreferrer" className={`${LINK} [overflow-wrap:anywhere]`}>
+                          {c.name}
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>
+                        <p className="text-ink-50">{c.detail}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="shrink-0 pointer-coarse:min-h-11"
+                        disabled={deleting === c.name}
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => void deleteCopy(c.name, c.from)}
+                      >
+                        Delete
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </li>

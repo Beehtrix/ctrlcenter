@@ -147,6 +147,47 @@ describe("the in-place editor's rules (#585)", () => {
     expect(retyped.state.error).toBeNull();
   });
 
+  // #975's review: a password refused while the rest of it was typed said
+  // "Couldn't save" beside the right one, and nothing saved it.
+  it("says nothing of a failed save of a draft since changed, and saves the draft now before a waiting leave", () => {
+    const out = run([leave(open(item("a"))), edited(), { type: "saveStarted" }, edited()]);
+    const quiet = run([{ type: "saveFailed", message: "Invalid API key", dirty: true }], out.state);
+    expect(quiet.state).toMatchObject({ save: "idle", error: null, asking: null });
+    expect(quiet.effects).toEqual([]);
+    expect(saveLine(quiet.state).text).toBe("Saving…");
+
+    const leaving = run([leave(CLOSE), { type: "saveFailed", message: "Invalid API key", dirty: true }], out.state);
+    expect(leaving.state).toMatchObject({ open: item("a"), pending: CLOSE, asking: null, error: null });
+    expect(leaving.effects).toEqual([{ type: "flush" }]);
+
+    // One that can't be saved as it is now asks, with why.
+    const invalid = run([edited("Name is required."), leave(CLOSE), { type: "saveFailed", message: "Offline", dirty: true }], out.state);
+    expect(invalid.state.asking).toEqual({ leave: CLOSE, reason: "Name is required." });
+    // A new one's asks as it does for any change not added.
+    const added = run([leave(open(NEW)), edited(), { type: "saveStarted" }, edited(), leave(CLOSE), { type: "saveFailed", message: "Offline", dirty: true }]);
+    expect(added.state.asking).toEqual({ leave: CLOSE, reason: NOT_ADDED });
+    expect(saveLine(added.state).text).toBe("");
+  });
+
+  // #975's review: Save it anyway, pressed while the editor asked about
+  // leaving, saved the key but left the question up, and its Discard then
+  // closed as if it had been undone.
+  it("takes the question about leaving down once nothing is left to lose", () => {
+    const asked = run([leave(open(item("a"))), edited(), leave(CLOSE), { type: "saveStarted" }, { type: "saveFailed", message: "Invalid API key" }]);
+    expect(asked.state.asking).toEqual({ leave: CLOSE, reason: "Invalid API key" });
+    // Saved all the same: the editor stays, without the question.
+    const saved = run([{ type: "saveStarted" }, { type: "saveSucceeded", dirty: false }], asked.state);
+    expect(saved.state).toMatchObject({ open: item("a"), asking: null, save: "saved" });
+    expect(performed(saved.effects)).toEqual([]);
+    // Saved, but changed meanwhile: still something to lose.
+    expect(run([{ type: "saveStarted" }, { type: "saveSucceeded", dirty: true }], asked.state).state.asking).not.toBeNull();
+    // Put back as stored.
+    const back = run([{ type: "edited", dirty: false, invalid: null }], asked.state);
+    expect(back.state).toMatchObject({ open: item("a"), asking: null, dirty: false });
+    // Changed again, but not back: the question stays.
+    expect(run([edited()], asked.state).state.asking).not.toBeNull();
+  });
+
   it("says in one line what the save is doing or what is stopping it", () => {
     const at = (events: EditorEvent[]) => saveLine(run([leave(open(item("a"))), ...events]).state).text;
     expect(at([])).toBe("Changes save as you make them");
@@ -155,8 +196,15 @@ describe("the in-place editor's rules (#585)", () => {
     expect(at([edited(), { type: "saveStarted" }, { type: "saveSucceeded", dirty: false }])).toBe("Saved");
     expect(at([edited("Name is required.")])).toBe("Not saved: Name is required.");
     expect(at([edited(), { type: "saveStarted" }, { type: "saveFailed", message: "Offline" }])).toBe("Couldn't save: Offline");
-    // A new item only says what is missing once something was entered.
+    // A new item says what is missing once Add was pressed, not while it's
+    // being filled in (#969), and then as it changes.
     expect(saveLine(run([leave(open(NEW))]).state).text).toBe("");
-    expect(saveLine(run([leave(open(NEW)), edited("Name is required.")]).state).text).toBe("Name is required.");
+    expect(saveLine(run([leave(open(NEW)), edited("Name is required.")]).state).text).toBe("");
+    const tried: EditorEvent[] = [leave(open(NEW)), edited("Name is required."), { type: "addRefused", invalid: "Name is required." }];
+    expect(saveLine(run(tried).state).text).toBe("Name is required.");
+    expect(saveLine(run([...tried, edited("A URL is required.")]).state).text).toBe("A URL is required.");
+    expect(saveLine(run([...tried, edited(null)]).state).text).toBe("");
+    // Opening another starts afresh.
+    expect(saveLine(run([...tried, leave(open(item("a"))), { type: "discard" }, leave(open(NEW))]).state).text).toBe("");
   });
 });

@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import Dashboard from "@/components/Dashboard";
 import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
@@ -54,6 +55,8 @@ export default async function BoardPage({
   // their own preferences (start board, My board, pins, what they hid).
   viewAs?: string;
 }) {
+  // The page's script nonce, for the grid's first layout (#957).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   // readPublicConfig already dropped private apps/bookmarks for guests, and
   // everything derived from the lists (search matches, per-app bangs, group
   // headings) follows from the filtered arrays for free. `isAdmin` also
@@ -172,20 +175,32 @@ export default async function BoardPage({
       className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-12 px-6 pt-[var(--top-gap)] pb-24 sm:px-10 lg:pt-[var(--top-gap-lg)]"
     >
       {!hasGreeting && <h1 className="sr-only">{boardName(board)}</h1>}
-      {/* On the admin's home page until its Got it (#761). */}
-      {isAdmin && !kiosk && here === "/" && <SetupDone fromSetup={setupDone} />}
+      {/* On the admin's home page until its Got it (#761); not while a
+          setup is waiting again, where it said the dashboard was ready
+          over a line saying setup wasn't finished (#910). */}
+      {isAdmin && !kiosk && here === "/" && !waiting && <SetupDone fromSetup={setupDone} />}
       {/* Setup left half-way (#789): nothing else on the board leads back
-          to it, least of all on a phone. */}
+          to it, least of all on a phone. Before a step is saved, it isn't
+          half-way (#910). */}
       {isAdmin && !kiosk && waiting && (
         <div role="region" aria-label="Setup" data-setup-waiting className="glass-card flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-          <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
-            <strong className="font-semibold">Setup isn&apos;t finished.</strong>{" "}
-            <span className="text-ink-60">
-              It&apos;s waiting at step {waiting.step} of {waiting.of}.
-            </span>
-          </p>
+          {waiting.started ? (
+            <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
+              <strong className="font-semibold">Setup isn&apos;t finished.</strong>{" "}
+              <span className="text-ink-60">
+                It&apos;s waiting at step {waiting.step} of {waiting.of}.
+              </span>
+            </p>
+          ) : (
+            <p className="min-w-0 flex-[1_1_16rem] text-sm text-ink-90">
+              <strong className="font-semibold">Setup hasn&apos;t started.</strong>{" "}
+              <span className="text-ink-60">
+                {waiting.of} quick steps, each one skippable, get your dashboard going.
+              </span>
+            </p>
+          )}
           <Link href="/admin/setup" className={buttonClasses("primary")}>
-            Continue setup
+            {waiting.started ? "Continue setup" : "Start setup"}
           </Link>
         </div>
       )}
@@ -193,6 +208,7 @@ export default async function BoardPage({
       <Dashboard
         // A fresh editor (state, undo stack) per board.
         key={board.id}
+        nonce={nonce}
         // What an empty board says (#758): a visitor kept from apps that
         // exist is asked to sign in; only an admin can add any.
         empty={emptyNote(viewer, pub.hidden, kiosk)}
@@ -216,7 +232,7 @@ export default async function BoardPage({
   );
 
   return (
-    <StatusProvider enabled={statusEnabled} incidents={incidents}>
+    <StatusProvider enabled={statusEnabled} incidents={incidents} isAdmin={isAdmin}>
       <EditModeProvider isAdmin={editable} initialEditing={editable && edit}>
         {/* Your own changes to the board, which only you see (#642): its
             menus turn Customize on too (#643). */}

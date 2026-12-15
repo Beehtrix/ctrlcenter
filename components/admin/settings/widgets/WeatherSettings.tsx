@@ -25,6 +25,9 @@ export default function WeatherSettings({ d }: { d: SettingsDraft }) {
         <span className={fieldLabelClasses}>Default location</span>
         <CitySearch
           label="Default location"
+          // The settings save themselves, so a picked city is no draft
+          // that a load of the page would lose.
+          savedOnPick
           // The city's name goes with it, so the weather says where it's
           // for (#741).
           onSelect={(latitude, longitude, place) =>

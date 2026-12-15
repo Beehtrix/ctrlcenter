@@ -25,6 +25,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// #916: a port nothing listens on said "Couldn't connect", where an app's
+// check says why.
+describe("serviceRequest's failed connection", () => {
+  it("says why, as an app's check does", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const server = http.createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await expect(serviceRequest(`http://127.0.0.1:${port}/`)).rejects.toThrow("Connection refused");
+    // A port fetch won't use at all.
+    await expect(serviceRequest("http://127.0.0.1:9/")).rejects.toThrow("Port not allowed for HTTP");
+  });
+});
+
 describe("serviceRequest body reading", () => {
   it("reads the real body even when Content-Length claims a huge size", async () => {
     // A service (or a middlebox in front of it) sends a small body with a
@@ -296,8 +311,9 @@ describe("insecureHttpsRequest", () => {
       res.write("partial");
       setTimeout(() => res.destroy(), 10);
     });
+    // Said as an app's check says it (#916).
     await expect(insecureHttpsRequest(url, {}, SERVICE_MAX_BYTES, 2000)).rejects.toThrow(
-      "Couldn't connect"
+      "Connection dropped"
     );
   });
 });

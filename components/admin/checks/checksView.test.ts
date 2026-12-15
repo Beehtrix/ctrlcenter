@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { appItemSchema, type AppItem } from "@/lib/schema";
-import { checkHref, intervalOf, methodLabel, upRule } from "./checksView";
+import { checkHref, everyText, intervalOf, intervalWords, methodLabel, upRule } from "./checksView";
 
 // Every app's check as the Checks page words it (#589).
 const app = (over: Partial<AppItem> & Record<string, unknown> = {}): AppItem => appItemSchema.parse({ id: "nas", name: "NAS", url: "https://nas.lan:8443/ui", ...over });
@@ -36,8 +36,12 @@ describe("upRule", () => {
     expect(upRule(app({ checkType: "dns", port: 53 }))).toBe("nas.lan answers DNS");
     expect(upRule(app({ checkType: "icmp" }))).toBe("nas.lan answers a ping");
     expect(upRule(app({ checkType: "push" }))).toBe("Its heartbeat keeps arriving");
-    expect(upRule(app({ checkType: "tls" }))).toBe("Its certificate is valid, with 14 days' warning");
-    expect(upRule(app({ checkType: "tls", certWarnDays: 30 }))).toBe("Its certificate is valid, with 30 days' warning");
+    expect(upRule(app({ checkType: "tls", url: "https://nas.lan/ui" }))).toBe("Its certificate is valid, with 14 days' warning");
+    expect(upRule(app({ checkType: "tls", url: "https://nas.lan/ui", certWarnDays: 30 }))).toBe("Its certificate is valid, with 30 days' warning");
+    // A port other than 443 is named, so two on one host read apart (#902):
+    // the address's, or its own.
+    expect(upRule(app({ checkType: "tls" }))).toBe("Its certificate on port 8443 is valid, with 14 days' warning");
+    expect(upRule(app({ checkType: "tls", port: 5001 }))).toBe("Its certificate on port 5001 is valid, with 14 days' warning");
   });
 
   it("says when a check is missing what it looks for", () => {
@@ -55,6 +59,20 @@ describe("the rest of a row", () => {
   it("uses the app's own interval, else the site's", () => {
     expect(intervalOf(app(), 5)).toEqual({ minutes: 5, own: false });
     expect(intervalOf(app({ interval: 1 }), 5)).toEqual({ minutes: 1, own: true });
+  });
+
+  // #873: "Every day", not "Every 1440 min", and what a push check's means.
+  it("says an interval in its largest whole unit", () => {
+    expect(intervalWords(1)).toBe("1 min");
+    expect(intervalWords(90)).toBe("90 min");
+    expect(intervalWords(60)).toBe("hour");
+    expect(intervalWords(120)).toBe("2 hours");
+    expect(intervalWords(1440)).toBe("day");
+    expect(intervalWords(2880)).toBe("2 days");
+    expect(intervalWords(10080)).toBe("week");
+    expect(everyText(app(), 5)).toBe("Every 5 min");
+    expect(everyText(app({ checkType: "push" }), 1440)).toBe("Pinged every day");
+    expect(everyText(app({ checkType: "push" }), 10080)).toBe("Pinged every week");
   });
 
   it("leads to the app's editor, on Monitoring", () => {

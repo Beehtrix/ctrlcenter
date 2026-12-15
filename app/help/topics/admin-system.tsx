@@ -1,37 +1,82 @@
 // The admin guide: people and the system. Moved from the one long
 // help page (#277) into its topics; each Part is a section with its own
 // heading and anchor (app/help/ui.tsx).
-import { A, Code, LIST_CLASS, P, Part } from "../ui";
+import { A, Code, LIST_CLASS, P, Part, STEPS_CLASS } from "../ui";
 import { DOCS, DOCS_PLACES } from "@/lib/docs-site";
 
 export function Accounts() {
   return (
     <>
       <Part title="Signing in">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Choose <strong>Sign in</strong>, in the site bar&apos;s menu or
+            on the <strong>Settings</strong> page, to open the form (at{" "}
+            <strong>/login</strong>).
+          </li>
+          <li>
+            Enter the username <strong>admin</strong> and the password, or
+            an account&apos;s own name and password.
+          </li>
+          <li>
+            Set your own password under{" "}
+            <A href="/account?section=sign-in">My account → Sign-in</A>.
+          </li>
+        </ol>
         <P>
-          <strong>Sign in</strong>, in the site bar&apos;s menu or on the{" "}
-          <strong>Settings</strong> page, opens the form (at{" "}
-          <strong>/login</strong>): the username <strong>admin</strong> and
-          the password, or an account&apos;s own name.
+          The <Code>ADMIN_PASSWORD</Code> from your <Code>.env</Code> file
+          signs in the founding admin, and is only a starting point. Your
+          own password is stored with the app, so it can be changed without
+          a restart, and from then on <Code>ADMIN_PASSWORD</Code> no longer
+          signs you in. Changing a password signs out that account&apos;s
+          other sessions.
         </P>
       </Part>
       <Part title="Accounts and groups">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → Accounts &amp; groups</strong>, press{" "}
+            <strong>New account</strong>.
+          </li>
+          <li>
+            Under <strong>Profile</strong>, give it a{" "}
+            <strong>Sign-in name</strong>, a <strong>Role</strong> and its
+            groups; under <strong>Access</strong>, choose{" "}
+            <strong>Send an invite link</strong> or{" "}
+            <strong>Set a first password</strong>.
+          </li>
+          <li>
+            Press <strong>Add account</strong>, and pass on the invite link
+            it shows you (or the password you set).
+          </li>
+          <li>
+            To see what a member gets, open their account and press{" "}
+            <strong>View as</strong> under <strong>What they see</strong>.
+          </li>
+        </ol>
         <P>
           <strong>Admin → Accounts &amp; groups</strong> adds more accounts: an{" "}
           <em>admin</em> runs this portal, a <em>member</em> signs in to see the boards, apps
-          and bookmarks shared with them. <strong>Add account</strong>{" "}
+          and bookmarks shared with them. <strong>New account</strong>{" "}
           makes an <strong>invite link</strong> by default: you pass it on,
           and the person chooses their own password from it. It works once,
           for 72 hours, and is shown once. (You can set a first password to
-          hand over instead.) A new account&apos;s first sign-in leads it
+          hand over instead.)
+        </P>
+        <P>
+          A new account&apos;s first sign-in leads it
           through a few quick steps: its own password, when you set the
           first one; a look; the apps it uses; and a passkey, where one can
-          work. A second factor you require comes before them. Press an
+          work. One you gave no display name is asked for one at the end,
+          for its greeting. A second factor you require comes before them.
+        </P>
+        <P>
+          Press an
           account and it opens in place:{" "}
           <strong>Profile</strong> for its name, role and groups;{" "}
           <strong>What they see</strong> for the boards it can open and the
-          apps and bookmarks it gets under each heading, naming the ones
-          hidden from it;{" "}
+          apps and bookmarks it gets under each heading, naming the boards,
+          apps and bookmarks hidden from it and who each is for instead;{" "}
           <strong>Sign-in</strong> to send a reset link, require two-factor,
           turn off a lost authenticator or remove a lost passkey; and{" "}
           <strong>Sessions &amp; tokens</strong> to sign it out or revoke a
@@ -65,21 +110,40 @@ export function Accounts() {
         </P>
       </Part>
       <Part title="Signing in with a provider">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In your provider, register CtrlCenter as a client with the
+            redirect address the <strong>Sign in with a provider</strong>{" "}
+            card shows, on <strong>Admin → Sign-in methods</strong>.
+          </li>
+          <li>
+            On that card, turn on{" "}
+            <strong>Offer sign-in through the provider</strong>, fill in the{" "}
+            <strong>Issuer</strong> (for Nextcloud, its own address), the{" "}
+            <strong>Client ID</strong> and the <strong>Client secret</strong>,
+            press <strong>Save</strong>, then{" "}
+            <strong>Check the provider</strong>.
+          </li>
+          <li>
+            Each person then connects their account once, from its account
+            page (<A href="/account?section=sign-in">My account → Sign-in</A>).
+          </li>
+        </ol>
         <P>
           <strong>Sign in with a provider</strong>, in{" "}
           <strong>Admin → Sign-in methods</strong>, puts a &ldquo;Sign in
           with &hellip;&rdquo; button on the sign-in page through an OpenID
           Connect provider — Nextcloud&apos;s
           OIDC Identity Provider app, Authentik, Authelia, Pocket ID.
-          Register CtrlCenter there as a client with the redirect address
-          the card shows, then fill in the issuer (for Nextcloud, its own
-          address), the client ID and the secret. Each person then connects
-          their account once, from its account page, and the button signs
+          The button signs
           in to the account connected to that provider account, never to
           one that merely shares its username. A provider account connected
           to nothing is refused, unless you let it make a member account for
           a new name that isn&apos;t taken here. The provider&apos;s
-          groups that are on the groups list count for that sign-in. An
+          groups that are on the groups list count for that sign-in.
+        </P>
+        <P>
+          An
           account with its own second factor still enters its code, unless
           the provider says it used one or you tell CtrlCenter the provider
           requires one. &ldquo;Confirm it&apos;s you&rdquo; can go through
@@ -89,28 +153,39 @@ export function Accounts() {
         </P>
       </Part>
       <Part title="Signing in through the reverse proxy">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Have the proxy set or remove the user and groups headers
+            (<Code>Remote-User</Code> and <Code>Remote-Groups</Code> unless
+            changed under <strong>User header</strong> and{" "}
+            <strong>Groups header</strong>) on every request it passes on,
+            paths it lets through without signing in included.
+          </li>
+          <li>
+            On <strong>Admin → Sign-in methods</strong>, under{" "}
+            <strong>Sign in through the reverse proxy</strong>, turn on{" "}
+            <strong>Sign in from the proxy&apos;s headers</strong> and add
+            the proxy&apos;s own address under{" "}
+            <strong>Proxy addresses</strong>.
+          </li>
+          <li>
+            Set its <strong>Sign-out address</strong>, if it has one, and
+            press <strong>Save</strong>.
+          </li>
+        </ol>
         <P>
           <strong>Sign in through the reverse proxy</strong>, on the same
           page, is for a proxy that signs people in itself — Authelia, Authentik,
-          oauth2-proxy — and passes who they are in headers
-          (<Code>Remote-User</Code>, <Code>Remote-Groups</Code>). A page
-          load then signs in to the account of that name. The headers are
+          oauth2-proxy — and passes who they are in headers. A page load
+          then signs in to the account of that name. The headers are
           believed only on a connection from the proxy&apos;s own address,
           which you add there (the card shows the address the page came
           from), so nobody reaching CtrlCenter another way can send them;
-          this needs the Docker image. The proxy must set or remove these
-          headers on every request it passes on, paths it lets through
-          without signing in included, or anyone could send their own
-          through it. Signing out goes to the proxy&apos;s
-          sign-out address when you set one; otherwise the headers
-          don&apos;t sign anyone back in until they choose{" "}
+          this needs the Docker image. Through the proxy itself, a header
+          it passed on untouched could come from anyone. Signing out goes
+          to the proxy&apos;s sign-out address when you set one; otherwise
+          the headers don&apos;t sign anyone back in until they choose{" "}
           <strong>Continue as &hellip;</strong> on the sign-in page.
-          Change your password under{" "}
-          <A href="/account?section=sign-in">My account → Sign-in</A>. Until the founding
-          admin has set one there, its sign-in falls back to the{" "}
-          <Code>ADMIN_PASSWORD</Code> environment
-          variable. Changing a password signs out that account&apos;s other
-          sessions.
         </P>
       </Part>
     </>
@@ -136,16 +211,19 @@ export function Security() {
         </P>
         <P>
           An old copy of the config beside it that still holds credentials
-          in plain text gets a row of its own: <Code>config.yaml.bak</Code>,
-          kept from before the last import, or{" "}
+          in plain text gets a row, and several share one with a line each:{" "}
+          <Code>config.yaml.bak</Code>,
+          kept from before the last import, an upgrade that rewrote it, or a
+          save that left out what CtrlCenter couldn&apos;t read in it, or{" "}
           <Code>config.v2.bak.yaml</Code>, kept from the upgrade to 3.0.
           Encrypting the stored credentials covers <Code>config.yaml</Code>{" "}
           alone, and a copy of the config folder carries the others. The row
-          says when the copy was kept and whether it holds a two-factor
-          secret, which wants turning off and on again if anyone may have had
-          a copy. <strong>Delete</strong> on the row deletes that file, after
+          says when the copy was kept and before what, and whether it holds a
+          two-factor secret, which wants turning off and on again if anyone
+          may have had a copy; its name leads to how to go back to it.{" "}
+          <strong>Delete</strong> beside a copy deletes that file, after
           asking, and confirming it&apos;s you if you haven&apos;t lately; a
-          copy that can&apos;t be read gets a row too. Nothing else deletes
+          copy that can&apos;t be read is listed too. Nothing else deletes
           one, though an import replaces <Code>config.yaml.bak</Code>. Keep
           it if you may go back to the version it came from.
         </P>
@@ -303,7 +381,10 @@ export function Backup() {
             <Code>docker.yaml</Code> with a <Code>host</Code> and{" "}
             <Code>port</Code> becomes a Docker integration; one reached
             through a <Code>socket</Code> on Homepage&apos;s machine stays
-            behind, since CtrlCenter&apos;s container can&apos;t reach it. A key written as{" "}
+            behind, since CtrlCenter&apos;s container can&apos;t reach it, and
+            so does one without its port, each with a link to connect it by
+            hand. One Homepage reached with TLS certificates comes unpicked:
+            CtrlCenter reads Docker without them. A key written as{" "}
             <Code>{"{{HOMEPAGE_VAR_NAME}}"}</Code> comes in as{" "}
             <Code>{"${HOMEPAGE_VAR_NAME}"}</Code>: give CtrlCenter&apos;s
             container the same variable. Homepage&apos;s information widgets
@@ -354,8 +435,10 @@ export function Backup() {
             exports. HTTP, keyword, JSON query, port, ping and DNS monitors
             become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
-            shown in the preview, in the group Kuma had them in (or{" "}
-            <em>Uptime Kuma</em>). They come in as checks alone, with{" "}
+            shown in the preview, which says where one can&apos;t come as it
+            was: a redirect Kuma followed counts as up, and an interval under
+            a minute is a minute. They come in the group Kuma had them in (or{" "}
+            <em>Uptime Kuma</em>), as checks alone, with{" "}
             <strong>On boards</strong> off, so a router&apos;s ping doesn&apos;t
             become a tile; turn it on for any you want on a board. A monitor
             for an app you already have, or one another file brings, by its
@@ -384,7 +467,9 @@ export function Upgrading() {
         <P>
           The foot of the admin&apos;s Overview says it: the release, such as
           3.7.0, or for a nightly image its build and the release it follows.
-          A bug report asks for it.
+          A bug report asks for it: <strong>Copy</strong> beside it copies
+          it, and <strong>Report a bug</strong> opens the bug report form
+          with it filled in.
         </P>
         <P>
           CtrlCenter is under the MIT licence. The packages and fonts it

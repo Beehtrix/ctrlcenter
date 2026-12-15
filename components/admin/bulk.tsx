@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Audience, Group } from "@/lib/schema";
 import { Button, controlClasses } from "./ui";
 import { useToast } from "./Toast";
@@ -219,11 +219,26 @@ export function BulkBar<T extends Row>({
   // One button: off boards, unless every one ticked is off already.
   const allOff = n > 0 && bulk.rows.every((r) => r.onBoards === false);
   const panelId = `bulk-${kind}-visibility`;
+  // Where the focus goes after a change (#934): the change clears what's
+  // ticked, which turns its button off, and Apply's panel closes, so it fell
+  // to the page. The bar holds it, the toast saying what changed.
+  const barRef = useRef<HTMLDivElement>(null);
+  const whoRef = useRef<HTMLButtonElement>(null);
+  const settle = (done: Promise<void>) =>
+    void done.then(() =>
+      requestAnimationFrame(() => {
+        const at = document.activeElement as HTMLButtonElement | null;
+        const bar = barRef.current;
+        if (bar && (!at || at === document.body || (bar.contains(at) && at.disabled))) bar.focus();
+      })
+    );
   return (
     <div
+      ref={barRef}
+      tabIndex={-1}
       role="region"
       aria-label={`Change the selected ${noun.many}`}
-      className="glass-card flex flex-col gap-3 px-4 py-3 text-sm [--surface-lift:0px]"
+      className="glass-card flex flex-col gap-3 px-4 py-3 text-sm outline-none [--surface-lift:0px]"
     >
       <div className="flex flex-wrap items-end gap-3">
         <span className="self-center font-medium text-ink-80" aria-live="polite">
@@ -250,7 +265,7 @@ export function BulkBar<T extends Row>({
           onSubmit={(e) => {
             e.preventDefault();
             if (groupRequired && !group.trim()) return;
-            void bulk.change({ groupName: group });
+            settle(bulk.change({ groupName: group }));
             setGroup("");
           }}
         >
@@ -260,7 +275,8 @@ export function BulkBar<T extends Row>({
             list={`bulk-${kind}-groups`}
             placeholder={groupRequired ? "Group" : "Group (empty for none)"}
             aria-label={`Group to move the selected ${noun.many} to`}
-            className={`${controlClasses} w-48 py-1.5 text-sm`}
+            // Wide enough for its placeholder, which was cut short (#934).
+            className={`${controlClasses} w-56 py-1.5 text-sm`}
           />
           <datalist id={`bulk-${kind}-groups`}>
             {groups.map((g) => (
@@ -277,7 +293,7 @@ export function BulkBar<T extends Row>({
             onSubmit={(e) => {
               e.preventDefault();
               if (!tag.trim()) return;
-              void bulk.change({ addTags: [tag] });
+              settle(bulk.change({ addTags: [tag] }));
               setTag("");
             }}
           >
@@ -300,6 +316,7 @@ export function BulkBar<T extends Row>({
           </form>
         )}
         <Button
+          ref={whoRef}
           type="button"
           variant="ghost"
           size="sm"
@@ -314,7 +331,7 @@ export function BulkBar<T extends Row>({
           Who sees them
         </Button>
         {boards && (
-          <Button type="button" variant="ghost" size="sm" disabled={n === 0} onClick={() => void bulk.change({ onBoards: allOff })}>
+          <Button type="button" variant="ghost" size="sm" disabled={n === 0} onClick={() => settle(bulk.change({ onBoards: allOff }))}>
             {allOff ? "Put on boards" : "Take off boards"}
           </Button>
         )}
@@ -337,16 +354,27 @@ export function BulkBar<T extends Row>({
               type="button"
               size="sm"
               onClick={() => {
-                void bulk.change({
-                  private: visibility.private,
-                  audience: storedAudience(visibility),
-                });
+                settle(
+                  bulk.change({
+                    private: visibility.private,
+                    audience: storedAudience(visibility),
+                  })
+                );
                 setChoosing(false);
+                barRef.current?.focus();
               }}
             >
               Apply to {count(n, noun)}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setChoosing(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setChoosing(false);
+                whoRef.current?.focus();
+              }}
+            >
               Cancel
             </Button>
           </div>

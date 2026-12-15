@@ -31,14 +31,18 @@ const wiki = app({ id: "wiki", name: "Wiki" });
 
 // The integrations set up, for the services found (#543).
 let integrations: { type: string; url: string }[] = [];
-function Harness({ apps, edit, section, add }: { apps: AppItem[]; edit?: string; section?: string; add?: string }) {
+// The groups there, and whether status checks are on, for a test that needs
+// them.
+let groupsThere: { id: string; name: string }[] = [];
+let checksOn = false;
+function Harness({ apps, edit, section, add, checks = checksOn }: { apps: AppItem[]; edit?: string; section?: string; add?: string; checks?: boolean }) {
   const items = useItems(apps, []);
-  const groupsState = useGroups([]);
+  const groupsState = useGroups(groupsThere);
   return (
     <AppsManager
       items={items}
       groupsState={groupsState}
-      statusChecksEnabled={false}
+      statusChecksEnabled={checks}
       statusInterval={5}
       integrations={integrations}
       initialEdit={edit}
@@ -106,6 +110,52 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// #934: the group column said "None" where the filter says "No group", and
+// an app not checked was said twice.
+describe("Apps: the list's words", () => {
+  afterEach(() => {
+    groupsThere = [];
+    checksOn = false;
+  });
+
+  // #1087: each group was a Tab stop of its own, with no arrow keys.
+  it("makes Show one group one Tab stop, on the group shown, with the arrows between them", async () => {
+    const user = userEvent.setup();
+    groupsThere = [{ id: "media", name: "Media" }];
+    mount([app({ id: "plex", name: "Plex", group: "media" }), nas]);
+    const row = screen.getByRole("group", { name: "Show one group" });
+    const stops = () => within(row).getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.textContent);
+    expect(stops()).toEqual(["All 2"]);
+    within(row).getByRole("button", { name: "All 2" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Media 1" }));
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "No group 1" }));
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "All 2" }));
+    // Moving doesn't filter; Enter does, and the stop follows it.
+    expect(rowNames()).toHaveLength(2);
+    await user.keyboard("{ArrowLeft}{Enter}");
+    expect(rowNames()).toEqual(["NAS"]);
+    expect(stops()).toEqual(["No group 1"]);
+  });
+
+  it("names an app in no group as the filter does", () => {
+    groupsThere = [{ id: "media", name: "Media" }];
+    mount([app({ id: "plex", name: "Plex", group: "media" }), nas]);
+    expect(rowOf("NAS").textContent).toContain("No group");
+    expect(rowOf("NAS").textContent).not.toContain("None");
+  });
+
+  it("says an app isn't checked once where the status column says it", () => {
+    checksOn = true;
+    mount([app({ id: "nas", name: "NAS", monitor: false })]);
+    // The chip shows only where the column's words don't.
+    expect(within(rowOf("NAS")).getByText("Not monitored").parentElement?.className).toContain("@[30rem]:hidden");
+    expect(within(rowOf("NAS")).getByText("Not checked")).toBeTruthy();
+  });
 });
 
 describe("Apps: editing in place (#585)", () => {
@@ -235,6 +285,29 @@ describe("Apps: editing in place (#585)", () => {
     expect(puts()).toHaveLength(0);
   });
 
+  // #794: the question took Close's place, and the keyboard fell to the
+  // page with it.
+  it("rule 3: the question takes the keyboard from Close, and gives it back", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Plex" }));
+    const editor = editorOf("Edit Plex");
+    await user.clear(within(editor).getByLabelText("Name"));
+    close(editor).focus();
+    await user.keyboard("{Enter}");
+    const ask = screen.getByRole("group", { name: "Changes that can't be saved" });
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Keep editing" }));
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("group", { name: "Changes that can't be saved" })).toBeNull();
+    expect(document.activeElement).toBe(close(editor));
+    // Escape in a field asks too, and leaves the keyboard in the field.
+    const name = within(editor).getByLabelText("Name");
+    await user.click(name);
+    await user.keyboard("{Escape}");
+    screen.getByRole("group", { name: "Changes that can't be saved" });
+    expect(document.activeElement).toBe(name);
+  });
+
   it("rule 3: a save the server turns down asks, with what it said", async () => {
     const user = userEvent.setup();
     respond = () => Response.json({ error: "That name is taken" }, { status: 400 });
@@ -284,6 +357,20 @@ describe("Apps: editing in place (#585)", () => {
     expect(window.location.search).toBe("");
   });
 
+  // #958: Back to another page closed the editor first, and the list showed
+  // shut on the way there.
+  it("leaves its editor open when Back leads to another page", async () => {
+    window.history.replaceState(null, "", "/admin/view-as/sam");
+    window.history.pushState(null, "", "/admin/apps?edit=plex");
+    mount([plex, nas, wiki], "plex");
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(window.location.pathname).toBe("/admin/view-as/sam");
+    expect(editorOf("Edit Plex")).toBeTruthy();
+  });
+
   it("follows Back: it closes the editor the address opened", async () => {
     const user = userEvent.setup();
     mount();
@@ -326,7 +413,7 @@ describe("Apps: adding (#585)", () => {
   it("opens a new app's editor at the end of the list, and the app stays there once added", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     // After every row: where the app will be.
     expect(list().lastElementChild).toBe(editor);
@@ -345,12 +432,24 @@ describe("Apps: adding (#585)", () => {
     within(rowOf("Jellyfin")).getByText("Saved");
   });
 
+  // #794: Escape on a new app's editor left the focus on nothing.
+  it("gives the keyboard back to New app when its editor closes unsaved", async () => {
+    const user = userEvent.setup();
+    mount();
+    const button = screen.getByRole("button", { name: "New app" });
+    await user.click(button);
+    expect(document.activeElement).toBe(within(editorOf("New app")).getByLabelText("Name"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "New app" })).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("rule 5: keeps what was just added or closed in the list, whatever the filter says", async () => {
     const user = userEvent.setup();
     mount();
     await user.type(screen.getByRole("searchbox", { name: "Filter apps" }), "wiki");
     expect(rowNames()).toEqual(["Wiki"]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.type(within(editor).getByLabelText(/^URL/), "jf.lan");
@@ -365,7 +464,7 @@ describe("Apps: adding (#585)", () => {
   it("says what a new app is missing instead of adding it", async () => {
     const user = userEvent.setup();
     mount([]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.click(within(editor).getByRole("button", { name: "Add app" }));
@@ -385,7 +484,7 @@ describe("Apps: adding (#585)", () => {
     const user = userEvent.setup();
     respond = (_url, _method, body) => Response.json({ ...body, id: "a1", group: "g_abc123", tags: [], pushToken: "tok123" });
     mount([]);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Nightly backup");
     await user.type(within(editor).getByLabelText(/^URL/), "https://backup.example.com");
@@ -552,11 +651,30 @@ describe("Apps: found on your servers (#542)", () => {
   it("lists what isn't an app yet, saying where it was found and how it'll be checked", async () => {
     mount();
     const card = await screen.findByRole("region", { name: /Found on your servers/ });
+    // Its count is read apart from its name (#977).
+    expect(within(card).getByRole("heading", { level: 2 }).textContent).toBe("Found on your servers 2");
     const rows = within(card).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Immichnas.lan:30041 · TrueNAS, by its web portal · HTTP check"),
       expect.stringContaining("Vaultwardennas.lan:30032 · TrueNAS, by a published port · port 30032 checked"),
     ]);
+  });
+
+  // #794: Skip to content landed above the found rows, two or three Tab
+  // stops each, some 22 presses from New app.
+  it("offers a way past its rows to your own apps", async () => {
+    const user = userEvent.setup();
+    mount();
+    const card = await screen.findByRole("region", { name: /Found on your servers/ });
+    await within(card).findByText("Immich");
+    const skip = within(card).getByRole("link", { name: "Skip to your apps" });
+    // The card's first Tab stop.
+    expect(card.querySelector("a[href], button")).toBe(skip);
+    skip.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Your applications" }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Filter apps" }));
   });
 
   it("adds one as it was found, and it leaves the inbox for the list", async () => {
@@ -700,6 +818,9 @@ describe("Apps: an integration for a service found (#543)", () => {
     expect(within(sonarr).getByRole("link", { name: "Connect Sonarr" }).getAttribute("href")).toBe(
       "/admin/integrations?connect=sonarr&url=https%3A%2F%2Fsonarr.lan"
     );
+    // First, so Add, Edit first and Ignore line up with the rows without
+    // it (#916).
+    expect([...sonarr.querySelectorAll("a, button")].map((b) => b.textContent)).toEqual(["Connect Sonarr", "Add", "Edit first", "Ignore"]);
     // One already an app is offered its integration alone.
     const plex = within(card).getByText("Plex").closest("li")!;
     expect(plex.textContent).toContain("already an app");
@@ -767,5 +888,77 @@ describe("Apps: on boards, or a check alone (#662)", () => {
     await user.click(screen.getByRole("button", { name: "Select Plex" }));
     await user.click(screen.getByRole("button", { name: "Select Wiki" }));
     within(bar).getByRole("button", { name: "Take off boards" });
+  });
+});
+
+// #895: a changed check kept showing the old check's result until the next
+// poll, and the poller's next round, up to its interval.
+describe("Apps: a saved change to how an app is checked", () => {
+  it("drops the old check's state, says it waits for its first check, and asks again at once", async () => {
+    const user = userEvent.setup();
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (url === "/api/groups") return new Promise<Response>(() => {});
+        if (url === "/api/status") {
+          polls += 1;
+          // The new check's answer is on its way.
+          if (polls > 1) return new Promise<Response>(() => {});
+          return Response.json({ checkedAt: Date.now(), results: [{ id: "plex", up: true, status: 200, ms: 203 }] });
+        }
+        if (method === "GET") return Response.json({});
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        sent.push({ url, method, body });
+        return respond(url, method, body);
+      })
+    );
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <Harness apps={[plex, nas]} edit="plex" section="monitoring" checks />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const editor = await screen.findByRole("region", { name: "Edit Plex" });
+    await within(editor).findAllByText(/HTTP 200 · 203 ms/);
+    await user.selectOptions(within(editor).getByLabelText(/^Check method/), "tcp");
+    await waitFor(() => expect(puts()).toHaveLength(1), { timeout: 2000 });
+    await waitFor(() => expect(polls).toBe(2));
+    expect(within(editor).queryByText(/HTTP 200 · 203 ms/)).toBeNull();
+    expect(within(editor).getAllByText(/Waiting for its first check/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the state for a change that leaves the check be", async () => {
+    const user = userEvent.setup();
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (url === "/api/groups") return new Promise<Response>(() => {});
+        if (url === "/api/status") {
+          polls += 1;
+          return Response.json({ checkedAt: Date.now(), results: [{ id: "plex", up: true, status: 200, ms: 203 }] });
+        }
+        if (method === "GET") return Response.json({});
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        sent.push({ url, method, body });
+        return respond(url, method, body);
+      })
+    );
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <Harness apps={[plex, nas]} edit="plex" checks />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const editor = await screen.findByRole("region", { name: "Edit Plex" });
+    await waitFor(() => expect(polls).toBe(1));
+    await user.type(within(editor).getByLabelText("Name"), "!");
+    await waitFor(() => expect(puts()).toHaveLength(1), { timeout: 2000 });
+    expect(polls).toBe(1);
   });
 });

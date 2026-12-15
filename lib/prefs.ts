@@ -221,6 +221,33 @@ export function saveDashboard(d: DashboardPrefs): void {
   }
 }
 
+// What the first render shows of a signed-in account's own choices
+// (#1030), from the account's copy the server read for the page: its time
+// zone and units, its favorites and the rest of its dashboard, so the page
+// is first drawn with them rather than the site's, then jumps. The browser's
+// copy, read after mount, is the same but for a change still on its way
+// here, or a browser keeping its own look and settings (#1020), whose time
+// zone and units are its own. Not the weather's place: the server's reading
+// of the weather is for the site's, and the two go together.
+export type FirstPrefs = { prefs: VisitorPrefs; favorites: string[]; dashboard: DashboardPrefs };
+
+export function firstPrefsOf(values: Readonly<Record<string, string | undefined>>): FirstPrefs {
+  const json = (s: string | undefined): unknown => {
+    try {
+      return s ? JSON.parse(s) : null;
+    } catch {
+      return null;
+    }
+  };
+  const { timezone, units } = sanitizePrefs(json(values[PREFS_KEY]));
+  const favorites = json(values[FAVORITES_KEY]);
+  return {
+    prefs: { ...(timezone ? { timezone } : {}), ...(units ? { units } : {}) },
+    favorites: Array.isArray(favorites) ? favorites.filter((x): x is string => typeof x === "string") : [],
+    dashboard: values[DASHBOARD_KEY] ? sanitizeDashboard(json(values[DASHBOARD_KEY])) : EMPTY_DASHBOARD,
+  };
+}
+
 export function detectTimezone(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
@@ -303,6 +330,30 @@ export function sanitizeColors(input: unknown): ColorSet | null {
   return null;
 }
 
+// A saved theme's name, at most 40 characters: one longer is cut between
+// words where it can be, and ends with an ellipsis with no space before it
+// ("…hallway wall…", not "…wall tabl …", #1032). Between words is at any
+// space, a no-break one too; and a character is never cut in two, as an
+// emoji's two halves were. 40 as the gallery and a look's name count them
+// (UTF-16), so a name kept here fits there whole.
+export function themeName(name: string): string {
+  const t = name.trim();
+  if (t.length <= 40) return t;
+  // Whole characters to 39, leaving the ellipsis its one.
+  const head: string[] = [];
+  let length = 0;
+  for (const c of t) {
+    if (length + c.length > 39) break;
+    head.push(c);
+    length += c.length;
+  }
+  // A word that ends with them is whole; otherwise, cut at the last space.
+  // (A space is one UTF-16 unit, never half an emoji.)
+  const space = (c: string) => /\s/.test(c);
+  const at = space(t[length]) ? head.length : head.findLastIndex(space);
+  return `${(at > 20 ? head.slice(0, at) : head).join("").trimEnd()}…`;
+}
+
 // Parse a light+dark pair. Back-compat: a value saved before looks were
 // mode-aware is a single color set — wrap it as both modes so the look still
 // applies (it just looks the same in light and dark until re-saved).
@@ -326,11 +377,48 @@ export function loadActiveTheme(): ModeColors | null {
   }
 }
 
-export function saveActiveTheme(colors: ModeColors | null): void {
+// The saved theme each mode's look was put on from, by name (#1051), kept
+// beside the colors: a device that doesn't have the theme, one a browser
+// keeps beyond what an account holds (#1023), still names the look. An older
+// version reads the colors and leaves the names, and any change to a mode's
+// look forgets its name.
+export type LookNames = { dark?: string; light?: string };
+
+export function lookNamesOf(input: unknown): LookNames {
+  const n = input && typeof input === "object" ? (input as { names?: unknown }).names : null;
+  if (!n || typeof n !== "object") return {};
+  const out: LookNames = {};
+  for (const m of ["dark", "light"] as const) {
+    const v = (n as Record<string, unknown>)[m];
+    if (typeof v === "string" && v.trim()) out[m] = v.slice(0, 40);
+  }
+  return out;
+}
+
+// The theme a mode's look was put on from, where no theme of that name is
+// kept in this browser (#1051); one that is, is named by matching it.
+export function nameFromElsewhere(names: LookNames, mode: "dark" | "light", saved: readonly { name: string }[]): string | null {
+  const name = names[mode];
+  return name && !saved.some((t) => t.name === name) ? name : null;
+}
+
+export function loadActiveThemeNames(): LookNames {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_THEME_KEY);
+    return raw ? lookNamesOf(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}): void {
   if (typeof window === "undefined") return;
   try {
     if (colors) {
-      window.localStorage.setItem(ACTIVE_THEME_KEY, JSON.stringify(colors));
+      const kept = lookNamesOf({ names });
+      const value = Object.keys(kept).length ? { dark: colors.dark, light: colors.light, names: kept } : { dark: colors.dark, light: colors.light };
+      window.localStorage.setItem(ACTIVE_THEME_KEY, JSON.stringify(value));
     } else {
       window.localStorage.removeItem(ACTIVE_THEME_KEY);
     }
@@ -436,7 +524,7 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const densityLight = isDensity(t.densityLight) && t.densityLight !== "comfortable" ? t.densityLight : undefined;
   return {
     id: typeof t.id === "string" ? t.id : newThemeId(),
-    name: t.name.slice(0, 40),
+    name: themeName(t.name),
     design,
     scene,
     font,

@@ -180,8 +180,14 @@ describe("Announcements: one list (#589)", () => {
     renderAnnouncements([], {}, "banner");
     const editor = editorOf("Edit the site banner");
     expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["MessageNothing written yet", "DisplayOff"]);
+    // What's typed in it is kept once it's saved, so a load of the page to
+    // show another device's change loses nothing (reloadWhenFree.ts); not
+    // while it's still to save.
+    expect(editor.getAttribute("data-text-kept")).toBe("true");
     await user.type(within(editor).getByRole("textbox", { name: /^Message/ }), "Back at nine");
+    expect(editor.getAttribute("data-text-kept")).toBe("false");
     await waitFor(() => expect(saves.at(-1)).toMatchObject({ announcement: { message: "Back at nine" } }), { timeout: 2000 });
+    await waitFor(() => expect(editor.getAttribute("data-text-kept")).toBe("true"));
     // Only the banner goes out: nothing else was touched.
     expect(Object.keys(saves.at(-1)!)).toEqual(["announcement"]);
     // There is one banner, so nothing to remove.
@@ -191,8 +197,10 @@ describe("Announcements: one list (#589)", () => {
   it("adds an announcement at the end, once it has something to say", async () => {
     const user = userEvent.setup();
     renderAnnouncements([{ id: "a", title: "First" }]);
-    await user.click(screen.getByRole("button", { name: "Add announcement" }));
+    await user.click(screen.getByRole("button", { name: "New announcement" }));
     const editor = editorOf("New announcement");
+    // A new one's fields are a draft till it's added: a load would lose them.
+    expect(editor.getAttribute("data-text-kept")).toBe("false");
     await user.click(within(editor).getByRole("button", { name: "Add announcement" }));
     within(editor).getByText("It needs a title or a message.");
     expect(saves).toHaveLength(0);
@@ -215,6 +223,14 @@ describe("Announcements: one list (#589)", () => {
     const editor = editorOf("New announcement");
     expect(within(editor).getByRole("button", { name: "Maintenance" }).getAttribute("aria-pressed")).toBe("true");
     expect(window.location.search).toBe("");
+  });
+
+  // Jump to a setting's "Post an incident" (#968).
+  it("opens a new incident when the address asks for one", () => {
+    window.history.replaceState(null, "", "/admin/announcements?add=incident");
+    renderAnnouncements([], {}, undefined, "incident");
+    const editor = editorOf("New announcement");
+    expect(within(editor).getByRole("button", { name: "Incident" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("removes an announcement from its menu, after asking", async () => {

@@ -21,7 +21,13 @@ export type JumpTarget = {
   card?: string;
   // Other words people look for it by.
   words: string;
+  // What a page is for, in a sentence: said under its name when that's what
+  // it was found by (#875), so "sonarr" finding Inbound webhooks says why.
+  about?: string;
   kind: "page" | "setting";
+  // An integration's service, by its logo (#875); an alert channel, a bell.
+  icon?: string;
+  channel?: true;
 };
 
 const ACCOUNT = "My account";
@@ -59,6 +65,9 @@ const SETTINGS: Row[] = [
   ["Confirmations before down", "alerts", "Alerts", "retries flapping failures threshold"],
   ["Site-wide banner", "announcements", null, "notice message top of page"],
   ["Maintenance windows", "announcements", null, "scheduled downtime mute alerts status page incident", "add=maintenance"],
+  // Posted as an announcement of its kind (#968): "incident note" found only
+  // the notes on past outages, on the status page, where none is posted.
+  ["Post an incident", "announcements", null, "outage down problem trouble note notice message announce tell visitors status page", "add=incident"],
   ["Coming up", "overview", null, "upcoming scheduled next maintenance certificates expiring soon"],
   ["Incident notes", "status", null, "outage outages note explain what happened downtime incident history"],
   ["Report", "webhooks", "Report", "inbound webhook events email apprise chat push poster facts synopsis subject prefix"],
@@ -101,6 +110,7 @@ export const JUMP_TARGETS: JumpTarget[] = [
       where: "Page",
       href: p.href,
       words: p.blurb,
+      about: p.blurb,
       kind: "page",
     }),
   ),
@@ -111,6 +121,7 @@ export const JUMP_TARGETS: JumpTarget[] = [
     href: "/account",
     // "you": its name until 3.5.0 (#677).
     words: "you profile name password two-factor passkeys tokens sessions look theme preferences favorites",
+    about: "Your name, password, two-factor, passkeys, tokens, sessions and look.",
     kind: "page",
   },
   // Not an admin page, but where outages and their notes are (#734).
@@ -120,6 +131,7 @@ export const JUMP_TARGETS: JumpTarget[] = [
     where: "Page",
     href: "/status",
     words: "uptime history outages incidents what visitors see",
+    about: "Uptime and outages as visitors see them, with notes on past ones.",
     kind: "page",
   },
   ...SETTINGS.map(([label, page, card, words = "", query], i): JumpTarget => {
@@ -155,6 +167,7 @@ export function ownTargets(own: {
         href: edit("integrations", i.id),
         words: `${service} ${i.type} api key token password credentials rotate change connection`,
         kind: "setting",
+        ...(SERVICE_META[i.type]?.icon ? { icon: SERVICE_META[i.type].icon } : {}),
       };
     }),
     ...own.channels.map((c): JumpTarget => {
@@ -166,6 +179,7 @@ export function ownTargets(own: {
         href: edit("alerts", c.id),
         words: `${type} alert channel notification address token`,
         kind: "setting",
+        channel: true,
       };
     }),
   ];
@@ -203,8 +217,10 @@ function score(t: JumpTarget, words: string[], whole: string): number {
   return total * 3 + (t.kind === "page" ? (named ? 1 : -1) : 0);
 }
 
-// The targets that answer `query`, best first; none for a blank query.
-export function searchJump(query: string, limit = 8, targets: JumpTarget[] = JUMP_TARGETS): JumpTarget[] {
+// Every target that answers `query`, best first; none for a blank query.
+// A list shows the first few and says how many more there are (#875):
+// "api key" listed 6 of 28 integrations as if they were all.
+export function jumpMatches(query: string, targets: JumpTarget[] = JUMP_TARGETS): JumpTarget[] {
   const whole = fold(query);
   if (!whole) return [];
   const words = whole.split(" ");
@@ -213,6 +229,21 @@ export function searchJump(query: string, limit = 8, targets: JumpTarget[] = JUM
     .filter((r) => r.s > 0)
     // Of two that answer equally, the plainer name is the likelier one.
     .sort((a, b) => b.s - a.s || a.t.label.length - b.t.label.length || a.i - b.i)
-    .slice(0, limit)
     .map((r) => r.t);
+}
+
+// The best `limit` of them.
+export function searchJump(query: string, limit = 8, targets: JumpTarget[] = JUMP_TARGETS): JumpTarget[] {
+  return jumpMatches(query, targets).slice(0, limit);
+}
+
+// Why a page answers `query`, when its name doesn't say (#875): what it's
+// for. "sonarr" lists Inbound webhooks, whose name holds no "sonarr", with
+// "Events pushed in by Sonarr, Radarr and Seerr…" under it. A word of the
+// name says it when one typed starts it, and is three letters or more: the
+// "in" of "sonarr in" doesn't make "Inbound" say why it came up.
+export function jumpWhy(t: JumpTarget, query: string): string | undefined {
+  if (!t.about) return undefined;
+  const label = ` ${fold(t.label)}`;
+  return fold(query).split(" ").some((w) => w.length > 2 && label.includes(` ${w}`)) ? undefined : t.about;
 }

@@ -39,6 +39,15 @@ describe("AudiencePicker", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says that nobody chosen means admins only (#972)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(listing), { status: 200 })));
+    const { rerender } = render(<AudiencePicker idPrefix="t" value={undefined} onChange={() => {}} />);
+    await waitFor(() => expect(screen.queryByText("Nobody chosen yet, so only admins will see it.")).not.toBeNull());
+    rerender(<AudiencePicker idPrefix="t" value={{ users: ["sam"] }} onChange={() => {}} />);
+    expect(screen.queryByText(/Nobody chosen/)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("says so when there are no members or groups yet", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ accounts: listing.accounts.slice(0, 1), groups: [] }), { status: 200 })));
     render(<AudiencePicker idPrefix="t" value={undefined} onChange={() => {}} />);

@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import type { AccountView } from "./AccountPage";
+import type { NotificationChoices } from "./NotificationsSection";
+import { readLocalPrefs } from "@/lib/account-prefs-client";
 
 // Your own settings in one place (#638), with the account page's tests
 // (#423, #449, #578, #581) carried over.
@@ -40,6 +42,17 @@ type Options = Partial<AccountView> & {
   visitor?: boolean;
   // The tokens /api/tokens lists.
   tokenList?: { id: string; name: string }[];
+  notifications?: NotificationChoices;
+  // The keys the page-load script found a change made here wasn't kept for.
+  replaced?: string[];
+  // Of those, which of the dashboard's single choices.
+  replacedChoices?: { start?: string | null; mine?: boolean };
+  // The account's copy didn't come with the page, so it doesn't sync.
+  unsynced?: boolean;
+  // How the account answers a send of preferences, if not at once.
+  prefsAnswer?: () => Promise<Response>;
+  // What the account holds, if not what this browser does.
+  accountValues?: Record<string, string>;
 };
 let sent: { url: string; method: string; body: unknown }[];
 
@@ -50,14 +63,18 @@ beforeEach(() => {
   window.matchMedia = ((query: string) =>
     ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.__ccAccountPrefs;
+});
 
-const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Options = {}) => {
+const mount = ({ passkeys = [], section, visitor, tokenList = [], notifications, replaced, replacedChoices, unsynced, prefsAnswer, accountValues, ...over }: Options = {}) => {
   sent = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method && init.method !== "GET") sent.push({ url, method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
+      if (url === "/api/account/prefs" && prefsAnswer && init?.method && init.method !== "GET") return prefsAnswer();
       if (url === "/api/passkeys") {
         return Response.json({ host: "dash.test", passkeys: passkeys.map((p) => ({ ...p, rpId: "dash.test", createdAt: 1, lastUsedAt: null })) });
       }
@@ -86,6 +103,11 @@ const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Opt
     provider: null,
     ...over,
   };
+  // The page-load script's word that this browser holds the account's
+  // copy (#637), so the page syncs.
+  if (!visitor && !unsynced) {
+    window.__ccAccountPrefs = { id: account.id, values: accountValues ?? readLocalPrefs(), state: "ok", ...(replaced ? { replaced: true, replacedKeys: replaced, replacedChoices } : {}) };
+  }
   return render(
     <PrefsProvider
       defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
@@ -100,6 +122,7 @@ const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Opt
         boards={visitor ? [] : BOARDS}
         groups={visitor ? [] : GROUPS}
         widgets={visitor ? [] : WIDGETS}
+        notifications={notifications ?? null}
         theme={{ packs: [], policy: "all" }}
       />
     </PrefsProvider>
@@ -117,6 +140,7 @@ const IDS: Record<string, string> = {
   "Sign-in": "sign-in",
   Sessions: "sessions",
   "API tokens": "tokens",
+  Notifications: "notifications",
 };
 const panel = (title: string) => {
   const el = document.getElementById(`you-panel-${IDS[title]}`) as HTMLElement;
@@ -141,7 +165,7 @@ describe("My account: one page for your own settings (#638)", () => {
     await waitFor(() => expect(tab(/^Sessions/).textContent).toBe("Sessions1 signed in"));
     expect(tab(/^Profile/).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("heading", { name: "Sam", level: 1 })).toBeDefined();
-    screen.getByText("Synced to your account");
+    screen.getByText("Saved to your account");
 
     await user.click(tab(/^Preferences/));
     expect(panel("Preferences").hidden).toBe(false);
@@ -156,6 +180,14 @@ describe("My account: one page for your own settings (#638)", () => {
   it("opens on the section the address names", () => {
     mount({ section: "sessions" });
     expect(panel("Sessions").hidden).toBe(false);
+  });
+
+  it("gives the Look Mode buttons capitalized accessible names matching what is shown", () => {
+    mount({ section: "look" });
+    const look = within(panel("Look"));
+    expect(look.getByRole("button", { name: "System" })).toBeDefined();
+    expect(look.getByRole("button", { name: "Light" })).toBeDefined();
+    expect(look.getByRole("button", { name: "Dark" })).toBeDefined();
   });
 
   // #718: API tokens are for whoever runs the install.
@@ -179,6 +211,27 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(tokens.textContent).toContain("only an admin can make one");
     await within(tokens).findByRole("button", { name: "Revoke" });
     expect(within(tokens).queryByRole("button", { name: "Make token" })).toBeNull();
+  });
+
+  it("leaves the synced preferences' save line off Notifications, which saves on its own", () => {
+    mount({
+      section: "notifications",
+      notifications: {
+        apps: [{ id: "plex", name: "Plex" }],
+        following: [],
+        announcements: false,
+        checks: true,
+        emailOffered: false,
+        email: { address: "", confirmed: false, on: false, pending: false },
+        quiet: { enabled: false, start: "22:00", end: "07:00" },
+        zone: "UTC",
+        ownZone: true,
+      },
+    });
+    const notifications = panel("Notifications");
+    expect(notifications.textContent).toContain("each change is saved as you make it");
+    expect(within(notifications).queryByRole("button", { name: "Save now" })).toBeNull();
+    expect(notifications.textContent).not.toContain("Saved to your account");
   });
 
   it("shows a visitor Settings: the look, preferences and favorites, kept in this browser, and a way to sign in", () => {
@@ -206,14 +259,399 @@ describe("My account: one page for your own settings (#638)", () => {
   // #727: the browser's zone was shown in the field as if it had been typed.
   it("keeps only a chosen time zone in the field", async () => {
     const user = userEvent.setup();
+    // A browser in another zone than the site's (UTC).
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: "Europe/Berlin" };
+    });
     mount({ section: "preferences" });
     const field = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
     expect(field.value).toBe("");
     await waitFor(() => expect(field.placeholder).not.toBe(""));
+    // The browser's own zone, offered by name (#1020: "Keep this browser's"
+    // read as the choice of what this browser keeps).
+    const own = "Use Europe/Berlin";
+    await waitFor(() => within(panel("Preferences")).getByRole("button", { name: own }));
     await user.type(field, "Asia/Tokyo");
     expect(field.value).toBe("Asia/Tokyo");
     expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Asia/Tokyo");
-    expect(within(panel("Preferences")).queryByRole("button", { name: "Keep this browser's" })).toBeNull();
+    expect(within(panel("Preferences")).queryByRole("button", { name: own })).toBeNull();
+    zone.mockRestore();
+  });
+
+  // #1038: "Berlin", typed and not picked, showed in the summary as chosen.
+  // reloadWhenFree.ts: past a minute after its last input, a field holds a
+  // load of the page only while it holds a draft a load would lose.
+  it("marks what's kept as it's typed: a display name once saved, a time zone once it's one, quiet hours", async () => {
+    const user = userEvent.setup();
+    mount({
+      section: "profile",
+      notifications: {
+        apps: [],
+        following: [],
+        announcements: false,
+        checks: true,
+        emailOffered: true,
+        email: { address: "sam@example.com", confirmed: true, on: true, pending: false },
+        quiet: { enabled: true, start: "22:00", end: "07:00" },
+        zone: "UTC",
+        ownZone: true,
+      },
+    });
+    const name = within(panel("Profile")).getByRole("textbox", { name: /^Display name/ });
+    expect(name.getAttribute("data-text-kept")).toBe("true");
+    await user.type(name, "!");
+    // Waiting out its pause, or on its way: a load would lose it.
+    expect(name.getAttribute("data-text-kept")).toBe("false");
+    await waitFor(() => expect(name.getAttribute("data-text-kept")).toBe("true"), { timeout: 3000 });
+    // One the account refused is still to keep.
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "Too long" }, { status: 400 }));
+    await user.type(name, "?");
+    await waitFor(() => within(panel("Profile")).getByText("Too long"), { timeout: 3000 });
+    expect(name.getAttribute("data-text-kept")).toBe("false");
+    await user.click(tab(/^Preferences/));
+    const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
+    await user.type(zone, "Asia/Tok");
+    expect(zone.hasAttribute("data-text-kept")).toBe(false);
+    await user.type(zone, "yo");
+    await waitFor(() => expect(zone.getAttribute("data-text-kept")).toBe("true"));
+    const quiet = document.getElementById("you-panel-notifications")!;
+    for (const label of [/^From/, /^Until/]) expect(within(quiet).getByLabelText(label).getAttribute("data-text-kept")).toBe("true");
+  });
+
+  it("marks a visitor's greeting name kept as it's typed", () => {
+    mount({ section: "preferences", visitor: true });
+    expect(within(panel("Preferences")).getByRole("textbox", { name: "Greeting name" }).getAttribute("data-text-kept")).toBe("true");
+  });
+
+  it("keeps a time zone typed but not picked as a draft, and says which it may mean", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    const field = prefs.getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
+    await user.type(field, "Berlin");
+    expect(field.value).toBe("Berlin");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => prefs.getByText(/"Berlin" isn't a time zone yet: pick one from the list, such as Europe\/Berlin\. Until then, UTC is used\./));
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    expect(tab(/^Preferences/).textContent).not.toContain("Berlin");
+    // A whole zone is chosen.
+    await user.clear(field);
+    await user.type(field, "Europe/Berlin");
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Europe/Berlin");
+    expect(prefs.queryByText(/isn't a time zone yet/)).toBeNull();
+  });
+
+  it("doesn't offer the browser's zone when it's the site's", async () => {
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await waitFor(() => prefs.getByText(/None chosen, so the site's, UTC, is used/));
+    expect(prefs.queryByRole("button", { name: /^Use UTC/ })).toBeNull();
+  });
+
+  // #1020: signed in, an account's look and settings follow it to this
+  // browser, unless this browser keeps its own.
+  it("lets this browser keep its own settings instead of the account's, and follow it again", async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    localStorage.setItem("ctrlcenter:account", "sam");
+    localStorage.setItem("ctrlcenter:visitor", JSON.stringify({ "ctrlcenter:theme": "light" }));
+    const { unmount } = mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    expect(prefs.getByRole("button", { name: "Follow my account" }).getAttribute("aria-pressed")).toBe("true");
+    prefs.getByText(/as on every device you sign in on/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved to your account · follows you to every device");
+    screen.getByText("Saved to your account");
+
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's own" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBe("sam");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:account")).toBe("sam");
+
+    // After the reload: this browser keeps its own, and says so.
+    unmount();
+    reload.mockClear();
+    mount({ section: "preferences" });
+    const own = within(panel("Preferences"));
+    await waitFor(() => expect(own.getByRole("button", { name: "Use this browser's own" }).getAttribute("aria-pressed")).toBe("true"));
+    // Focus comes back to the choice, not the top of the page.
+    await waitFor(() => expect(document.activeElement).toBe(own.getByRole("button", { name: "Use this browser's own" })));
+    own.getByText(/What you change here stays here/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved in this browser only · it keeps its own settings");
+    screen.getByText("This browser's own settings");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    expect(own.queryByRole("button", { name: "Save now" })).toBeNull();
+    // The dashboard still follows the account.
+    within(document.getElementById("you-panel-dashboard")!).getByText("Saved to your account · follows you to every device");
+    await user.click(own.getByRole("button", { name: "Follow my account" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Follow my account" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+  });
+
+  // #1031: an account held to Sign-in opened there after the switch, where
+  // the choice wasn't shown, and focus started at the top of the page.
+  it("opens on the choice after a switch, though the account would open on Sign-in", async () => {
+    sessionStorage.setItem("ctrlcenter:switched-here", "account");
+    mount({ section: "preferences", mustChangePassword: true });
+    await waitFor(() => expect(panel("Preferences").hidden).toBe(false));
+    expect(panel("Sign-in").hidden).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(within(panel("Preferences")).getByRole("button", { name: "Follow my account" })));
+    expect(sessionStorage.getItem("ctrlcenter:switched-here")).toBeNull();
+  });
+
+  it("opens on Sign-in for an account held there, without a switch", () => {
+    mount({ section: "preferences", mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+  });
+
+  // The switch loads the page again; offline, that was the browser's error page.
+  it("leaves this browser as it is when switching offline", async () => {
+    const user = userEvent.setup();
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    localStorage.setItem("ctrlcenter:account", "sam");
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    prefs.getByText(/so nothing changed/);
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+    onLine.mockRestore();
+  });
+
+  // #1022: it said "Saved to your account" whatever happened.
+  it("says when a change couldn't be saved to the account", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const bar = within(document.getElementById("you-panel-preferences")!);
+    bar.getByText("Saved to your account · follows you to every device");
+    screen.getByText("Saved to your account");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    // On its way, the badge says so too.
+    await waitFor(() => screen.getByText("Saving…"));
+    // Naming where the change is (#1043), and beside it in the list.
+    await waitFor(() => bar.getByText(/Not saved to your account yet: a change to Preferences, kept in this browser/), { timeout: 3000 });
+    screen.getByText("Not saved to your account yet");
+    expect(tab(/^Preferences/).textContent).toContain(", a change not saved to your account yet");
+    // In one piece of text with the summary, not a part of its own, which
+    // a browser read with a space before its comma.
+    expect(within(tab(/^Preferences/)).getByText(/^\S.*, a change not saved to your account yet$/).className).toContain("sr-only");
+    expect(tab(/^Look/).textContent).not.toContain("not saved");
+    // Offline, that's said plainly, not as a fault.
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
+    await user.clear(zone);
+    await user.type(zone, "Europe/Berlin");
+    await waitFor(() => bar.getByText("You're offline: a change to Preferences is kept in this browser, and sent when you're back"), {
+      timeout: 3000,
+    });
+    screen.getByText("Offline · kept here for now");
+    onLine.mockRestore();
+  });
+
+  // The try-out of #1043: the line stood over the page whatever it said,
+  // see-through, 106px over a phone's bottom bar and over half of Make my
+  // board; and Save now said nothing when the account answered an error.
+  it("stays in sight only while there's something to see, opaque, and says when Save now couldn't save", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const line = () => within(document.getElementById("you-panel-preferences")!).getByRole("status").parentElement!;
+    // In step: at the section's foot, covering nothing.
+    expect(line().className).not.toMatch(/\bsticky\b/);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    await waitFor(() => within(line()).getByText(/Not saved to your account yet: a change to Preferences/), { timeout: 3000 });
+    // Waiting: in sight as the page scrolls, and nothing shows through it.
+    expect(line().className).toMatch(/\bsticky\b/);
+    expect(line().className).toContain("glass-card-solid");
+    expect(line().className).not.toMatch(/backdrop-blur|_88%/);
+    // Its words wrap evenly.
+    expect(within(line()).getByRole("status").className).toContain("text-balance");
+    // Save now, while the account answers with an error, says so.
+    await user.click(within(line()).getByRole("button", { name: "Save now" }));
+    await waitFor(() =>
+      expect(within(line()).getByRole("status").textContent).toBe(
+        "Couldn't save just now: a change to Preferences is kept in this browser, and sent when it can be"
+      )
+    );
+    // Once it's saved, a moment's word, and back to the foot.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    await user.click(within(line()).getByRole("button", { name: "Save now" }));
+    await waitFor(() => expect(within(line()).getByRole("status").textContent).toBe("Saved to your account just now"));
+    expect(line().className).toMatch(/\bsticky\b/);
+    await waitFor(() => expect(line().className).not.toMatch(/\bsticky\b/), { timeout: 6000 });
+    expect(within(line()).getByRole("status").textContent).toBe("Saved to your account · follows you to every device");
+  }, 15_000);
+
+  // A re-review of the try-out's fixes: the band painted the design's
+  // texture across its own height, so Aero's gloss and Frost's sheen made a
+  // stripe of their own on it, and the card's fill at full strength.
+  it("paints the stuck line opaque, with the card's fill at its opacity and no texture of its own", async () => {
+    const fs = await import("node:fs/promises");
+    const css = await fs.readFile(`${process.cwd()}/app/globals.css`, "utf8");
+    const band = css.match(/\.glass-card-solid \{([^}]*)\}/)?.[1] ?? "";
+    expect(band).toContain("background-color: var(--background)");
+    expect(band).toContain("var(--surface-under)");
+    expect(band).toContain("calc(100% * var(--fill-share))");
+    expect(band).not.toContain("--surface-bg-image");
+    // A design whose texture a band can take gives it: Console's scanlines,
+    // Gradient's end; none by default.
+    expect(band).toContain("var(--surface-band-image)");
+    const token = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--surface-band-image: ([^;]*);`))?.[1];
+    expect(token(":root")).toBe("none");
+    expect(token("\\.design-console")).toBe("var(--surface-bg-image)");
+    expect(token("\\.design-gradient")).toContain("var(--accent-to)");
+  });
+
+  // WCAG 2.4.11: on Your dashboard, 14 of 53 Tab stops ended partly under
+  // the line, and 6 entirely.
+  it("keeps what the keyboard reaches clear of the line while it's in sight", async () => {
+    const user = userEvent.setup();
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { height: this.hidden || this.closest("[hidden]") ? 0 : 60 } as DOMRect;
+    });
+    mount({ section: "preferences" });
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe("68px"), { timeout: 3000 });
+    // Saved, the line goes back to the section's foot, and so does the room kept for it.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe(""), { timeout: 6000 });
+    rect.mockRestore();
+  }, 15_000);
+
+  it("says it's signed out when the session ended elsewhere, not that it'll send", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const bar = within(document.getElementById("you-panel-preferences")!);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Unauthorized" }, { status: 401 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    await waitFor(() => expect(bar.getByRole("status").textContent).toBe("Not saved: you've been signed out here. Sign in again, and it's sent"), {
+      timeout: 3000,
+    });
+    expect(bar.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe("/login");
+    screen.getByText("Signed out");
+  });
+
+  // The try-out: Density set offline on a desktop 3.5 s after a phone set it
+  // stayed the phone's, as the phone's reached the account first, but the
+  // page said "a newer change from another device was kept".
+  it("names what another device changed while a change made here waited, without calling it newer", async () => {
+    mount({ section: "look", replaced: ["ctrlcenter:density"] });
+    const bar = within(document.getElementById("you-panel-look")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept a change to Density from another device, saved while the one made here waited"
+      )
+    );
+    screen.getByText("Another device's change was kept");
+    expect(document.body.textContent).not.toMatch(/newer/);
+  });
+
+  // A review of the try-out's fixes: with a change on its way, the line
+  // said "Saved to your account · …" and Save now was held.
+  it("says a change is on its way, and what wasn't kept with it, until it's saved", async () => {
+    let answered: (r: Response) => void = () => {};
+    localStorage.setItem("ctrlcenter:motion", "reduce");
+    localStorage.setItem("ctrlcenter:prefs-pending", JSON.stringify({ id: "sam", keys: ["ctrlcenter:motion"], base: { "ctrlcenter:motion": "theme" }, at: {} }));
+    // Motion changed here, still to go as the page loads.
+    mount({ section: "look", replaced: ["ctrlcenter:density"], accountValues: { "ctrlcenter:motion": "theme" }, prefsAnswer: () => new Promise((r) => (answered = r)) });
+    const bar = within(document.getElementById("you-panel-look")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Saving to your account… · your account kept a change to Density from another device, saved while the one made here waited"
+      )
+    );
+    expect(bar.getByRole("button", { name: "Save now" }).getAttribute("aria-disabled")).toBe("false");
+    answered(Response.json({ ok: true }));
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept a change to Density from another device, saved while the one made here waited"
+      )
+    );
+  });
+
+  // The second try-out: Motion still showed "As themed" pressed right above
+  // the line saying the account kept another device's, for a minute and
+  // more, as the page waits to load again till nobody's using it.
+  it("offers to show what the account kept at once while the page waits to load again", async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    mount({
+      section: "look",
+      // The phone left Motion as themed.
+      prefsAnswer: async () => Response.json({ ok: true, conflicts: { "ctrlcenter:motion": null }, changed: {} }),
+    });
+    const bar = within(document.getElementById("you-panel-look")!);
+    expect(bar.queryByRole("button", { name: "Show it now" })).toBeNull();
+    await user.click(bar.getByRole("button", { name: "Reduced" }));
+    await waitFor(
+      () => expect(bar.getByRole("status").textContent).toBe("Your account kept a change to Motion from another device, saved while the one made here waited"),
+      { timeout: 3000 }
+    );
+    // Pressed just now, the page waits to load again; the person needn't.
+    expect(reload).not.toHaveBeenCalled();
+    // But not over something typed and not saved yet, without asking.
+    const draft = document.createElement("textarea");
+    document.body.append(draft);
+    await user.type(draft, "half a note");
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Load the page anyway?" });
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(reload).not.toHaveBeenCalled();
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Load the page anyway?" })).getByRole("button", { name: "Load the page" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    draft.remove();
+    // With nothing typed to lose, at once.
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the parts of the page when several changes weren't kept, and says what it can when it can't name one", async () => {
+    mount({ section: "dashboard", replaced: ["ctrlcenter:accent", "ctrlcenter:dashboard", "ctrlcenter:motion", "ctrlcenter:design"] });
+    const bar = within(document.getElementById("you-panel-dashboard")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited"
+      )
+    );
+  });
+
+  // The second try-out: "a change to your dashboard" said nothing of which.
+  it("names a start board or My board another device's choice was kept over, and the start board kept", async () => {
+    const { unmount } = mount({ section: "dashboard", replaced: ["ctrlcenter:dashboard"], replacedChoices: { start: "media" } });
+    const bar = within(document.getElementById("you-panel-dashboard")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept a change to your start board (Media) from another device, saved while the one made here waited"
+      )
+    );
+    unmount();
+    mount({ section: "dashboard", replaced: ["ctrlcenter:dashboard"], replacedChoices: { start: "media", mine: true } });
+    const both = within(document.getElementById("you-panel-dashboard")!);
+    await waitFor(() =>
+      expect(both.getByRole("status").textContent).toBe(
+        "Your account kept changes to your start board (Media) and My board from another device, saved while the ones made here waited"
+      )
+    );
+  });
+
+  it("says a change from another device was kept where the load couldn't say which", async () => {
+    mount({ section: "look", replaced: [] });
+    const bar = within(document.getElementById("you-panel-look")!);
+    await waitFor(() =>
+      expect(bar.getByRole("status").textContent).toBe(
+        "Your account kept a change from another device, saved while the one made here waited"
+      )
+    );
   });
 
   it("orders, unpins and adds favorites", async () => {
@@ -232,6 +670,36 @@ describe("My account: one page for your own settings (#638)", () => {
     await user.selectOptions(dash.getByRole("combobox", { name: "App to add to your favorites" }), "Wiki");
     await user.click(dash.getByRole("button", { name: "Add" }));
     expect(names()).toEqual(["NAS", "Wiki"]);
+  });
+
+  // #1056: an app pinned on another device as it was hidden here was listed
+  // under Favorites and under Hidden.
+  it("leaves an app hidden from the dashboard out of its favorites, and doesn't offer it to add", () => {
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas"]));
+    localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: [] }));
+    mount({ section: "dashboard" });
+    const dash = within(panel("Your dashboard"));
+    expect(within(dash.getByRole("list", { name: "Your favorites" })).getAllByRole("listitem").map((li) => li.querySelector(".font-medium")!.textContent)).toEqual([
+      "Plex",
+    ]);
+    const add = dash.getByRole("combobox", { name: "App to add to your favorites" });
+    expect(within(add).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose an app", "Wiki"]);
+    within(dash.getByRole("list", { name: "Hidden from your dashboard" })).getByText("NAS");
+    expect(tab(/^Your dashboard/).textContent).toBe("Your dashboard1 favorite · 1 hidden");
+  });
+
+  // As the Help says: the pin stays, out of sight, and the app is a
+  // favorite again once it's shown.
+  it("brings a pinned app that was hidden back among the favorites once it's shown", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas"]));
+    localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: [] }));
+    mount({ section: "dashboard" });
+    const dash = within(panel("Your dashboard"));
+    const names = () => within(dash.getByRole("list", { name: "Your favorites" })).getAllByRole("listitem").map((li) => li.querySelector(".font-medium")!.textContent);
+    expect(names()).toEqual(["Plex"]);
+    await user.click(dash.getByRole("button", { name: "Show NAS" }));
+    expect(names()).toEqual(["Plex", "NAS"]);
   });
 
   it("chooses a start board, and shows again what was hidden (#643)", async () => {
@@ -293,20 +761,49 @@ describe("My account: one page for your own settings (#638)", () => {
     dash.getByRole("button", { name: "Make my board" });
   });
 
-  it("sends My board to the account even when the page isn't syncing, and says when it couldn't (#654)", async () => {
+  it("sends My board to the account, and leaves a change that waits to the save line (#654, #1058)", async () => {
     const user = userEvent.setup();
     mount({ section: "dashboard" });
     const dash = within(panel("Your dashboard"));
-    // The page isn't syncing (no account copy came with it): the key goes
-    // on its own.
     await user.click(dash.getByRole("button", { name: "Make my board" }));
     expect(sent.at(-1)).toMatchObject({ url: "/api/account/prefs", method: "PATCH", body: { values: { "ctrlcenter:dashboard": expect.stringContaining('"mine":[]') } } });
     expect(dash.queryByRole("alert")).toBeNull();
-    // The account can't be reached: it says so.
+    // The account can't be reached: it's sent again with the rest, and the
+    // save line says so. The try-out found a second red line under the row
+    // saying the same in more alarming words.
     vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "down" }, { status: 503 }));
     await user.selectOptions(dash.getByRole("combobox", { name: "Widget to add to My board" }), "Media");
     await user.click(dash.getAllByRole("button", { name: "Add" }).at(-1)!);
-    expect(dash.getByRole("alert").textContent).toBe("Couldn't save that to your account. Try again in a moment.");
+    await waitFor(() =>
+      expect(dash.getByRole("status").textContent).toBe("Not saved to your account yet: a change to your dashboard, kept in this browser, and sent when it can be")
+    );
+    expect(dash.queryByRole("alert")).toBeNull();
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true }));
+    const saveNow = within(document.getElementById("you-panel-dashboard")!).getByRole("button", { name: "Save now" });
+    // Offered while a change waits, and held once it's sent (#1049).
+    expect(saveNow.getAttribute("aria-disabled")).toBe("false");
+    await user.click(saveNow);
+    await waitFor(() => expect(saveNow.getAttribute("aria-disabled")).toBe("true"));
+  });
+
+  it("sends My board on its own when the page isn't syncing, and says when it couldn't (#654)", async () => {
+    const user = userEvent.setup();
+    mount({ section: "dashboard", unsynced: true });
+    const dash = within(panel("Your dashboard"));
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "down" }, { status: 503 }));
+    await user.click(dash.getByRole("button", { name: "Make my board" }));
+    // Nothing sends it again from this page: the row says so.
+    await waitFor(() => expect(dash.getByRole("alert").textContent).toBe("Couldn't save that to your account. Try again in a moment."));
+  });
+
+  it("gives a favorite's description two lines on a phone (#984)", () => {
+    // 44px buttons take the row's width; a one-line cut left "Movies and s…".
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    mount({ section: "preferences" });
+    const favorites = within(panel("Favorites"));
+    const subtitle = favorites.getByText("Movies");
+    expect(subtitle.className).toContain("line-clamp-2");
+    expect(subtitle.className).not.toContain("truncate");
   });
 
   it("offers a visitor no My board, start board or hidden list", () => {
@@ -315,6 +812,9 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(favorites.queryByRole("button", { name: "Make my board" })).toBeNull();
     expect(favorites.queryByRole("combobox", { name: "Start board" })).toBeNull();
     expect(favorites.queryByText("Hidden")).toBeNull();
+    // Its section is Favorites, so its row isn't Favorites again (#1066).
+    expect(favorites.getByRole("group", { name: "Pinned apps" })).toBeTruthy();
+    expect(favorites.queryByRole("group", { name: "Favorites" })).toBeNull();
   });
 
   it("sends a new account on to its welcome once a required second factor is set up (#644)", () => {
@@ -381,6 +881,23 @@ describe("My account: sign-in (#449, #578)", () => {
     expect(screen.getByText("ADMIN_PASSWORD")).toBeDefined();
   });
 
+  // #909: after "Password changed" the section still spoke of
+  // ADMIN_PASSWORD, or of a password set for you, until a reload.
+  it("updates in place once a password is set", async () => {
+    const user = userEvent.setup();
+    mount({ section: "sign-in", envPassword: true, mustChangePassword: true });
+    const signIn = within(panel("Sign-in"));
+    signIn.getByText(/was set for you/);
+    await user.click(signIn.getByRole("button", { name: "Set a password" }));
+    await user.type(screen.getByLabelText("Current password"), "from-the-env-file");
+    await user.type(screen.getByLabelText("New password (min 12 characters)"), "my-own-password-1");
+    await user.type(screen.getByLabelText("Confirm new password"), "my-own-password-1");
+    await user.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(signIn.queryByText(/environment variable for now/)).toBeNull());
+    expect(signIn.queryByText(/was set for you/)).toBeNull();
+    signIn.getByRole("button", { name: "Change password" });
+  });
+
   it("welcomes someone who just chose a password from an invite, and nudges them to a second factor (#579)", () => {
     const { unmount } = mount({ welcome: true });
     expect(screen.getByText(/Your password is set, and you're signed in\. Add an authenticator app below/)).toBeDefined();
@@ -410,7 +927,8 @@ describe("My account: the profile (#581)", () => {
     await user.clear(name);
     await user.type(name, "Sam Patel");
     await waitFor(() => expect(sent.at(-1)).toEqual({ url: "/api/account", method: "PATCH", body: { name: "Sam Patel" } }), { timeout: 2000 });
-    await profile.findByText("Saved");
+    // In the words the other sections use (#1052).
+    await profile.findByText("Saved to your account · follows you to every device");
   });
 
   it("saves at once with Save now", async () => {
@@ -424,5 +942,79 @@ describe("My account: the profile (#581)", () => {
     await waitFor(() => expect(sent.filter((s) => s.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam!" } }]), {
       timeout: 300,
     });
+  });
+});
+
+// #1052: offline, the name said "Couldn't save — Failed to fetch" beside a
+// badge saying "Saved to your account", and was never sent.
+describe("My account: a display name that can't reach the account", () => {
+  const online = (on: boolean) => Object.defineProperty(window.navigator, "onLine", { value: on, configurable: true });
+  afterEach(() => online(true));
+
+  // The page's fetch, with /api/account out of reach while `down`.
+  const cutOff = () => {
+    const state = { down: true };
+    const pageFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/account" && state.down) throw new TypeError("Failed to fetch");
+        return pageFetch(url, init);
+      })
+    );
+    return state;
+  };
+
+  it("says it's offline in plain words, keeps the name, and sends it once back", async () => {
+    const user = userEvent.setup();
+    mount({ name: "Sam" });
+    const net = cutOff();
+    online(false);
+    const profile = within(panel("Profile"));
+    await user.type(profile.getByRole("textbox", { name: /^Display name/ }), " P");
+    await profile.findByText("You're offline: kept in this browser, and sent when you're back", undefined, { timeout: 2000 });
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    // The badge by the name says so too, where it said "Saved to your account".
+    await screen.findByText("Offline · kept here for now");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:pending-name:sam")!)).toEqual({ name: "Sam P", from: "Sam" });
+
+    net.down = false;
+    online(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account").at(-1)?.body).toEqual({ name: "Sam P" }));
+    await profile.findByText("Saved to your account · follows you to every device");
+    await screen.findByText("Saved to your account");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+  });
+
+  // #1074: on its way, the badge still said "Saved to your account".
+  it("says Saving… on the badge while a name is on its way", async () => {
+    const user = userEvent.setup();
+    mount({ name: "Sam" });
+    screen.getByText("Saved to your account");
+    await user.type(within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }), " P");
+    await screen.findByText("Saving…");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account").at(-1)?.body).toEqual({ name: "Sam P" }), { timeout: 2000 });
+    await screen.findByText("Saved to your account");
+  });
+
+  it("sends a name left unsent when the page opens again", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Sam" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Sam P");
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam P" } }]), {
+      timeout: 2000,
+    });
+  });
+
+  it("drops a name left unsent once the account's name has changed since", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Samantha" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Samantha");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sent.filter((r) => r.url === "/api/account")).toEqual([]);
   });
 });

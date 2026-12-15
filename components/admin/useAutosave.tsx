@@ -1,8 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
+
+// For data-text-kept (components/prefs/reloadWhenFree.ts): what's typed in
+// fields an autosave saves is kept once it's saved, so a load of the page to
+// show another device's change loses nothing; not while it's waiting out its
+// pause, on its way, or refused.
+export const keptOnceSaved = (status: SaveState): "true" | "false" => (status === "idle" || status === "saved" ? "true" : "false");
+
+// The settings sections whose every field the page's autosave saves as it's
+// typed: kept once saved, as above. Laid out as if it weren't there.
+export function SavedAsTyped({ status, children }: { status: SaveState; children: ReactNode }) {
+  return (
+    <div data-text-kept={keptOnceSaved(status)} className="contents">
+      {children}
+    </div>
+  );
+}
 
 // Passed to `save` when the hook flushes a still-debouncing edit as the
 // component or page goes away. Fetch-based savers should forward `keepalive`

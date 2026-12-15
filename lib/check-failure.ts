@@ -16,6 +16,34 @@ export const DNS_NAME_REASONS = {
   invalid: "Not a name to look up",
 } as const;
 
+// Why a ping failed (#781), beside "Name not found" and "No reply in Ns":
+// there's no ping to run, or the container may not ping (#875 gives each
+// its next step).
+export const PING_REASONS = {
+  missing: "No ping command here",
+  notAllowed: "Ping isn't allowed here (NET_RAW)",
+} as const;
+
+// Why a push check is down (#873): its job hasn't called since CtrlCenter
+// started (or ever), or its last call is older than its interval and a
+// minute.
+export const PUSH_REASONS = {
+  none: "No ping yet",
+  late: "Ping overdue",
+} as const;
+
+// Why a keyword or JSON check is down although it got the code it expected
+// (#1071): what it read wasn't what it looks for. Only these say so beside
+// an HTTP code, so the admin's words put them before it. The keyword and
+// the query themselves stay out, as every reason's words do.
+export const CONTENT_REASONS = {
+  keyword: "Keyword not found",
+  jsonNoMatch: "The JSON query didn't match",
+  notJson: "The answer isn't JSON",
+  badQuery: "The JSON query isn't valid",
+  tooLarge: "The page is too large to search",
+} as const;
+
 // A name that didn't resolve, or a DNS server that didn't answer: the app's
 // page then points to the documentation on split-horizon DNS.
 export const DNS_REASONS: ReadonlySet<string> = new Set(["Name not found", "DNS server didn't answer"]);
@@ -79,6 +107,13 @@ export function failureReason(e: unknown, timeoutMs?: number): string | null {
     if (code.startsWith("ERR_SSL_") || code.startsWith("ERR_TLS_")) return "TLS handshake failed";
   }
   return null;
+}
+
+// Whether a text is one of the reasons above (#916): an integration that
+// can't be reached says why with them, as an app's check does.
+const REASONS = new Set([...Object.values(BY_CODE), "Timed out", "Port not allowed for HTTP", "TLS handshake failed"]);
+export function isFailureReason(text: string): boolean {
+  return REASONS.has(text) || /^Timed out after \d+s$/.test(text);
 }
 
 // A reason inside a sentence: "Name not found" → "name not found", while

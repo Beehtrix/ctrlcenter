@@ -18,7 +18,8 @@ const RETIRED: { name: string; now: string; issue: number; patterns: RegExp[] }[
     name: "Checks",
     now: "Monitors",
     issue: 678,
-    patterns: [/→ Checks\b/, /\bOpen Checks\b/, /\bthe Checks page\b/i],
+    // "Switched on under Checks" was missed (#874).
+    patterns: [/→ Checks\b/, /\bOpen Checks\b/, /\bthe Checks page\b/i, /\b(?:[Uu]nder|[Oo]n|[Ff]rom|[Ii]n) Checks(?=[.,;:)"'<`]|\s*$)/m],
   },
 ];
 
@@ -88,6 +89,7 @@ describe("retired page names", () => {
     expect(hits('where: "You → Sign-in"')).toBe(true);
     expect(hits("with the switches in Admin → Checks")).toBe(true);
     expect(hits('link: "Open Checks"')).toBe(true);
+    expect(hits('status: "Status checks are set up per app, and switched on under Checks.",')).toBe(true);
     expect(hits("<Link href={href}>Open You</Link>")).toBe(true);
     expect(hits("turn it on from your account page first")).toBe(true);
     expect(OLD_ADDRESS.test('href="/you?section=sign-in"')).toBe(true);

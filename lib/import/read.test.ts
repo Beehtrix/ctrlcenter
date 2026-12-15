@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import * as YAML from "js-yaml";
 import { MAX_GROUPS } from "../schema/groups";
 import { readImport, type Existing } from "./read";
-import { MAX_IMPORT_BOOKMARKS } from "./types";
+import { MAX_IMPORT_BOOKMARKS, MAX_IMPORT_CHANNELS, MAX_IMPORT_INTEGRATIONS } from "./types";
 
 // What readImport does across the readers (#657): telling channels apart,
 // keeping within the config's limits, and one file's trouble staying its own.
@@ -64,7 +64,53 @@ describe("readImport (#657)", () => {
     }));
     const p = readImport(files, { icons: null }, nothing);
     expect(p.bookmarks).toHaveLength(MAX_IMPORT_BOOKMARKS);
-    expect(p.skipped).toContainEqual({ what: "1000 more bookmarks", why: `One import brings in ${MAX_IMPORT_BOOKMARKS} at most.` });
+    // Each file fits on its own (#1073).
+    expect(p.skipped).toContainEqual({
+      what: "1000 more bookmarks",
+      why: `One import brings in ${MAX_IMPORT_BOOKMARKS.toLocaleString("en-US")} at most, the first read: to bring in the rest, import the files one at a time.`,
+    });
+  });
+
+  // #1073: "read them from a file of their own" can't be done with a backup.
+  it("says how to bring in the rest as each file allows", () => {
+    const pushover = (n: number) => Array.from({ length: n }, (_, i) => ({ type: "pushover", pushoverapptoken: "app", pushoveruserkey: `u${i}` }));
+    const backup = readImport([{ name: "kuma.json", text: kuma(pushover(MAX_IMPORT_CHANNELS + 2)) }], { icons: null }, nothing);
+    expect(backup.channels).toHaveLength(MAX_IMPORT_CHANNELS);
+    expect(backup.skipped).toEqual([
+      {
+        what: "2 more alert channels",
+        why: `One import brings in ${MAX_IMPORT_CHANNELS} at most, the first in the backup: to bring in the rest, add them by hand, or remove some from Uptime Kuma and import a new backup.`,
+      },
+    ]);
+    // A file of text can be cut.
+    const hosts = (n: number) => Array.from({ length: n }, (_, i) => `host${i}:\n  host: 10.0.0.${i}\n  port: 2375\n`).join("");
+    const docker = readImport([{ name: "docker.yaml", text: hosts(MAX_IMPORT_INTEGRATIONS + 1) }], { icons: null }, nothing);
+    expect(docker.skipped).toEqual([
+      {
+        what: "1 more integration",
+        why: `One import brings in ${MAX_IMPORT_INTEGRATIONS} at most, the first in the file: to bring in the rest, copy them into a file of their own and import that next.`,
+      },
+    ]);
+    // So can a browser's, which no browser exports in parts.
+    const browser = readImport([{ name: "b.html", text: html(1001) }], { icons: null }, nothing);
+    expect(browser.skipped).toEqual([
+      { what: "1 more bookmark", why: "One import brings in 1,000 at most, the first in the file: to bring in the rest, copy them into a file of their own and import that next." },
+    ]);
+    // With another file, both.
+    const both = readImport(
+      [
+        { name: "docker.yaml", text: hosts(MAX_IMPORT_INTEGRATIONS + 1) },
+        { name: "services.yaml", text: "- Media:\n    - Sonarr:\n        href: http://sonarr.lan\n        widget:\n          type: sonarr\n          url: http://sonarr:8989\n" },
+      ],
+      { icons: null },
+      nothing
+    );
+    expect(both.skipped).toEqual([
+      {
+        what: "2 more integrations",
+        why: `One import brings in ${MAX_IMPORT_INTEGRATIONS} at most, the first read: to bring in the rest, import the files one at a time, and for those past the first ${MAX_IMPORT_INTEGRATIONS} in docker.yaml, copy them into a file of their own and import that next.`,
+      },
+    ]);
   });
 
   it("keeps the groups it adds within the config's, the rest under one, saying so", () => {
@@ -138,5 +184,49 @@ describe("readImport: what's here already", () => {
       "There's nothing in it to bring in: it's empty, or only comments.",
       "There's nothing in it to bring in: it's empty, or only comments.",
     ]);
+  });
+});
+
+// #900, #874: a file that breaks says where, rather than "not JSON, YAML or
+// a bookmark file".
+describe("readImport: a file that can't be read as it stands", () => {
+  const errorOf = (text: string) => readImport([{ name: "f", text }], { icons: null }, nothing).files[0].error;
+
+  it("says a JSON file that ends too soon may have been cut off", () => {
+    const full = kuma([]);
+    expect(errorOf(full.slice(0, full.length - 5))).toBe("It's JSON, but it ends too soon: it may have been cut off.");
+    expect(errorOf('{"monitorList": [{"name": "Pl')).toBe("It's JSON, but it ends too soon: it may have been cut off.");
+  });
+
+  it("says which line of a JSON file breaks, and how", () => {
+    expect(errorOf('{\n  "monitorList": [\n    {"id": 1} {"id": 2}\n  ]\n}')).toBe(
+      "It's JSON, but line 3 can't be read: expected ',' or ']' after array element."
+    );
+  });
+
+  // Only a file its name or look says is JSON or YAML is called broken
+  // JSON or YAML; anything else is neither.
+  it("calls a file that's neither neither", () => {
+    const errorOfFile = (name: string, text: string) => readImport([{ name, text }], { icons: null }, nothing).files[0].error;
+    const neither = "It isn't JSON, YAML or a bookmark file.";
+    expect(errorOfFile("manual.pdf", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    expect(errorOfFile("settings.ini", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    // Two objects one after the other: the line from the message, and no
+    // position left in the sentence.
+    expect(errorOfFile("two.json", '{"a":1}\n{"b":2}\n')).toBe("It's JSON, but line 2 can't be read: unexpected non-whitespace character.");
+  });
+
+  it("counts lines as the file does, a blank first line too", () => {
+    expect(errorOf("\n\nkey: value\n  other: : x\n")).toMatch(/^It's YAML, but line 4 can't be read: /);
+  });
+});
+
+// #874: an empty backup said nothing but "Nothing picked".
+describe("readImport: a file with nothing in it to bring in", () => {
+  it("says so under the file", () => {
+    const p = readImport([{ name: "backup.json", text: kuma([]) }], { icons: null }, nothing);
+    expect(p.files).toEqual([{ name: "backup.json", as: "Uptime Kuma backup", notes: ["There's nothing in it to bring in."] }]);
   });
 });

@@ -23,8 +23,10 @@ const ACTIONS_FRESH_MS = 30_000;
 // Enter, and a destructive one only on a second Enter.
 // `refocus` brings the field back once an action is done: a "Confirm it's
 // you" dialog takes the focus, which closes the results, and with them the
-// action's outcome (#656).
-export function useSiteSearchState(index: SearchIndex, done: () => void, refocus?: () => void) {
+// action's outcome (#656). `done` closes the search once a result is gone
+// to; one opened in a new tab leaves this one where it was, the keyboard
+// with it, which `done` is told (#794).
+export function useSiteSearchState(index: SearchIndex, done: (r: SearchResult) => void, refocus?: () => void) {
   const router = useRouter();
   const navigate = useSiteNavigate();
   const [query, setQueryState] = useState("");
@@ -128,7 +130,7 @@ export function useSiteSearchState(index: SearchIndex, done: () => void, refocus
       return;
     }
     setQuery("");
-    done();
+    done(r);
     if (r.newTab) window.open(r.href, "_blank", "noopener,noreferrer");
     else if (navigate) {
       if (navigate(r.href, r.card)) router.push(r.href);
@@ -190,9 +192,20 @@ export function ResultsList({
   confirming?: string | null;
   notice?: SearchNotice | null;
 }) {
+  // The keyboard stays in the field and the arrows move the active result
+  // (aria-activedescendant), so the list brings it into sight itself: one
+  // past the bottom was chosen out of view.
+  const activeId = activeResult ? optionId(id, activeResult) : null;
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
   return (
     // A result is picked with a press; the field keeps its focus till then.
-    <div onMouseDown={(e) => e.preventDefault()} className={className}>
+    // The listbox is what scrolls, not this box around it: it's the
+    // field's popup, which a screen reader and axe know is reached from the
+    // field (scrollable-region-focusable), where a box around it scrolling
+    // reads as content the keyboard can't reach.
+    <div onMouseDown={(e) => e.preventDefault()} className={`flex flex-col ${className}`}>
       {/* What an action did (#546), said where the eye is, outside the
           list, which holds results alone. */}
       <p
@@ -201,12 +214,14 @@ export function ResultsList({
       >
         {notice?.text ?? ""}
       </p>
-      <div id={id} role="listbox" aria-label="Results">
+      <div id={id} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto">
       {groups.length === 0 ? (
         <p className="px-3 py-4 text-sm text-ink-60">Nothing here matches.</p>
       ) : (
         groups.map((g) => (
-          <div key={g.name} role="group" aria-label={g.name}>
+          // How many matched past those listed (#875), said to a screen
+          // reader by the group's name.
+          <div key={g.name} role="group" aria-label={g.more ? `${g.name}, ${g.more} more not listed` : g.name}>
             <div className={GROUP} aria-hidden>
               {g.name}
             </div>
@@ -224,17 +239,35 @@ export function ResultsList({
                   className={`${ITEM} cursor-pointer ${on ? CURRENT : ""}`}
                 >
                   <span className={ITEM_ICON} aria-hidden>
-                    {r.kind === "app" || r.kind === "bookmark" ? (
+                    {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
                       <Icon icon={r.icon ?? ""} name={r.label} size={20} />
                     ) : (
                       <Glyph
                         name={
-                          r.kind === "board" ? "board" : r.kind === "web" ? "search" : r.kind === "action" ? "action" : r.kind === "setting" ? "admin" : "link"
+                          r.kind === "board"
+                            ? "board"
+                            : r.kind === "web"
+                              ? "search"
+                              : r.kind === "action"
+                                ? "action"
+                                : r.kind === "setting"
+                                  ? r.channel
+                                    ? "bell"
+                                    : "admin"
+                                  : "link"
                         }
                       />
                     )}
                   </span>
-                  <span className="min-w-0 truncate">{asking ? `${r.label}?` : r.label}</span>
+                  {r.why ? (
+                    // Why it was found, when its name doesn't say (#875).
+                    <span className="min-w-0 py-1.5">
+                      <span className="block truncate">{asking ? `${r.label}?` : r.label}</span>
+                      <span className="line-clamp-2 text-[0.8125rem] text-ink-55">{r.why}</span>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 truncate">{asking ? `${r.label}?` : r.label}</span>
+                  )}
                   {/* "Press": Enter, or a tap on a phone. */}
                   {asking ? (
                     <span className="ml-auto shrink-0 pl-3 text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
@@ -245,6 +278,11 @@ export function ResultsList({
                 </div>
               );
             })}
+            {g.more ? (
+              <p aria-hidden className="px-3 pt-0.5 pb-1.5 text-[0.8125rem] text-ink-55">
+                {g.more} more. Type more to narrow it down.
+              </p>
+            ) : null}
           </div>
         ))
       )}

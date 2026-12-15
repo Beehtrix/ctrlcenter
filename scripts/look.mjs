@@ -132,7 +132,7 @@ async function main() {
           colorScheme: scheme,
           timezoneId: instance.timeZone ?? "UTC",
         });
-        await stubThirdParty(context);
+        await stubThirdParty(context, instance.timeZone ?? "UTC");
         if (account) {
           const res = await context.request.post(`${instance.base}/api/login`, {
             data: { username: account.username, password: account.password },

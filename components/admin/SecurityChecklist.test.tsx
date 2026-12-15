@@ -14,7 +14,16 @@ describe("SecurityChecklist", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
-          rows: [row("https", "HTTPS"), row("proxy", "Reverse proxy"), row("secret", "Session secret"), row("totp", "Two-factor authentication"), row("credentials", "Stored credentials"), row("unknown", "Something new")],
+          rows: [
+            row("https", "HTTPS"),
+            row("proxy", "Reverse proxy"),
+            row("secret", "Session secret"),
+            row("totp", "Two-factor authentication"),
+            row("credentials", "Stored credentials"),
+            row("unknown", "Something new"),
+            // Where it leads is the row's own (#915).
+            { ...row("everyone", "Signed-out visitors"), href: "/admin/bookmarks" },
+          ],
         })
       )
     );
@@ -30,6 +39,7 @@ describe("SecurityChecklist", () => {
     expect(secret.getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("link", { name: "Two-factor authentication" }).getAttribute("href")).toBe("/account?section=sign-in");
     expect(screen.getByRole("link", { name: "Stored credentials" }).getAttribute("href")).toBe("/admin/security#settings-card-stored-credentials");
+    expect(screen.getByRole("link", { name: "Signed-out visitors" }).getAttribute("href")).toBe("/admin/bookmarks");
     // A row it doesn't know stays plain text.
     expect(screen.queryByRole("link", { name: "Something new" })).toBeNull();
     screen.getByText("Something new");
@@ -71,6 +81,113 @@ describe("SecurityChecklist's old copies", () => {
     const call = fetchMock.mock.calls.find(([url]) => url === "/api/security/old-copies")!;
     expect(call[1]?.method).toBe("POST");
     expect(JSON.parse(String(call[1]?.body))).toEqual({ file: "config.v2.bak.yaml" });
+  });
+});
+
+// #960: a copy's name wasn't a link, where the other rows' are, and its
+// question didn't say which copy it was.
+describe("SecurityChecklist's old copies' rows", () => {
+  it("lead to how to go back to the copy, and say which it is before it's deleted", async () => {
+    const rows = [
+      { id: "copy:config.v2.bak.yaml", level: "warn", title: "config.v2.bak.yaml holds credentials in plain text", detail: "", file: "config.v2.bak.yaml" },
+      { id: "copy:config.yaml.bak", level: "warn", title: "config.yaml.bak holds credentials in plain text", detail: "", file: "config.yaml.bak", fileFrom: "import" },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ rows })));
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const v2 = await screen.findByRole("link", { name: /^config\.v2\.bak\.yaml holds/ });
+    expect(v2.getAttribute("href")).toBe("https://boostctrl.github.io/ctrlcenter/start/upgrading/#from-2x-to-30");
+    const bak = screen.getByRole("link", { name: /^config\.yaml\.bak holds/ });
+    expect(bak.getAttribute("href")).toBe("https://boostctrl.github.io/ctrlcenter/reference/files/#go-back-to-an-old-copy");
+    expect(bak.getAttribute("target")).toBe("_blank");
+    // Each row's id, for the Overview to land on.
+    expect(bak.closest("li")?.id).toBe("checklist-row-copy-config-yaml-bak");
+    fireEvent.click(screen.getByRole("button", { name: "Delete config.yaml.bak" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("from before the last import, kept to go back to");
+  });
+
+  // Every one a 2.x copy: the row led to going back to config.yaml.bak.
+  it("leads a row of 2.x copies alone to going back to 2.x", async () => {
+    const rows = [
+      { id: "copies", level: "warn", title: "2 old copies of the config hold credentials in plain text", detail: "", files: [
+        { name: "config.v2.bak.2026-01-02.yaml", detail: "" },
+        { name: "config.v2.bak.yaml", detail: "" },
+      ] },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ rows })));
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const title = await screen.findByRole("link", { name: /^2 old copies of the config/ });
+    expect(title.getAttribute("href")).toBe("https://boostctrl.github.io/ctrlcenter/start/upgrading/#from-2x-to-30");
+  });
+
+  // A copy kept before a save that couldn't keep what wasn't read was said
+  // to be an import's.
+  it("says a copy was kept before a save, where that was noted", async () => {
+    const rows = [
+      { id: "copies", level: "warn", title: "2 old copies of the config hold credentials in plain text", detail: "", files: [
+        { name: "config.yaml.bak", from: "save", detail: "" },
+        { name: "config.v2.bak.yaml", detail: "" },
+      ] },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ rows })));
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Delete config.yaml.bak" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(
+      "from before the last save that left out what CtrlCenter couldn't read in it, kept to go back to"
+    );
+  });
+
+  it("puts several in one row, a line and a Delete each", async () => {
+    const copies = {
+      id: "copies",
+      level: "warn",
+      title: "2 old copies of the config hold credentials in plain text",
+      detail: "Encrypting the stored credentials covers config.yaml alone.",
+      files: [
+        { name: "config.v2.bak.yaml", detail: "The 2.x config, kept on 2026-01-03 from the upgrade to 3.0 to go back to: 12 stored credentials in plain text." },
+        { name: "config.yaml.bak", from: "upgrade", detail: "Kept on 2026-12-01 from before an upgrade rewrote it in a newer format: 1 stored credential in plain text." },
+      ],
+    };
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+      url === "/api/security/old-copies" ? Response.json({ ok: true }) : Response.json({ rows: [copies] })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <SecurityChecklist version={0} />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    const title = await screen.findByRole("link", { name: /^2 old copies of the config/ });
+    expect(title.getAttribute("href")).toBe("https://boostctrl.github.io/ctrlcenter/reference/files/#go-back-to-an-old-copy");
+    expect(title.closest("li")?.id).toBe("checklist-row-copies");
+    expect(screen.getByRole("link", { name: /^config\.v2\.bak\.yaml/ }).getAttribute("href")).toBe("https://boostctrl.github.io/ctrlcenter/start/upgrading/#from-2x-to-30");
+    screen.getByText(/^Kept on 2026-12-01 from before an upgrade/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete config.yaml.bak" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("from before the last upgrade that rewrote it");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === "/api/security/old-copies")).toBe(true));
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/security/old-copies")!;
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ file: "config.yaml.bak" });
   });
 });
 

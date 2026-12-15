@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { integrationDoc } from "@/lib/docs-site";
 import type { MonitorSnapshot } from "@/lib/monitor";
-import { SECRET_PLACEHOLDER } from "@/lib/schema";
+import { SECRET_PLACEHOLDER, type Integration } from "@/lib/schema";
 import {
   GUARDS_NOTHING,
   SERVICE_META,
   alertAfterMinutes,
   guardedBy,
   integrationLabels,
+  keepNumberedNames,
   servicesByGroup,
   type ServiceId,
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
+import { serviceTrouble } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
 import { settingsCardId } from "@/lib/nav";
@@ -31,6 +33,7 @@ import Complication from "@/components/monitor/Complication";
 import { tileContent } from "@/components/monitor/glances";
 import { worthALook } from "@/components/monitor/trouble";
 import { LiveDot } from "@/components/monitor/kit";
+import { useRovingFocus } from "@/components/useRovingFocus";
 import { sinceLabel } from "@/components/monitor/state";
 import { useAdmin } from "../AdminContext";
 import { useConfirm } from "../Confirm";
@@ -43,7 +46,7 @@ import { Hint, NumberRow, SelectField, TextField, ToggleRow, fieldLabelClasses }
 import { reorder } from "../useReorder";
 import InPlaceEditor, { type EditorSection } from "../editor/InPlaceEditor";
 import { useItemEditor } from "../editor/useItemEditor";
-import type { Target } from "../editor/editorMachine";
+import { NOT_ADDED, type Target } from "../editor/editorMachine";
 import {
   asStored,
   blankIntegration,
@@ -86,6 +89,7 @@ function SecretField({
   stored,
   hint,
   onChange,
+  ref,
 }: {
   label: string;
   value: string;
@@ -93,10 +97,12 @@ function SecretField({
   stored: boolean;
   hint?: string;
   onChange: (value: string) => void;
+  ref?: Ref<HTMLInputElement>;
 }) {
   const kept = value === SECRET_PLACEHOLDER;
   return (
     <TextField
+      ref={ref}
       label={label}
       // An environment reference is a name, not a secret: it reads as typed.
       type={isEnvReference(value) ? "text" : "password"}
@@ -108,6 +114,62 @@ function SecretField({
     />
   );
 }
+
+// The credentials a save may change, the ones a service can turn down.
+type SecretKey = "apiKey" | "password";
+const SECRET_KEYS: SecretKey[] = ["apiKey", "password"];
+// One typed in, as opposed to the stored one standing behind its
+// placeholder, nothing, or an environment variable's name.
+const typedIn = (v: string) => v !== "" && v !== SECRET_PLACEHOLDER && !isEnvReference(v);
+
+// What the form calls a credential: a key, or a password (as a key some
+// services call one).
+const secretWord = (type: ServiceId, field: SecretKey) =>
+  field === "apiKey" && !/password/i.test(SERVICE_META[type].keyLabel ?? "") ? "key" : "password";
+
+// What the service said of the sign-in a save would store (#975): it took
+// it, it turned it down (in its words, "Invalid API key"), or it couldn't
+// be reached. Null when the check couldn't run, or the service's trouble
+// was another: none of which says the key is wrong. Only a refusal stops a
+// save; the rest is for what Connect says once it's added (#1083).
+type SignIn = { answer: "taken" } | { answer: "refused"; error: string } | { answer: "unreachable" } | null;
+async function askSignIn(i: Integration): Promise<SignIn> {
+  try {
+    const res = await fetch("/api/monitor/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        service: i.type,
+        integration: i.id,
+        url: i.url,
+        username: i.username,
+        password: i.password,
+        apiKey: i.apiKey,
+        allowInsecureTls: i.allowInsecureTls,
+      }),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: unknown } | null;
+    if (body?.ok === true) return { answer: "taken" };
+    if (body?.ok !== false || typeof body.error !== "string") return null;
+    const trouble = serviceTrouble(body.error);
+    return trouble === "refused" ? { answer: "refused", error: body.error } : trouble === "unreachable" ? { answer: "unreachable" } : null;
+  } catch {
+    return null;
+  }
+}
+const refusalOf = (s: SignIn) => (s?.answer === "refused" ? s.error : null);
+
+// A refusal as the footer and the question about leaving say it: "It
+// refused the new key (Invalid API key)." The question leads with the
+// service's name ("Sonarr has changes that can't be saved."), and named it
+// again here (#975's try-out).
+const refusedLine = (type: ServiceId, field: SecretKey, error: string, isNew: boolean) =>
+  `It refused the ${isNew ? "" : "new "}${secretWord(type, field)} (${error.replace(/\.$/, "")}).`;
+
+// Which service a check asked, and as whom (#1083): a refusal stands for
+// that sign-in alone.
+const askedOf = (d: Pick<Integration, "type" | "url" | "username">) => JSON.stringify([d.type, d.url.trim(), d.username]);
 
 // A service found on a server (#543) whose integration the admin chose to
 // set up: its type, address and name, to start a new one from.
@@ -195,6 +257,48 @@ export default function IntegrationsManager({
     .flatMap((g) => g.types)
     .filter((t) => !integrations.some((i) => i.type === t));
 
+  // A key or password the service turned down (#975): typed over the one
+  // stored, which autosave used to replace at once, so a typo took the
+  // integration down. It isn't stored; the editor says so, loudly, and
+  // offers the one before back. `sent` is what each integration's last
+  // save sent of its credentials, so one already taken isn't checked again,
+  // and `accepted` one the admin chose to save all the same. A new one,
+  // filled in by hand, is asked the same before it's added (#1083), under
+  // its draft's blank id. A refusal is said while the form still asks the
+  // same service with it, as whom it asked, and isn't asked again then:
+  // each ask is another failed sign-in, and qBittorrent shuts an address
+  // out after five. Kept in a ref too, for a save that runs before the next
+  // render (the page going away).
+  type Refusal = { id: string; field: SecretKey; value: string; error: string; asked: string };
+  const [refused, setRefusedState] = useState<Refusal | null>(null);
+  const refusedRef = useRef<Refusal | null>(null);
+  const setRefused = (next: Refusal | null | ((r: Refusal | null) => Refusal | null)) => {
+    refusedRef.current = typeof next === "function" ? next(refusedRef.current) : next;
+    setRefusedState(refusedRef.current);
+  };
+  // What the service already said of this sign-in, if it turned it down.
+  const knownRefusal = (id: string, field: SecretKey, i: Integration) => {
+    const r = refusedRef.current;
+    return r && r.id === id && r.field === field && r.value === i[field] && r.asked === askedOf(i) ? r.error : null;
+  };
+  // Whether the page is still here to say a refusal: a save can finish
+  // after it's gone (Back to another page).
+  const present = useRef(true);
+  useEffect(() => {
+    present.current = true;
+    return () => {
+      present.current = false;
+    };
+  }, []);
+  const sent = useRef<Record<string, Partial<Record<SecretKey, string>>>>({});
+  const accepted = useRef<{ id: string; field: SecretKey; value: string } | null>(null);
+  const secretInput = useRef<HTMLInputElement>(null);
+  // Once a new one is added, what was said of it is done with.
+  const forgetNew = () => {
+    setRefused((r) => (r?.id === "" ? null : r));
+    if (accepted.current?.id === "") accepted.current = null;
+  };
+
   const editor = useItemEditor<IntegrationDraft>({
     basePath: "/admin/integrations",
     initialEdit,
@@ -207,30 +311,87 @@ export default function IntegrationsManager({
       return integrations.find((i) => i.id === target.id) ?? null;
     },
     stored: integrationPayload,
+    // Another service chosen, with nothing typed: still a blank form.
+    untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
     save: async (id, d, opts) => {
-      const next = integrationPayload(d);
+      let next = integrationPayload(d);
+      const field = SECRET_KEYS.find((k) => typedIn(next[k]) && next[k] !== sent.current[id]?.[k]);
+      const taken = (k: SecretKey) => accepted.current?.id === id && accepted.current.field === k && accepted.current.value === next[k];
+      if (field && !taken(field)) {
+        // Leaving the page, with no time to ask the service, one not asked
+        // about yet is saved as typed.
+        const error = knownRefusal(id, field, next) ?? (opts?.keepalive ? null : refusalOf(await askSignIn(next)));
+        if (error) {
+          if (opts?.leaving || !present.current) {
+            // The editor is gone and can't say so: the key before stays in
+            // use, and the rest is saved, a rename not lost with it.
+            next = { ...next, [field]: integrations.find((i) => i.id === id)?.[field] ?? "" };
+          } else {
+            setRefused({ id, field, value: next[field], error, asked: askedOf(next) });
+            throw new Error(refusedLine(d.type, field, error, false));
+          }
+        }
+      }
       await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
-      adoptIntegrations((list) => list.map((i) => (i.id === id ? asStored(next) : i)));
+      sent.current[id] = { apiKey: next.apiKey, password: next.password };
+      setRefused((r) => (r?.id === id ? null : r));
+      // Another of its type named for it ("Audiobookshelf 2") keeps that
+      // name when this rename would renumber it (#916). The server stores
+      // it so, from what it holds; this copy follows suit.
+      adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(next) : i))));
       void refresh();
     },
     add: async (d) => {
+      const typed = integrationPayload(d);
+      const name = typed.name || SERVICE_META[d.type].label;
+      // What the service said, for what's said once it's added (#1083):
+      // "connected" only of one that answered. Nothing, when it wasn't
+      // asked (no key typed, or an environment variable's name).
+      let said: string | null = null;
       // One started from a service found (#543) is kept only once it
       // answers: its address was guessed, and its key is what's typed.
       if (checkFirst.current) {
         const problem = await connectionProblem(d);
         if (problem) throw new Error(problem);
+        said = `${name} connected`;
+      } else {
+        // One filled in by hand is asked about its key or password as a
+        // changed one is (#1083): one the service turns down isn't added
+        // unless the admin says so, and one that can't be reached yet is.
+        const field = SECRET_KEYS.find((k) => typedIn(typed[k]));
+        const taken = accepted.current?.id === d.id && accepted.current.field === field && accepted.current.value === typed[field];
+        if (field && taken) {
+          // Added anyway: only one it turned down is offered to be.
+          said = `${name} added, but it refused the ${secretWord(d.type, field)}`;
+        } else if (field) {
+          const known = knownRefusal(d.id, field, typed);
+          const heard = known ? null : await askSignIn(typed);
+          const error = known ?? refusalOf(heard);
+          if (error) {
+            setRefused({ id: d.id, field, value: typed[field], error, asked: askedOf(d) });
+            // The keyboard to the field, the alert under it, as with a key
+            // changed on one already added (#975): Connect, pressed, was
+            // held off while the service was asked, and the focus fell to
+            // the page, its next Tab past the form to the deck.
+            secretInput.current?.focus();
+            throw new Error(refusedLine(d.type, field, error, true));
+          }
+          said =
+            heard?.answer === "taken" ? `${name} connected` : heard?.answer === "unreachable" ? `${name} added; it can't be reached yet` : null;
+        }
       }
       const id = newIntegrationId(
         d.type,
         integrations.map((i) => i.id),
         newThemeId().slice(0, 6)
       );
-      const next = { ...integrationPayload(d), id };
+      const next = { ...typed, id };
       await saveIntegrations({ upsert: [next] });
+      forgetNew();
       adoptIntegrations((list) => [...list, asStored(next)]);
       void refresh();
-      toast(`${next.name || SERVICE_META[next.type].label} connected`);
+      toast(said ?? `${name} added`);
       return { id };
     },
   });
@@ -309,26 +470,37 @@ export default function IntegrationsManager({
     };
   });
   const problems = cards.filter((c) => c.problem).length;
-  const [view, setView] = useState<"all" | "problems">("all");
+  // Every card, the red and amber ones, or the ones a deck total adds up
+  // (#797), under that total's name.
+  type View = "all" | "problems" | { label: string; ids: readonly string[] };
+  const [view, setView] = useState<View>("all");
+  const inView = (c: (typeof cards)[number]) =>
+    view === "all" ? true : view === "problems" ? c.problem : view.ids.includes(c.integration.id);
   // Opened at ?show=problems, from the Overview's rows (#936): Problems on.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, from the address it opened at
     if (new URLSearchParams(window.location.search).get("show") === "problems") setView("problems");
   }, []);
   // The deck's "and N more" (#936): the Problems filter, and the reader
-  // taken to it, keyboard focus and all.
+  // taken to it, keyboard focus and all. A total of several does the same
+  // with the cards it adds up (#797).
   const cardsHeading = useRef<HTMLHeadingElement>(null);
-  const showProblems = () => {
-    setView("problems");
+  const showView = (next: View) => {
+    setView(next);
     setPinned(null);
     requestAnimationFrame(() => {
       cardsHeading.current?.closest("section")?.scrollIntoView({ block: "start" });
       cardsHeading.current?.focus({ preventScroll: true });
     });
   };
+  // One Tab stop for All, Problems and a total's chip, on the one shown,
+  // and the arrows within them (#1087), as ChipGroup's.
+  const viewRove = useRovingFocus();
+  const showProblems = () => showView("problems");
+  const showSums = (label: string, ids: readonly string[]) => showView({ label, ids });
   // The card last opened stays whatever the view (rule 5 of #585).
   const [pinned, setPinned] = useState<string | null>(null);
-  const shown = cards.filter((c) => view === "all" || c.problem || c.integration.id === openId || c.integration.id === pinned);
+  const shown = cards.filter((c) => inView(c) || c.integration.id === openId || c.integration.id === pinned);
   // The snapshot as the deck reads it: the integrations there are now, in
   // the cards' order.
   const live = ordered.flatMap((i) => byId.get(i.id) ?? []);
@@ -426,6 +598,12 @@ export default function IntegrationsManager({
       (draft.type === "sonarr" || draft.type === "radarr") && inbound.enabled && inbound[draft.type].enabled;
     const place = ordered.findIndex((i) => i.id === draft.id);
     const swap = (by: number) => void move(place, place + by);
+    // The key or password the service turned down, while it's still the
+    // one in the field (#975), and what was stored before it. A new one's
+    // (#1083) too. Either while the form asks the same service with it.
+    const turnedDown =
+      refused?.id === draft.id && draft[refused.field] === refused.value && refused.asked === askedOf(draft) ? refused : null;
+    const before = turnedDown && !isNew ? (stored?.[turnedDown.field] ?? "") : "";
 
     const sections: EditorSection[] = [
       {
@@ -444,12 +622,17 @@ export default function IntegrationsManager({
               >
                 {servicesByGroup().map(({ group, types }) => (
                   <optgroup key={group} label={group}>
-                    {types.map((t) => (
-                      <option key={t} value={t}>
-                        {SERVICE_META[t].label}
-                        {integrations.some((i) => i.type === t) ? " (another)" : ""}
-                      </option>
-                    ))}
+                    {types.map((t) => {
+                      // How many are connected already: "(another)" on
+                      // each, with every one connected, said nothing (#916).
+                      const n = integrations.filter((i) => i.type === t).length;
+                      return (
+                        <option key={t} value={t}>
+                          {SERVICE_META[t].label}
+                          {n > 0 ? ` (${n} connected)` : ""}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 ))}
               </SelectField>
@@ -477,7 +660,7 @@ export default function IntegrationsManager({
               >
                 How to connect {meta.label}
               </Link>{" "}
-              says where to find its address and key.
+              says where to find its {meta.credentials === "apiKey" ? "address and key" : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
             </Hint>
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
@@ -510,6 +693,7 @@ export default function IntegrationsManager({
                   onChange={(e) => set({ ...draft, username: e.target.value })}
                 />
                 <SecretField
+                  ref={secretInput}
                   label="Password"
                   value={draft.password}
                   stored={stored?.password === SECRET_PLACEHOLDER}
@@ -543,6 +727,7 @@ export default function IntegrationsManager({
               // The key and the user it belongs to (TrueNAS, #230).
               <div className="grid gap-4 @[520px]:grid-cols-2">
                 <SecretField
+                  ref={secretInput}
                   label={meta.keyLabel ?? "API key"}
                   value={draft.apiKey}
                   stored={stored?.apiKey === SECRET_PLACEHOLDER}
@@ -562,6 +747,7 @@ export default function IntegrationsManager({
               </div>
             ) : (
               <SecretField
+                ref={secretInput}
                 label={meta.keyLabel ?? "API key"}
                 value={draft.apiKey}
                 stored={stored?.apiKey === SECRET_PLACEHOLDER}
@@ -596,6 +782,60 @@ export default function IntegrationsManager({
                 onChange={(allowInsecureTls) => set({ ...draft, allowInsecureTls })}
               />
             )}
+            {turnedDown && (
+              // Said where the key was typed, and at once (#975): the
+              // footer's "Couldn't save" was easy to miss beside it. A new
+              // one's the same (#1083), with "Couldn't add".
+              <div role="alert" className="rounded-lg border border-status-down/30 bg-status-down/10 px-3 py-2.5 text-sm text-ink-90">
+                <p className="[overflow-wrap:anywhere]">
+                  <strong className="font-semibold">
+                    {label} refused the {isNew ? "" : "new "}
+                    {secretWord(draft.type, turnedDown.field)}
+                  </strong>
+                  : {turnedDown.error.replace(/\.$/, "")}.{" "}
+                  {isNew ? (
+                    NOT_ADDED
+                  ) : (
+                    <>
+                      It isn&apos;t saved
+                      {before !== "" ? `, so ${label} is still read with the ${secretWord(draft.type, turnedDown.field)} before` : ""}.
+                    </>
+                  )}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {before !== "" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        set({ ...draft, [turnedDown.field]: before });
+                        secretInput.current?.focus();
+                      }}
+                      className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
+                    >
+                      Put back the {secretWord(draft.type, turnedDown.field)} before
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      accepted.current = { id: draft.id, field: turnedDown.field, value: turnedDown.value };
+                      // Once added, the editor closes and the new card
+                      // takes the keyboard; once saved, the alert goes,
+                      // so the field takes it.
+                      if (isNew) {
+                        void editor.addNow();
+                        return;
+                      }
+                      editor.saveNow();
+                      secretInput.current?.focus();
+                    }}
+                    className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
+                  >
+                    {isNew ? "Add it anyway" : "Save it anyway"}
+                  </button>
+                </div>
+              </div>
+            )}
             <IntegrationTest
               service={draft.type}
               integration={draft.id}
@@ -609,8 +849,9 @@ export default function IntegrationsManager({
               <Hint>
                 A {meta.credentials === "apiKey" && !/password/i.test(meta.keyLabel ?? "") ? "key" : "password"} is stored
                 encrypted and never shown again{isNew ? "" : "; leave the field blank to keep the one saved"}. Any field can name an environment variable instead: write{" "}
-                <code>{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that variable for the
-                container.
+                {/* A long name breaks where it must: on a phone it ran off the editor's edge (#916). */}
+                <code className="[overflow-wrap:anywhere]">{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that
+                variable for the container.
                 {legacy && <> The {legacy} variable, if set, wins over this field.</>}
               </Hint>
             )}
@@ -618,7 +859,24 @@ export default function IntegrationsManager({
         ),
       },
     ];
-    if (meta.alertConditions) {
+    if (!meta.alertConditions) {
+      // Nothing of its own to alert on: an Alerts tab that says so, where
+      // there was none and nothing said why (#916).
+      sections.push({
+        id: "alerts",
+        label: "Alerts",
+        summary: "None to set",
+        content: (
+          <Hint>
+            {meta.label} reports nothing here to alert on. To hear when it can&apos;t be reached, give it an{" "}
+            <Link href="/admin/apps" className="underline underline-offset-2 hover:text-ink-80">
+              app
+            </Link>{" "}
+            whose uptime check watches the same address.
+          </Hint>
+        ),
+      });
+    } else {
       sections.push({
         id: "alerts",
         label: "Alerts",
@@ -678,7 +936,8 @@ export default function IntegrationsManager({
     }
     sections.push({
       id: "dashboard",
-      label: "Page and tile",
+      // A lighter integration has no page, only a tile (#916).
+      label: meta.lite ? "Tile" : "Page and tile",
       summary: summaries.dashboard,
       content: (
         <>
@@ -700,7 +959,8 @@ export default function IntegrationsManager({
                   ? "Off by default: its page stays read-only. When on, admins can act on this service from its page. Every action is logged."
                   : (
                       <>
-                        Needs two-factor authentication: turn it on under{" "}
+                        Needs two-factor authentication on the founding account, <strong>admin</strong>: signed in as it, turn it on
+                        under{" "}
                         <Link href="/account?section=sign-in" className="underline underline-offset-2 hover:text-fg">
                           My account → Sign-in
                         </Link>{" "}
@@ -777,6 +1037,8 @@ export default function IntegrationsManager({
                 <LiveDot
                   state={content.state === "stale" ? "stale" : content.state === "live" ? "live" : "unreachable"}
                   warn={!!entry && worthALook(entry, now)}
+                  // Red as its card's dot is (#936).
+                  alert={content.alert === true}
                 />
               )}
               <span className="truncate">
@@ -819,23 +1081,31 @@ export default function IntegrationsManager({
         )}
         <span className="flex-1" />
         {cards.length > 0 && (
-          <div role="group" aria-label="Show" className="flex gap-1">
+          <div role="group" aria-label="Show" {...viewRove.props} className="flex flex-wrap gap-1">
+            {viewRove.hint}
             {(
               [
-                ["all", `All ${cards.length}`],
-                ["problems", `Problems ${problems}`],
+                ["all", "all", `All ${cards.length}`],
+                ["problems", "problems", `Problems ${problems}`],
+                // The ones a deck total adds up, while they're shown (#797).
+                ...(typeof view === "object"
+                  ? [["sums", view, `${view.label} ${cards.filter((c) => view.ids.includes(c.integration.id)).length}`] as const]
+                  : []),
               ] as const
-            ).map(([id, text]) => (
+            ).map(([id, to, text]) => (
               <button
                 key={id}
                 type="button"
-                aria-pressed={view === id}
+                data-rove-item
+                aria-pressed={view === to}
                 onClick={() => {
-                  setView(id);
+                  setView(to);
                   setPinned(null);
                 }}
+                // Drawn as chosen as it's said to be: a total's chip is its
+                // view, not its key, and was drawn as not chosen.
                 className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                  view === id ? "border-fg/25 bg-fg/10 font-medium text-fg" : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
+                  view === to ? "border-fg/25 bg-fg/10 font-medium text-fg" : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
                 }`}
               >
                 {text}
@@ -848,8 +1118,14 @@ export default function IntegrationsManager({
         </button>
       </div>
 
+      {/* A new one's form under the button that opened it: Connect a
+          service's here, not under every card, some 2,500px down on a full
+          page (#881); a suggestion's (+ Portainer) under the cards, where
+          it was pressed. */}
+      {target?.kind === "new" && !target.at && editorNode}
+
       <div data-steps-aside>
-        <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} />
+        <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} onShowSums={showSums} />
       </div>
 
       {/* The cards, up to three across (the admin's own width allows no
@@ -859,11 +1135,11 @@ export default function IntegrationsManager({
           sits under that row, whatever the column count. */}
       <section aria-labelledby="integration-cards" className="@container scroll-mt-20">
         <h2 id="integration-cards" ref={cardsHeading} tabIndex={-1} className="sr-only outline-none">
-          {view === "problems" ? "Problems" : "Services"}
+          {view === "problems" ? "Problems" : view === "all" ? "Services" : view.label}
         </h2>
         {cards.length > 0 && shown.length === 0 && (
           <p className="rounded-[var(--surface-radius)] border border-dashed border-fg/15 px-5 py-6 text-sm text-ink-60">
-            Nothing needs attention.
+            {view === "problems" ? "Nothing needs attention." : "None of these is connected now."}
           </p>
         )}
         <div ref={gridRef} className="grid grid-flow-row-dense grid-cols-1 gap-3 @[40rem]:grid-cols-2 @[60rem]:grid-cols-3">
@@ -943,8 +1219,9 @@ export default function IntegrationsManager({
               </Fragment>
             );
           })}
-          {/* A new service's editor opens at the end, where its card will be. */}
-          {target?.kind === "new" && <div className="col-span-full">{editorNode}</div>}
+          {/* A suggestion's new service opens at the end, where its card
+              will be, near the suggestion pressed. */}
+          {target?.kind === "new" && target.at && <div className="col-span-full">{editorNode}</div>}
         </div>
         {drag && dragged && (
           <DragGhost

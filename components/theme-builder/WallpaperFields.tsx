@@ -13,7 +13,7 @@ import {
 } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup } from "../ChipGroup";
-import { OptionCard } from "./OptionCard";
+import { OptionCard, OptionGrid } from "./OptionCard";
 
 // The wallpaper controls (#333), shared by the theme builder's Scene tab, the
 // admin pack editor and Settings → General. In the order a choice is made: a
@@ -141,11 +141,7 @@ export function WallpaperFields({
         <span id={`${idPrefix}-bundled`} className={`block ${labelClass}`}>
           Pattern
         </span>
-        <div
-          role="group"
-          aria-labelledby={`${idPrefix}-bundled`}
-          className="grid grid-cols-2 gap-2 @2xs:grid-cols-3 @2xl:grid-cols-6"
-        >
+        <OptionGrid labelledBy={`${idPrefix}-bundled`} className="grid grid-cols-2 gap-2 @2xs:grid-cols-3 @2xl:grid-cols-6">
           <OptionCard
             selected={!value}
             onClick={pickNone}
@@ -176,7 +172,7 @@ export function WallpaperFields({
               />
             </OptionCard>
           ))}
-        </div>
+        </OptionGrid>
       </div>
       <div className={compact ? "space-y-1" : "space-y-1 sm:col-span-2"}>
         <label htmlFor={srcId} className={labelClass}>
@@ -197,6 +193,11 @@ export function WallpaperFields({
             }}
             placeholder="https://…"
             spellCheck={false}
+            // What's in the box goes in on leaving it, and only if it's an
+            // image's address: till then it's a draft a load of the page
+            // would lose, inside settings that save themselves
+            // (reloadWhenFree.ts).
+            data-text-kept={src.trim() !== ownSrc(value) ? "false" : undefined}
             aria-invalid={srcError ? true : undefined}
             aria-describedby={srcError ? `${srcId}-error` : `${srcId}-desc`}
             className="accent-focus min-w-0 flex-1 rounded-lg border border-fg/10 bg-fg/5 px-2.5 py-1.5 text-xs text-fg outline-none transition-colors placeholder:text-ink-40"

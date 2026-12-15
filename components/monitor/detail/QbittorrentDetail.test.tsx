@@ -1,0 +1,149 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { QbittorrentDetail as QbittorrentDetailData, QbittorrentTorrent } from "@/lib/services/qbittorrent";
+import { MonitorIntegrationContext, MonitorLabelContext } from "../actions";
+import QbittorrentDetail from "./QbittorrentDetail";
+
+// qBittorrent's page (#513), as a phone shows it (#870).
+
+const torrent = (name: string, over: Partial<QbittorrentTorrent> = {}): QbittorrentTorrent => ({
+  hash: name.padEnd(40, "0").replace(/[^0-9a-f]/g, "a").slice(0, 40),
+  name,
+  state: "downloading",
+  progress: 0.4,
+  ratio: 0,
+  downSpeed: 0,
+  upSpeed: 0,
+  size: 1e9,
+  eta: null,
+  category: "",
+  tracker: "",
+  seeds: 0,
+  peers: 0,
+  addedAt: null,
+  ...over,
+});
+
+const data: QbittorrentDetailData = {
+  downSpeed: 0,
+  upSpeed: 0,
+  counts: { total: 4, downloading: 2, seeding: 0, paused: 0, errored: 1, stalled: 1 },
+  session: { sessionDown: 0, sessionUp: 0, allTimeDown: 0, allTimeUp: 0, ratio: null, freeSpace: null, connection: "connected" },
+  torrents: [
+    torrent("Dune.Part.Two.2024.2160p.UHD.BluRay"),
+    torrent("Severance.S02E07.1080p"),
+    torrent("The.Long.Chronicles.S01", { state: "stalled" }),
+    torrent("linuxmint-22.1-cinnamon-64bit.iso", { state: "error" }),
+  ],
+};
+
+const mount = (actionsAllowed = true) =>
+  render(
+    <MonitorIntegrationContext.Provider value="qbittorrent">
+      <MonitorLabelContext.Provider value="Seedbox">
+        <QbittorrentDetail data={data} actionsAllowed={actionsAllowed} />
+      </MonitorLabelContext.Provider>
+    </MonitorIntegrationContext.Provider>
+  );
+
+describe("QbittorrentDetail on a phone (#870)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("calls errored torrents amber, and says so first", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount();
+    // The stat, not the list's heading.
+    const count = screen.getAllByText("Torrents").find((el) => el.tagName === "SPAN")!.parentElement!;
+    // Amber as the deck and the Overview call it, not red.
+    expect(count.querySelector(".text-status-warning")).not.toBeNull();
+    expect(count.querySelector(".text-status-down")).toBeNull();
+    expect(count.textContent).toContain("1 errored · 1 stalled · 2 downloading · 0 seeding");
+  });
+
+  it("breaks a long name between its parts", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount();
+    const name = screen.getByTitle("Dune.Part.Two.2024.2160p.UHD.BluRay");
+    expect(name.textContent).toBe("Dune.Part.Two.2024.2160p.UHD.BluRay");
+    expect(name.querySelectorAll("wbr")).toHaveLength(6);
+  });
+
+  it("puts a row's buttons under its bar when there isn't room for both", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount();
+    const recheck = screen.getByRole("button", { name: "Recheck linuxmint-22.1-cinnamon-64bit.iso" });
+    expect(recheck.className).toContain("min-h-11");
+    const below = recheck.closest("span")!.parentElement!;
+    expect(below.className).toContain("flex-wrap");
+  });
+});
+
+// #869: a recheck qBittorrent refused read "HTTP 404" under the list's
+// heading, unannounced, and the focus fell to the page.
+describe("a refused action", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says in its row what didn't happen, to a screen reader too, and keeps the focus there", async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/api/monitor/action" ? new Promise<Response>((r) => (answer = r)) : Promise.resolve(Response.json({}))
+      )
+    );
+    mount();
+    const recheck = screen.getByRole("button", { name: "Recheck linuxmint-22.1-cinnamon-64bit.iso" });
+    await user.click(recheck);
+    // Under way: marked so, and still holding the focus.
+    expect(recheck.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(recheck);
+    answer(Response.json({ error: "HTTP 404" }, { status: 502 }));
+    const row = recheck.closest("li")!;
+    const alert = await within(row).findByRole("alert");
+    expect(alert.textContent).toBe("Seedbox didn't recheck linuxmint-22.1-cinnamon-64bit.iso: it answered 404");
+    await waitFor(() => expect(recheck.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(recheck);
+  });
+});
+
+// #988: read-only, the page said nothing of where its actions are turned on.
+describe("QbittorrentDetail with actions off", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("links to the switch that turns them on, by its name", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(false);
+    expect(screen.queryByRole("button", { name: /^Pause/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Allow actions from the dashboard" }).getAttribute("href")).toBe(
+      "/admin/integrations?edit=qbittorrent&section=dashboard"
+    );
+  });
+});
+
+// #1087: each sort was a Tab stop of its own, with no arrow keys.
+describe("QbittorrentDetail's sort", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is one Tab stop, on the sort in use, and the arrows move between them", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount();
+    const row = screen.getByRole("group", { name: "Sort torrents" });
+    const stops = () => within(row).getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.textContent);
+    expect(stops()).toEqual(["Activity"]);
+    within(row).getByRole("button", { name: "Activity" }).focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Name" }));
+    // Moving doesn't sort; Enter does.
+    expect(within(row).getByRole("button", { name: "Activity" }).getAttribute("aria-pressed")).toBe("true");
+    await user.keyboard("{Enter}");
+    expect(within(row).getByRole("button", { name: "Name" }).getAttribute("aria-pressed")).toBe("true");
+    expect(stops()).toEqual(["Name"]);
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Progress" }));
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Activity" }));
+  });
+});

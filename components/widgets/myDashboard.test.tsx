@@ -12,6 +12,7 @@ import {
   CustomizeProvider,
   HiddenLine,
   cardHideable,
+  hiddenAppsOn,
   hiddenCardsOn,
   hiddenGroupsOn,
   useCustomize,
@@ -92,7 +93,7 @@ function Board() {
         );
       })}
       <HiddenLine
-        apps={apps.filter((a) => hiddenApps.has(a.id)).length}
+        apps={hiddenAppsOn(WIDGETS, data.instances, apps, hiddenApps)}
         groups={hiddenGroupsOn(WIDGETS, hiddenGroups)}
         cards={hiddenCardsOn(WIDGETS, hiddenGroups)}
       />
@@ -123,6 +124,15 @@ beforeEach(() => {
 });
 
 describe("hiding from your dashboard (#643)", () => {
+  // #1026: a board with no apps said "1 app hidden from your dashboard".
+  it("counts only the hidden apps this board would show", () => {
+    const hidden = new Set(["plex", "wiki"]);
+    expect(hiddenAppsOn(WIDGETS, data.instances, apps, hidden)).toBe(2);
+    expect(hiddenAppsOn([widget("media", "apps")], data.instances, apps, hidden)).toBe(1);
+    expect(hiddenAppsOn([widget("favorites", "favorites")], data.instances, apps, hidden)).toBe(0);
+    expect(hiddenAppsOn([{ ...widget("media", "apps"), hidden: true }], data.instances, apps, hidden)).toBe(0);
+  });
+
   it("hides an app, shows it faded while customizing, and brings it back from the line under the page", async () => {
     const user = userEvent.setup();
     mount();

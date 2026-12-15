@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
-import { deckTrouble, listedProblems, vitalsOf } from "./CommandDeck";
+import { deckTrouble, listedProblems, needFixing, vitalsOf } from "./CommandDeck";
 import { shadowedTautullis } from "@/lib/streams";
 import { STREAMS_PATH } from "@/lib/admin-nav";
 import { LITE_CATALOG } from "@/lib/services/catalog";
@@ -120,11 +120,21 @@ describe("the deck's red tiles", () => {
     const t = deckTrouble([adguard(false), npm(2, 1), portainer(1)]);
     expect(t.attention).toBe(true);
     expect(t.counts.tile).toBe(3);
+    expect(t.fixing).toEqual(["AdGuard Home", "Proxy", "Portainer"]);
     expect(t.problems.map((p) => [p.tone, p.source, p.message])).toEqual([
       ["down", "AdGuard Home", "Protection is off, so nothing is being blocked"],
       ["down", "Proxy", "2 certificates have expired, and a proxy host is offline"],
       ["down", "Portainer", "A container is unhealthy"],
     ]);
+  });
+
+  // #1072: "3 problems" named nothing.
+  it("says whose tiles need fixing, the first few by name", () => {
+    expect(needFixing([])).toBeNull();
+    expect(needFixing(["Prowlarr"])).toBe("Prowlarr needs fixing");
+    expect(needFixing(["Prowlarr", "Scrutiny"])).toBe("Prowlarr and Scrutiny need fixing");
+    expect(needFixing(["Prowlarr", "Scrutiny", "Deluge"])).toBe("Prowlarr, Scrutiny and Deluge need fixing");
+    expect(needFixing(["Prowlarr", "Scrutiny", "Deluge", "Proxy"])).toBe("Prowlarr, Scrutiny and 2 more need fixing");
   });
 
   it("has nothing to say of a tile that isn't red", () => {
@@ -286,19 +296,35 @@ describe("the totals with the lighter integrations", () => {
     expect(vital([adguard(1000, 0.1), lite("pihole", { "Queries today": 3000, Blocked: 30 })], "DNS queries")).toMatchObject({
       value: "4000",
       sub: "25% blocked",
-      href: "/admin/integrations/adguard",
+      // Both, not AdGuard's page alone (#797).
+      sums: ["adguard", "pihole"],
     });
   });
 
+  // #797's review: two Pi-holes, one not saying its queries, and an
+  // AdGuard read "DNS queries 3" over the two it added up.
+  it("opens the cards of the ones it adds up, not every one of their kinds", () => {
+    const main = { ...lite("pihole", { "Queries today": 3000, Blocked: 30 }), id: "pihole-main" } as MonitorEntry;
+    const quiet = { ...lite("pihole", {}), id: "pihole-garage" } as MonitorEntry;
+    expect(vital([adguard(1000, 0.1), main, quiet], "DNS queries")).toMatchObject({ value: "4000", sums: ["adguard", "pihole-main"] });
+  });
+
   it("shows DNS queries for a Pi-hole alone, and says when its blocking is off", () => {
-    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 12 })], "DNS queries")).toMatchObject({ value: "500", sub: "12% blocked", href: "/admin/integrations/pihole" });
+    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 12 })], "DNS queries")).toMatchObject({
+      value: "500",
+      sub: "12% blocked",
+      href: "/admin/integrations/pihole",
+      // Its address is Pi-hole's own: a tab of its own, as its card's Open
+      // (the try-out of #797).
+      newTab: true,
+    });
     expect(vital([lite("pihole", { "Queries today": 500, Blocked: 0 }, ["Blocking is off"])], "DNS queries")).toMatchObject({ sub: "Protection off", tone: "down" });
   });
 
   it("adds Transmission's and Deluge's speeds to qBittorrent's", () => {
     const deluge = lite("deluge", { Down: 2_000_000, Up: 500_000, Downloading: 2 });
     const both = vital([qbit(1_000_000, 500_000, 1), deluge], "Downloads");
-    expect(both).toMatchObject({ value: `↓ ${vital([qbit(3_000_000, 0, 0)], "Downloads")!.value.slice(2)}`, href: "/admin/integrations/qbittorrent" });
+    expect(both).toMatchObject({ value: `↓ ${vital([qbit(3_000_000, 0, 0)], "Downloads")!.value.slice(2)}`, sums: ["qbittorrent", "deluge"] });
     expect(both!.sub).toMatch(/ · 3 downloading$/);
     // Its trend is qBittorrent's alone, which would end somewhere else.
     expect(both!.trend).toBeUndefined();
@@ -308,6 +334,35 @@ describe("the totals with the lighter integrations", () => {
   it("leaves the count out with a Transmission, which counts seeding as active", () => {
     const sub = vital([qbit(1_000_000, 0, 1), lite("transmission", { Down: 1_000_000, Up: 0, Active: 5 })], "Downloads")!.sub;
     expect(sub).not.toContain("downloading");
-    expect(vital([lite("deluge", { Down: 0, Up: 0, Downloading: 0 })], "Downloads")).toMatchObject({ href: "/admin/integrations/deluge" });
+    expect(vital([lite("deluge", { Down: 0, Up: 0, Downloading: 0 })], "Downloads")).toMatchObject({ href: "/admin/integrations/deluge", newTab: true });
+  });
+});
+
+// #797: Library added up every Sonarr and Radarr and opened the first, whose
+// page said a part of it.
+describe("where a total leads", () => {
+  const arr = (id: string, type: "sonarr" | "radarr"): MonitorEntry =>
+    ({ id, type, label: id, ...status, data: { upcoming: [], recent: [], health: [] } }) as unknown as MonitorEntry;
+  const library = (snapshot: MonitorSnapshot) => vitalsOf(snapshot, 0).find((v) => v.label === "Library");
+
+  it("opens the page of the one it reads", () => {
+    expect(library([arr("sonarr", "sonarr")])).toMatchObject({ href: "/admin/integrations/sonarr" });
+    expect(library([arr("sonarr", "sonarr")])!.sums).toBeUndefined();
+    // A page of CtrlCenter's own, in the same tab.
+    expect(library([arr("sonarr", "sonarr")])!.newTab).toBeUndefined();
+    // One answering, one not: it reads the one.
+    expect(library([arr("sonarr", "sonarr"), { ...arr("radarr", "radarr"), data: null, error: "Couldn't connect" } as MonitorEntry])).toMatchObject({
+      href: "/admin/integrations/sonarr",
+    });
+  });
+
+  it("says the ones it adds up, two or more of them, rather than the first's page", () => {
+    expect(library([arr("sonarr", "sonarr"), arr("sonarr-4k", "sonarr"), arr("radarr", "radarr")])).toMatchObject({
+      href: "/admin/integrations",
+      sums: ["sonarr", "sonarr-4k", "radarr"],
+    });
+    // One not answering, or turned off, isn't among them (#797's review).
+    const off = { ...arr("sonarr-old", "sonarr"), data: null, enabled: false } as MonitorEntry;
+    expect(library([arr("sonarr", "sonarr"), off, arr("radarr", "radarr")])!.sums).toEqual(["sonarr", "radarr"]);
   });
 });

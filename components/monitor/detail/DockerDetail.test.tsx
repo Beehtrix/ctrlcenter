@@ -53,7 +53,10 @@ describe("DockerDetail (#650)", () => {
     expect(within(rowOf("uptime-kuma")).getByText("monitoring · Exited (1) 3 hours ago")).toBeTruthy();
     expect(screen.getByText("Docker 28.1.1")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^(Start|Stop|Restart|Logs)/ })).toBeNull();
-    expect(screen.getByText(/Turn on actions for this integration/)).toBeTruthy();
+    // The switch, by its name, where it is (#988).
+    expect(screen.getByRole("link", { name: "Allow actions from the dashboard" }).getAttribute("href")).toBe(
+      "/admin/integrations?edit=box&section=dashboard"
+    );
   });
 
   it("says under the container which setting a refused action needs", async () => {

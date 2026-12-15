@@ -14,7 +14,7 @@ import { Suspense, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
 import SectionTitle from "@/components/SectionTitle";
-import { asCalendar, fetchCalendar, fetchCalendarRange } from "../calendar-fetch";
+import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { fetchFeeds } from "../feed";
 import { fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
@@ -129,15 +129,17 @@ const LOADERS: Loader[] = [
         .map(async (cal) => {
           const read = (async () => {
             const auth = await getCalendarAuth(cal.id);
+            // null: the calendar couldn't be read, which the card says (#954).
             return asCalendar(cal.id, () =>
               cal.homeView === "month"
-                ? fetchCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
-                : fetchCalendar(cal.url, cal.count, auth)
+                ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
+                : readCalendar(cal.url, cal.count, auth)
             );
-          })().catch(() => []);
+          })().catch(() => null);
           const card = (events: Awaited<typeof read>, showTitle?: boolean) => (
             <CalendarWidget
-              events={events}
+              events={events ?? []}
+              unreadable={events === null}
               now={t}
               enabled
               view={cal.homeView}
@@ -170,7 +172,7 @@ const LOADERS: Loader[] = [
           }
           // Rendered only when the widget will actually show (CalendarWidget's
           // own guards), so its layout cell isn't left empty when it won't.
-          if (cal.hideWhenEmpty && answer.value.length === 0) return;
+          if (cal.hideWhenEmpty && (answer.value ?? []).length === 0) return;
           nodes[cal.id] = card(answer.value);
         })
     );

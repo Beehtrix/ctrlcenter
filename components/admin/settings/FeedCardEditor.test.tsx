@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { newInstance, type InstanceOf } from "@/lib/schema";
 import { applyInstancePatch, type InstancePatch } from "./instancePatch";
@@ -30,7 +30,11 @@ describe("feed entry count", () => {
 
     expect(count.value).toBe("15");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("At most 15.");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15."));
+    // A digit more is stopped again, and said again (#929).
+    await user.type(count, "9");
+    expect(screen.getByRole("status").textContent).toBe("");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15."));
     await user.tab();
     expect(count.value).toBe("15");
   });

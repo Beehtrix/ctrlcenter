@@ -3,11 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SeerrDetail as SeerrDetailData, SeerrRequest, SeerrRequestStatus } from "@/lib/services/seerr";
-import { useToast } from "@/components/admin/Toast";
 import { useNow } from "@/components/useNow";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { useMonitorAction, useMonitorIntegration } from "../actions";
+import { BUSY, useMonitorAction, useMonitorIntegration } from "../actions";
 import {
   EmptyRow,
   GlyphBubble,
@@ -19,6 +18,7 @@ import {
   SegmentBar,
   Stat,
   StatGrid,
+  actionsHref,
   ago,
   useMounted,
   type Tone,
@@ -28,8 +28,9 @@ import { HistoryCharts } from "../kit/timeline";
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 // Seerr's page (#511), on the page kit (#508): the request counts, what's
-// waiting for approval (with Approve and Deny when actions are on), and the
-// latest requests with where each stands.
+// waiting for approval (with Approve and Decline when actions are on), and the
+// latest requests with where each stands. Its buttons say Decline, as
+// Seerr, its rows ("Declined") and the Help do (#868).
 
 const STATUS: Record<SeerrRequestStatus, { tone: Tone; label: string }> = {
   pending: { tone: "warn", label: "Pending" },
@@ -69,40 +70,40 @@ export default function SeerrDetail({
   const mounted = useMounted();
   const clockNow = useNow(60_000);
   const now = mounted ? clockNow : null;
-  const { busy, error, run } = useMonitorAction(onActed);
+  const { busy, error, failed, run } = useMonitorAction(onActed);
   const confirm = useConfirm();
 
-  const toast = useToast();
   const integration = useMonitorIntegration();
-  // After an approval (#800): said, and focus on the next waiting row's
+  // After an approval (#800) or a decline (#868): said in the list, where
+  // a toast sat over the next card, and focus on the next waiting row's
   // Approve, or the list when none is left.
   const focusAfter = useRef<number | "list" | null>(null);
   const approveButtons = useRef(new Map<number, HTMLButtonElement>());
   const listHeading = useRef<HTMLDivElement>(null);
-  const [approvals, setApprovals] = useState(0);
+  const [done, setDone] = useState<{ said: string; n: number } | null>(null);
   useEffect(() => {
     const target = focusAfter.current;
     if (target === null) return;
     focusAfter.current = null;
     (target === "list" ? listHeading.current : (approveButtons.current.get(target) ?? listHeading.current))?.focus();
-  }, [approvals, data.waiting]);
-  const approve = async (r: SeerrRequest) => {
+  }, [done, data.waiting]);
+  const decide = async (r: SeerrRequest, action: "approve" | "decline") => {
     const at = data.waiting.findIndex((w) => w.id === r.id);
     const next = data.waiting[at + 1] ?? data.waiting[at - 1];
-    if (await run(String(r.id), { service: "seerr", action: "approve", id: r.id })) {
-      toast(`Approved ${r.title}`);
+    if (await run(String(r.id), { service: "seerr", action, id: r.id }, `${action} ${r.title}`)) {
       focusAfter.current = next ? next.id : "list";
-      setApprovals((n) => n + 1);
+      setDone((d) => ({ said: `${action === "approve" ? "Approved" : "Declined"} ${r.title}`, n: (d?.n ?? 0) + 1 }));
     }
   };
-  const deny = async (r: SeerrRequest) => {
+  const decline = async (r: SeerrRequest) => {
+    if (busy === String(r.id)) return;
     const ok = await confirm({
-      title: "Deny request",
-      message: `Deny “${r.title}”, requested by ${r.requester}?`,
-      confirmLabel: "Deny",
+      title: "Decline request",
+      message: `Decline “${r.title}”, requested by ${r.requester}?`,
+      confirmLabel: "Decline",
       danger: true,
     });
-    if (ok) run(String(r.id), { service: "seerr", action: "decline", id: r.id });
+    if (ok) await decide(r, "decline");
   };
   // The latest requests, less those already listed as waiting.
   const waitingIds = new Set(data.waiting.map((r) => r.id));
@@ -123,14 +124,11 @@ export default function SeerrDetail({
             data.pending === 0 ? (
               "Nothing to review"
             ) : actionsAllowed ? (
-              "Approve or deny below"
+              "Approve or decline below"
             ) : (
               // How to approve them here, for the admin this page is for (#800).
               // Short, as a card's hint is one line.
-              <Link
-                href={`/admin/integrations?edit=${encodeURIComponent(integration)}&section=dashboard`}
-                className="underline underline-offset-2 hover:text-fg"
-              >
+              <Link href={actionsHref(integration)} className="underline underline-offset-2 hover:text-fg">
                 Turn on actions to approve here
               </Link>
             )
@@ -158,8 +156,9 @@ export default function SeerrDetail({
           {
             title: "Requests",
             metrics: [
-              { key: "pending", label: "Waiting", color: 4 },
-              { key: "processing", label: "Processing", color: 1 },
+              // The cards' figures, which the legend lagged (#868).
+              { key: "pending", label: "Waiting", color: 4, now: data.pending },
+              { key: "processing", label: "Processing", color: 1, now: data.processing },
             ],
             format: count,
           },
@@ -170,9 +169,21 @@ export default function SeerrDetail({
       <Section
         title="Waiting for approval"
         count={data.waiting.length}
-        description={error ? <span className="text-status-down">{error}</span> : undefined}
+        // Said in the row it was for (#869), or here once that row has gone.
+        description={
+          error && !data.waiting.some((r) => String(r.id) === failed) ? (
+            <span role="alert" className="text-status-down">
+              {error}
+            </span>
+          ) : undefined
+        }
         flush
       >
+        {/* What the last approval or decline did: always here, so a screen
+            reader hears it change. */}
+        <p role="status" className={done ? "border-b border-fg/[0.07] px-5 py-2.5 text-xs text-ink-70" : "sr-only"}>
+          {done?.said}
+        </p>
         {data.waiting.length > 0 ? (
           <List>
             {data.waiting.map((r) => (
@@ -183,6 +194,13 @@ export default function SeerrDetail({
                 primary={r.title}
                 title={r.title}
                 secondary={line(r)}
+                below={
+                  error && String(r.id) === failed ? (
+                    <p role="alert" className="text-xs text-status-down">
+                      {error}
+                    </p>
+                  ) : undefined
+                }
                 trailing={
                   actionsAllowed ? (
                     <span className="flex gap-2">
@@ -194,19 +212,21 @@ export default function SeerrDetail({
                         aria-label={`Approve ${r.title}`}
                         variant="ghost"
                         size="sm"
-                        disabled={busy === String(r.id)}
-                        onClick={() => approve(r)}
+                        className={BUSY}
+                        aria-disabled={busy === String(r.id) || undefined}
+                        onClick={() => decide(r, "approve")}
                       >
                         Approve
                       </Button>
                       <Button
-                        aria-label={`Deny ${r.title}`}
+                        aria-label={`Decline ${r.title}`}
                         variant="danger"
                         size="sm"
-                        disabled={busy === String(r.id)}
-                        onClick={() => deny(r)}
+                        className={BUSY}
+                        aria-disabled={busy === String(r.id) || undefined}
+                        onClick={() => decline(r)}
                       >
-                        Deny
+                        Decline
                       </Button>
                     </span>
                   ) : (

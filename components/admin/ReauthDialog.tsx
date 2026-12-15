@@ -192,7 +192,7 @@ export default function ReauthDialog() {
         ref={trapRef}
         onSubmit={submit}
         onMouseDown={(e) => e.stopPropagation()}
-        className="glass-card flex flex-col gap-4 p-6 text-left hover:transform-none"
+        className="glass-card flex flex-col gap-4 p-6 text-left [--surface-lift:0px]"
       >
         <h3 id="reauth-title" className="font-semibold">
           {signin ? "Your session ended" : "Confirm it's you"}

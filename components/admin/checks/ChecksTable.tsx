@@ -5,7 +5,7 @@ import type { AppItem } from "@/lib/schema";
 import { isOutage, passingOnGateway, type AppStatus } from "@/lib/status";
 import { StateDot } from "@/components/StatusTimeline";
 import { stateDetail, stateWord } from "../apps/appDraft";
-import { checkHref, intervalOf, methodLabel, upRule } from "./checksView";
+import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } from "./checksView";
 
 // Every app's check in one table (#589): how it is checked, what counts as
 // up, how often, and how it is doing. A check is edited in one place, the
@@ -13,11 +13,14 @@ import { checkHref, intervalOf, methodLabel, upRule } from "./checksView";
 export default function ChecksTable({
   apps,
   statuses,
+  loaded,
   checksOn,
   siteInterval,
 }: {
   apps: AppItem[];
   statuses: Map<string, AppStatus>;
+  // Whether the statuses have come (#1074).
+  loaded: boolean;
   checksOn: boolean;
   siteInterval: number;
 }) {
@@ -53,7 +56,8 @@ export default function ChecksTable({
         </p>
       ) : (
         // Fixed layout: the columns keep their shares of the width, so a long
-        // rule is cut short instead of squeezing the app's name.
+        // rule wraps in its own instead of squeezing the app's name. It
+        // isn't cut short: a certificate watch at its end went unseen (#874).
         <table className="w-full table-fixed border-collapse text-left text-sm">
           <thead>
             <tr className="text-xs text-ink-50">
@@ -78,19 +82,23 @@ export default function ChecksTable({
             {apps.map((app) => {
               const status = statuses.get(app.id);
               const every = intervalOf(app, siteInterval);
-              const everyText = `Every ${every.minutes} min`;
+              const everyText = everyWords(app, every.minutes);
               // Passing on a proxy's 502 or 504 under "Any response" (#667),
               // said beside the rule that lets it.
               const gateway = checksOn && app.monitor && passingOnGateway(app, status) ? `Passing on its proxy's ${status!.status}` : null;
               return (
                 <tr key={app.id} data-check={app.id} className="border-t border-fg/10 align-top">
                   <th scope="row" className="px-2 py-2.5 font-medium">
-                    <Link href={checkHref(app.id)} className="block truncate underline-offset-2 hover:underline">
+                    <Link href={checkHref(app.id)} className="block underline-offset-2 [overflow-wrap:anywhere] hover:underline">
                       {app.name}
                     </Link>
-                    {/* Narrow: the other columns, as one line under the name. */}
-                    <span className="block truncate text-xs font-normal text-ink-50 @[46rem]:hidden">
-                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase()}` : "Not checked"}
+                    {/* Narrow: the other columns under the name, wrapping
+                        rather than cut to a few letters, so two checks of
+                        one server read apart (#896). */}
+                    <span className="block text-xs font-normal text-ink-50 [overflow-wrap:anywhere] @[46rem]:hidden">
+                      {/* A number keeps its unit on its line ("every 5" over
+                          "min" read apart). */}
+                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase().replace(/(\d) /g, "$1\u00a0")}` : "Not checked"}
                     </span>
                     {gateway && <span className="block text-xs font-normal text-status-warning @[46rem]:hidden">{gateway}</span>}
                   </th>
@@ -98,12 +106,10 @@ export default function ChecksTable({
                     <>
                       <td className="hidden px-2 py-2.5 whitespace-nowrap text-ink-80 @[46rem]:table-cell">{methodLabel(app)}</td>
                       <td className="hidden px-2 py-2.5 text-ink-80 @[46rem]:table-cell">
-                        <span className="block truncate" title={upRule(app)}>
-                          {upRule(app)}
-                        </span>
+                        <span className="block [overflow-wrap:anywhere]">{upRule(app)}</span>
                         {gateway && <span className="block text-xs text-status-warning">{gateway}</span>}
                       </td>
-                      <td className="hidden px-2 py-2.5 whitespace-nowrap text-ink-80 @[46rem]:table-cell">
+                      <td className="hidden px-2 py-2.5 text-ink-80 @[46rem]:table-cell">
                         {everyText}
                         {!every.own && <span className="text-ink-50"> (site)</span>}
                       </td>
@@ -113,21 +119,28 @@ export default function ChecksTable({
                       Not checked: no status dot, no row on the status page, no alerts.
                     </td>
                   )}
-                  {/* Wide, the detail ("HTTP 200 · 103 ms") wraps under the word
-                      rather than running past the column (#748). */}
-                  <td className="px-2 py-2.5 text-right whitespace-nowrap @[46rem]:text-left @[46rem]:whitespace-normal">
+                  {/* The detail ("HTTP 200 · 103 ms", or why it's down) wraps
+                      under the word rather than running past the column
+                      (#748), on a phone too, where a down row said only
+                      "Down" (#896). */}
+                  <td className="px-2 py-2.5 text-right @[46rem]:text-left">
                     {!app.monitor ? (
                       <span className="text-ink-50">Off</span>
                     ) : !checksOn ? (
                       <span className="text-ink-50">Checks are off</span>
                     ) : (
-                      <>
-                        <span className="inline-flex items-center gap-2">
-                          <StateDot status={status} />
-                          {stateWord(status, app.checkType)}
+                      <span className="flex flex-col items-end gap-0.5 @[46rem]:items-start">
+                        <span className="flex items-start gap-2">
+                          {/* On the word's first line when it wraps. */}
+                          <span className="flex h-5 items-center">
+                            <StateDot status={status} />
+                          </span>
+                          {stateWord(status, loaded)}
                         </span>
-                        {stateDetail(status) && <span className="hidden pl-[1.125rem] text-xs text-ink-50 @[46rem]:block">{stateDetail(status)}</span>}
-                      </>
+                        {stateDetail(status) && (
+                          <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>
+                        )}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -137,7 +150,10 @@ export default function ChecksTable({
         </table>
       )}
       <p className="text-xs text-ink-50">
-        Press an app to change how it is checked. An interval marked (site) follows the one above.
+        Press an app to change how it is checked.
+        {/* Only while the site's interval is on the page: with checks off it
+            isn't, so a (site) one has nothing above to follow (#967). */}
+        {checksOn && " An interval marked (site) follows the one above."}
       </p>
     </section>
   );

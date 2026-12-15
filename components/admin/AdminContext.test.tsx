@@ -112,7 +112,7 @@ describe("what the admin pages share (#317, #584)", () => {
   it("still lists an app added on Apps after a look at another page", async () => {
     const user = userEvent.setup();
     const view = admin().open(<AppsPage />);
-    await user.click(screen.getByRole("button", { name: "Add app" }));
+    await user.click(screen.getByRole("button", { name: "New app" }));
     const editor = screen.getByRole("region", { name: "New app" });
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.type(within(editor).getByLabelText(/^URL/), "http://jf.lan");
@@ -128,8 +128,13 @@ describe("what the admin pages share (#317, #584)", () => {
     const user = userEvent.setup();
     const view = admin().open(<GeneralPage />);
     const title = screen.getByLabelText("Page title");
+    // Saved as it's typed: kept once saved, so a load of the page to show
+    // another device's change loses nothing (reloadWhenFree.ts).
+    const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
+    expect(kept()).toBe("true");
     await user.clear(title);
     await user.type(title, "Homelab");
+    expect(kept()).toBe("false");
     view.go(<AppsPage />);
     // The frame shows the title as edited, and the save still goes out.
     expect(screen.getAllByText("Homelab").length).toBeGreaterThan(0);
@@ -172,7 +177,11 @@ describe("two-factor authentication and the admin (#384, #578)", () => {
     // #698: and the page is a link.
     const link = screen.getByRole("link", { name: "My account → Sign-in" });
     expect(link.getAttribute("href")).toBe("/account?section=sign-in");
-    expect(link.parentElement!.textContent).toMatch(/^Needs two-factor authentication: turn it on under My account → Sign-in first\./);
+    // #1089: the gate reads the founding admin's second factor, so the
+    // hint names that account rather than the one reading it.
+    expect(link.parentElement!.textContent).toMatch(
+      /^Needs two-factor authentication on the founding account, admin: signed in as it, turn it on under My account → Sign-in first\./
+    );
   });
 
   it("keeps Security to what is about the site, with a pointer to your own sign-in", () => {

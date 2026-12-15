@@ -6,7 +6,7 @@ import { applyListPatch } from "@/lib/list-patch";
 import { requireRecentAuth } from "@/lib/reauth";
 import { eventMeta, recordSecurityEvent } from "@/lib/security-events";
 import { notifySecurityEvent } from "@/lib/security-alerts";
-import { integrationLabels } from "@/lib/services/ids";
+import { integrationLabels, keepNumberedNames } from "@/lib/services/ids";
 
 const TARGET_FIELDS = ["url", "username", "password", "apiKey", "allowInsecureTls"] as const;
 
@@ -44,8 +44,11 @@ export async function PUT(request: NextRequest) {
       { status: 400 }
     );
   }
-  // A placeholder the form sent back stands for the stored credential (#382).
-  const incoming = restoreIntegrations(parsed.data, stored);
+  // A placeholder the form sent back stands for the stored credential
+  // (#382). One named for its type that a rename would renumber keeps the
+  // name it had (#916), set here from what's stored, so the admin's page
+  // sends only the one renamed.
+  const incoming = keepNumberedNames(stored, restoreIntegrations(parsed.data, stored));
   // Step-up (#366) when the save changes what a credential reaches or turns
   // actions on: a new integration with credentials, an edited URL, username,
   // password or key, or the opt-in flipping on. Renames, reorders, removals

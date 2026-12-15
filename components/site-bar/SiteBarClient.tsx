@@ -6,13 +6,14 @@ import Icon from "@/components/Icon";
 import { useEditMode } from "@/components/EditMode";
 import { useCustomize } from "@/components/Customize";
 import { signOut } from "@/lib/sign-out";
-import type { SearchIndex } from "@/lib/site-search";
+import { searchFieldName, type SearchIndex } from "@/lib/site-search";
 import type { SearchAlign, SiteBarBackdrop } from "@/lib/schema";
 import { Glyph, type GlyphName } from "./glyphs";
 import { ResultsList, optionId, useSiteSearchState } from "./Results";
-import { CURRENT, DROP, GROUP, ITEM, ITEM_ICON } from "./styles";
+import { CURRENT, DROP, GROUP, GROUP_NAME, ITEM, ITEM_ICON } from "./styles";
 import BottomBar from "./BottomBar";
 import { BellBadge, NotificationsItem, unreadWords, useUnread } from "./Bell";
+import { UNSAVED_WORDS, UnsavedMark, useUnsaved } from "./Unsaved";
 import PlaceNote from "./PlaceNote";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 
@@ -64,6 +65,8 @@ const RESULTS_AT: Record<SearchAlign, string> = {
 export default function SiteBarClient(props: SiteBarProps) {
   const { index, searchField, searchAlign = "center", backdrop, boards, pages, you, admin, onBoard, here } = props;
   const unread = useUnread(props.unread ?? null);
+  // A change that hasn't reached the account (#1043).
+  const unsaved = useUnsaved() && Boolean(you);
   // The board's editor is on offer (an admin's, never on My board, #643).
   const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const customize = useCustomize();
@@ -80,7 +83,12 @@ export default function SiteBarClient(props: SiteBarProps) {
 
   const search = useSiteSearchState(
     index,
-    () => inputRef.current?.blur(),
+    // A result opened in a new tab leaves the keyboard in the field, its
+    // results closed with it emptied: blurred, it was on nothing when this
+    // tab was come back to (#794).
+    (r) => {
+      if (!r.newTab) inputRef.current?.blur();
+    },
     () => inputRef.current?.focus()
   );
   const { query, setQuery, groups, results, activeResult, setActive, go, confirming, notice } = search;
@@ -199,7 +207,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                 ref={inputRef}
                 type="text"
                 role="combobox"
-                aria-label="Search apps, bookmarks, boards and pages"
+                aria-label={searchFieldName(Boolean(index.admin))}
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"
@@ -249,6 +257,7 @@ export default function SiteBarClient(props: SiteBarProps) {
             <button
               ref={menuButtonRef}
               type="button"
+              data-site-menu
               aria-expanded={menuOpen}
               aria-controls={menuId}
               onClick={() => setMenuOpen((o) => !o)}
@@ -261,6 +270,7 @@ export default function SiteBarClient(props: SiteBarProps) {
               <span className="sr-only">
                 {you ? `Menu, ${you.name}` : "Menu"}
                 {unread ? `, ${unreadWords(unread)} notifications` : ""}
+                {unsaved ? UNSAVED_WORDS : ""}
               </span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
                 <path d="M4 7h16M4 12h16M4 17h16" />
@@ -271,6 +281,7 @@ export default function SiteBarClient(props: SiteBarProps) {
               >
                 {you ? you.initials : <Glyph name="account" size={14} />}
                 <BellBadge unread={unread} />
+                <UnsavedMark on={unsaved} />
               </span>
             </button>
             </div>
@@ -286,7 +297,7 @@ export default function SiteBarClient(props: SiteBarProps) {
               go={go}
               confirming={confirming}
               notice={notice}
-              className={`${DROP} ${RESULTS_AT[searchAlign]} max-h-[27.5rem] w-[min(37.5rem,calc(100%-3rem))] overflow-y-auto`}
+              className={`${DROP} ${RESULTS_AT[searchAlign]} max-h-[27.5rem] w-[min(37.5rem,calc(100%-3rem))]`}
             />
           )}
 
@@ -311,7 +322,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                 ))}
               </div>
               <div className="flex flex-col">
-                <div className={`${GROUP} truncate normal-case tracking-normal`}>{you ? you.name : "Not signed in"}</div>
+                <div className={GROUP_NAME}>{you ? you.name : "Not signed in"}</div>
                 {you ? (
                   <>
                     <Link href="/account" className={ITEM}>

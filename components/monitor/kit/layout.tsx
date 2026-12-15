@@ -47,7 +47,9 @@ export function Stat({
         {value}
         {unit && <span className="text-sm font-medium text-ink-50">{unit}</span>}
       </span>
-      {hint && <span className="truncate text-xs text-ink-50">{hint}</span>}
+      {/* Two lines on a phone's narrow tiles rather than one cut short, as a
+          list's rows do (#772, #870). */}
+      {hint && <span className="text-xs text-ink-50 max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate">{hint}</span>}
       {visual && <div className="mt-1.5">{visual}</div>}
     </div>
   );

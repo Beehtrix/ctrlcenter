@@ -18,6 +18,7 @@ import {
   MAX_IMPORT_CHANNELS,
   MAX_IMPORT_FILES,
   MAX_IMPORT_INTEGRATIONS,
+  IMPORT_UP_OK,
   type ImportPreview,
 } from "./types";
 
@@ -82,7 +83,7 @@ type Picks = z.infer<typeof picksSchema>;
 // A new app starts on a success or a redirect, as one added by hand does,
 // whatever its check: a keyword or DNS check came in as "Any response"
 // (#710), and a keyword check then passed on an error page holding its word.
-const UP_OK = "200-399";
+const UP_OK = IMPORT_UP_OK;
 
 // `everyone`: the admin asked to keep what the source showed to everyone so.
 const shownToAll = (v: Record<string, unknown>, everyone: boolean) => (everyone && v.everyone === true ? { private: false } : {});

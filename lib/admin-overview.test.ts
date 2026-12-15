@@ -83,6 +83,13 @@ describe("the Overview (#591)", () => {
     // #666: and why it got no answer, when the check knows.
     const named = buildOverview(facts({ apps: [{ app: app("nas", "NAS"), status: { up: false, status: null, ms: 0, reason: "Name not found" } }] }));
     expect(named.attention[0].detail).toBe("Its last check got no answer: name not found.");
+    // #873: a push check's reason alone, since it asks nothing.
+    const job = { ...app("job", "Backups"), checkType: "push" as const };
+    const late = buildOverview(facts({ apps: [{ app: job, status: { up: false, status: null, ms: 0, untimed: true, reason: "Ping overdue" } }] }));
+    expect(late.attention[0].detail).toBe("Ping overdue.");
+    // #1071: a keyword check that got its code but not its word says so.
+    const miss = buildOverview(facts({ apps: [{ app: app("nas", "NAS"), status: { up: false, status: 200, ms: 0, reason: "Keyword not found" } }] }));
+    expect(miss.attention[0].detail).toBe("Its last check got HTTP 200: keyword not found.");
   });
 
   it("leaves out an app that is down for maintenance, one never checked, and every app while checks are off", () => {
@@ -281,7 +288,8 @@ describe("the Overview (#591)", () => {
       })
     );
     expect(o.attention.map((a) => [a.id, a.level, a.where, a.href])).toEqual([
-      ["security:https", "bad", "Security", "/admin/security"],
+      // At its row (#960).
+      ["security:https", "bad", "Security", "/admin/security#checklist-row-https"],
       ["security:totp", "warn", "My account → Sign-in", "/account?section=sign-in"],
     ]);
     expect(o.badges.security).toEqual({ text: "2", level: "bad" });
@@ -290,6 +298,10 @@ describe("the Overview (#591)", () => {
     expect(red.stats[3]).toMatchObject({ value: "1 to fix", detail: "Served over plain HTTP", level: "bad" });
     const amber = buildOverview(facts({ checklist: [row("totp", "warn", "Two-factor authentication is off")] }));
     expect(amber.stats[3]).toMatchObject({ value: "1 worth a look", level: "warn" });
+    // #960: several old copies of the config are one row, so one item, which
+    // opens at the row.
+    const copies = buildOverview(facts({ checklist: [row("copies", "warn", "3 old copies of the config hold credentials in plain text")] }));
+    expect(copies.attention.map((a) => [a.id, a.href])).toEqual([["security:copies", "/admin/security#checklist-row-copies"]]);
     expect(amber.badges.security).toEqual({ text: "1", level: "warn" });
     // The .env password is set on your account page, where its item says (#791).
     const env = buildOverview(facts({ checklist: [row("password", "warn", "The admin password is still the one from ADMIN_PASSWORD")] }));

@@ -5,7 +5,7 @@ import type { AlertChannel, Settings } from "@/lib/schema";
 import type { ChannelLog } from "@/lib/delivery-log";
 import { usePolling } from "@/components/usePolling";
 import { useLocalePrefs } from "@/components/PrefsProvider";
-import { CHANNEL_LABELS, alertingWidgets, channelNamer, widgetAlertName } from "@/lib/alert-channels";
+import { alertingWidgets, channelKind, channelNamer, widgetAlertName } from "@/lib/alert-channels";
 import { alertConditionsOn, integrationLabels } from "@/lib/services/ids";
 import { newThemeId } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
@@ -23,8 +23,10 @@ import { blankChannel, channelLine, channelSummaries, lastDelivery, newChannelPr
 import DeliveryLog from "./DeliveryLog";
 
 // Each channel's recent deliveries (#567), read from the server and read
-// again every 30 seconds while the page is open. Null until the first read.
-function useDeliveryLogs(): Record<string, ChannelLog> | null {
+// again every 30 seconds while the page is open, and at once after a Send
+// test (#875), which the old read kept "Trying again since…" over. Null
+// until the first read.
+function useDeliveryLogs(): { logs: Record<string, ChannelLog> | null; reload: () => void } {
   const [logs, setLogs] = useState<Record<string, ChannelLog> | null>(null);
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -37,8 +39,9 @@ function useDeliveryLogs(): Record<string, ChannelLog> | null {
       // The rows read without it; the next poll tries again.
     }
   }, []);
-  usePolling(load, 30_000);
-  return logs;
+  const refresh = usePolling(load, 30_000);
+  const reload = useCallback(() => void refresh(), [refresh]);
+  return { logs, reload };
 }
 
 // The alert channels (#589): a list, each channel opening into the shared
@@ -62,7 +65,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
   const channels = alerts.channels;
   const toast = useToast();
   const confirm = useConfirm();
-  const logs = useDeliveryLogs();
+  const { logs, reload: reloadLogs } = useDeliveryLogs();
   // When each delivery was, in the admin's own zone, named where it isn't
   // the site's (#747). Quiet hours keep the site's clock, as they say.
   const { timezone: timeZone, zoneTag } = useLocalePrefs();
@@ -84,7 +87,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
     save: (id, c, opts) => storeSettings(withChannels((list) => list.map((x) => (x.id === id ? c : x))), opts),
     add: async (c) => {
       await storeSettings(withChannels((list) => [...list, c]));
-      toast(`${c.name.trim() || CHANNEL_LABELS[c.type]} added`);
+      toast(`${c.name.trim() || channelKind(c)} added`);
       return { id: c.id };
     },
   });
@@ -140,10 +143,10 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
         label={isNew ? "New channel" : `Edit ${name}`}
         icon={
           <span aria-hidden className="text-sm font-bold text-ink-70">
-            {CHANNEL_LABELS[ch.type].slice(0, 1)}
+            {channelKind(ch).slice(0, 1).toUpperCase()}
           </span>
         }
-        title={isNew ? ch.name.trim() || `New ${CHANNEL_LABELS[ch.type]} channel` : name}
+        title={isNew ? ch.name.trim() || `New ${channelKind(ch)} channel` : name}
         statusLine={<span className={line.warn ? "text-status-warning" : undefined}>{line.text}</span>}
         listName="Alerts"
         noun="channel"
@@ -173,6 +176,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 saving={state.dirty || state.save === "saving"}
                 formatLabel={alertTypeLabel}
                 urlPlaceholder={alertUrlPlaceholder}
+                onTested={reloadLogs}
               />
             ),
           },
@@ -218,7 +222,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
           </p>
         </div>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-          Add channel
+          New channel
         </button>
       </div>
       {channels.length === 0 && !isNew && (

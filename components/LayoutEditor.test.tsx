@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { cleanup as cleanupFrame, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider } from "./admin/Confirm";
-import { EditToolbar, WidgetFrame } from "./LayoutEditor";
+import { EditToolbar, WidgetFrame, cardAcross } from "./LayoutEditor";
 
 // The edit-layout toolbar (#271): its controls and the guarded Reset.
 function setup(overrides: Partial<Parameters<typeof EditToolbar>[0]> = {}) {
@@ -83,6 +83,22 @@ describe("EditToolbar", () => {
     await user.click(button);
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // #796: from lg up, CSS order drew Done last but left it third in Tab
+  // order, before the board menu and the steppers.
+  it("tabs through its controls in the order they're drawn, Done last", () => {
+    const { toolbar } = setup({ canUndo: true, canRedo: true, leading: <button type="button">Add widget</button> });
+    const buttons = within(toolbar).getAllByRole("button");
+    const names = buttons.map((b) => b.textContent?.replace(/[↶↷]/g, "").trim());
+    expect(names[0]).toBe("Add widget");
+    expect(names.slice(-5)).toEqual(["Revert", "Reset", "Undo", "Redo", "Done"]);
+    // Nothing that takes the focus is moved by CSS order, at any width.
+    for (const b of buttons) {
+      for (let el: HTMLElement | null = b; el && el !== toolbar; el = el.parentElement) {
+        expect(el.className).not.toMatch(/(^|\s)([a-z0-9-]+:)*order-/);
+      }
+    }
   });
 
   it("resets only after the confirm dialog is accepted", async () => {
@@ -190,10 +206,90 @@ describe("WidgetFrame", () => {
     expect(props.onMove).not.toHaveBeenCalled();
   });
 
+  // #796: Shift+Down made the card shorter, the slider's way; the bottom
+  // edge moving down is taller, as Shift+Right moves the right edge out.
+  it("makes a card taller with Shift+Down and shorter with Shift+Up", () => {
+    const { props, card } = frame({ selected: true, widget: { id: "notes-1", type: "notes", span: 8, hidden: false, height: 300 } });
+    fireEvent.keyDown(card, { key: "ArrowDown", shiftKey: true });
+    expect(props.onHeight).toHaveBeenLastCalledWith("notes-1", 320);
+    fireEvent.keyDown(card, { key: "ArrowUp", shiftKey: true });
+    expect(props.onHeight).toHaveBeenLastCalledWith("notes-1", 280);
+    expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes height 280 pixels");
+  });
+
+  // #796: what the keys do was said only to a screen reader.
+  it("shows what the keys do while the card has the keyboard", () => {
+    const { card } = frame();
+    const hint = card.querySelector<HTMLElement>("[data-key-hint]")!;
+    expect(hint.getAttribute("aria-hidden")).toBe("true");
+    expect(hint.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(hint.className).toContain("group-focus-visible/frame:flex");
+    expect(hint.textContent).toBe("Enter selectsEsc leaves the editor");
+    cleanupFrame();
+    const selected = frame({ selected: true }).card.querySelector("[data-key-hint]")!;
+    expect(selected.textContent).toBe("Arrows moveShift+Arrows resizeEsc deselects");
+  });
+
   it("sizes the preview exactly like the live cell (#353)", () => {
     frame({ previewClass: "widget-sized", previewStyle: { height: 220 } });
     const preview = screen.getByText("a link").closest("[inert]") as HTMLElement;
     expect(preview.classList.contains("widget-sized")).toBe(true);
     expect(preview.style.height).toBe("220px");
+  });
+});
+
+// #796: Down moved a card one place in reading order, which in a grid of
+// several columns is sideways. Up and Down go to the card drawn above or
+// below.
+describe("cardAcross", () => {
+  // Cards at [left, top, width, height], in a grid's order.
+  function grid(boxes: [number, number, number, number][]) {
+    const parent = document.createElement("div");
+    const cards = boxes.map(([left, top, width, height], i) => {
+      const card = document.createElement("div");
+      card.dataset.widgetId = String(i);
+      card.getBoundingClientRect = () =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} }) as DOMRect;
+      parent.append(card);
+      return card;
+    });
+    return cards;
+  }
+
+  it("goes to the card drawn below or above, not the next in the order", () => {
+    // a b c over d e f.
+    const cards = grid([
+      [0, 0, 300, 200],
+      [330, 0, 300, 200],
+      [660, 0, 300, 200],
+      [0, 230, 300, 200],
+      [330, 230, 300, 200],
+      [660, 230, 300, 200],
+    ]);
+    expect(cardAcross(cards[1], 1, 1)).toBe(4);
+    expect(cardAcross(cards[5], 5, -1)).toBe(2);
+    // Nothing below the last row.
+    expect(cardAcross(cards[4], 4, 1)).toBeUndefined();
+  });
+
+  it("takes the nearest card below in its column, under a tall neighbour", () => {
+    // A tall card on the left, two stacked on the right.
+    const cards = grid([
+      [0, 0, 300, 500],
+      [330, 0, 300, 200],
+      [330, 230, 300, 200],
+      [0, 530, 630, 200],
+    ]);
+    expect(cardAcross(cards[1], 1, 1)).toBe(2);
+    expect(cardAcross(cards[2], 2, 1)).toBe(3);
+    expect(cardAcross(cards[3], 3, -1)).toBe(0);
+  });
+
+  it("goes one place along without a layout to read", () => {
+    const cards = grid([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    expect(cardAcross(cards[0], 0, 1)).toBe(1);
   });
 });

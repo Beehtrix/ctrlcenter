@@ -39,10 +39,16 @@ export type ItemEditorOptions<D> = {
   draftOf: (target: Target) => D | null;
   // What would be stored of a draft: drafts that store alike are alike.
   stored: (draft: D) => unknown;
+  // A new item's draft with nothing typed in it, though it differs from the
+  // one opened (another service chosen, #881): closing it asks nothing.
+  untouched?: (draft: D) => boolean;
   // Why a draft can't be stored, or null.
   validate: (draft: D, target: Target) => string | null;
   // Store an existing item's draft. Rejects with a message to show.
-  save: (id: string, draft: D, opts?: { keepalive?: boolean }) => Promise<void>;
+  // `leaving`: the editor is gone (the page left), so nothing can be said
+  // to the admin and what can be stored is; `keepalive`: and the request
+  // has to outlive the page.
+  save: (id: string, draft: D, opts?: { keepalive?: boolean; leaving?: boolean }) => Promise<void>;
   // Add a new item; resolves with its id. `reopen` keeps its editor open on
   // the item as stored (a push check's address only exists once it is).
   add: (draft: D) => Promise<{ id: string; reopen?: { section?: string } }>;
@@ -75,12 +81,20 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const savedKey = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  // An existing item's save while it's out, for leaving the page to wait on
+  // (#1093).
+  const flight = useRef<Promise<void> | null>(null);
   // The row marked "Saved" for a moment after its editor closed.
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What the next render has to do to the page: keep a pressed row still,
   // bring a new editor into view, or hand the focus back to a row.
-  const after = useRef<{ anchorTop?: number; reveal?: boolean; focusRow?: string; focusEditor?: boolean } | null>(null);
+  const after = useRef<{ anchorTop?: number; reveal?: boolean; focusRow?: string; focusEditor?: boolean; focusOpener?: boolean } | null>(null);
+  // What opened a new item's editor ("Connect a service", "New app"), for
+  // the keyboard to go back to when it closes unsaved (#881): with no row
+  // of its own to return to, focus fell to the page, which stayed scrolled
+  // wherever the editor had been.
+  const opener = useRef<HTMLElement | null>(null);
   const seed = useRef<OpenOptions<D> | null>(null);
   // Whether this page pushed the ?edit= entry the address is on.
   const pushed = useRef(false);
@@ -153,6 +167,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           setDraft(d);
           savedKey.current = keyOf(d);
           setSection(from?.section ?? "");
+          opener.current = leave.target.kind === "new" && from?.anchor instanceof HTMLElement ? from.anchor : null;
           after.current = {
             anchorTop: from?.anchor?.getBoundingClientRect().top,
             reveal: true,
@@ -164,6 +179,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           setDraft(null);
           if (leave.to === "close") {
             if (closed?.kind === "item") after.current = { focusRow: closed.id };
+            else if (closed?.kind === "new") after.current = { focusOpener: true };
             syncUrl(null);
           } else {
             router.push(leave.href);
@@ -192,7 +208,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (!mounted.current || !sameTarget(stateRef.current.open, target)) return;
       dispatch(event);
     };
-    opts.current.save(target.id, d).then(
+    const out = opts.current.save(target.id, d);
+    flight.current = out;
+    out.then(
       () => {
         savedKey.current = key;
         const now = draftRef.current;
@@ -205,7 +223,19 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
         }
       },
-      (e: unknown) => settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again" })
+      (e: unknown) => {
+        // Typed on while the save was out: that's saved after its own
+        // pause, as after a success, unless a leave is waiting (the
+        // machine asks for it at once). The failure was the draft before's.
+        const now = draftRef.current;
+        const dirty = now !== null && keyOf(now) !== key;
+        const waiting = stateRef.current.pending !== null;
+        settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty });
+        if (dirty && !waiting && mounted.current && sameTarget(stateRef.current.open, target)) {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
+        }
+      }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
@@ -227,7 +257,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (next === null) return;
       draftRef.current = next;
       setDraft(next);
-      const dirty = keyOf(next) !== savedKey.current;
+      const dirty = keyOf(next) !== savedKey.current && !(st.open.kind === "new" && opts.current.untouched?.(next));
       const invalid = opts.current.validate(next, st.open);
       dispatch({ type: "edited", dirty, invalid });
       if (timer.current) clearTimeout(timer.current);
@@ -256,7 +286,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     if (st.open?.kind !== "new" || d === null || inFlight.current) return;
     const invalid = opts.current.validate(d, st.open);
     if (invalid) {
-      dispatch({ type: "edited", dirty: true, invalid });
+      dispatch({ type: "addRefused", invalid });
       return;
     }
     inFlight.current = true;
@@ -276,10 +306,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       }
     } catch (e) {
       inFlight.current = false;
-      if (mounted.current) dispatch({ type: "saveFailed", message: e instanceof Error ? e.message : "try again" });
+      // Changed while it was being added: the failure was the draft before's.
+      const now = draftRef.current;
+      const dirty = now !== null && keyOf(now) !== keyOf(d);
+      if (mounted.current) dispatch({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty });
     } finally {
       if (mounted.current) setAdding(false);
     }
+    // keyOf and the refs are stable in effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, flash]);
 
   const keepEditing = useCallback(() => {
@@ -328,6 +363,11 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   // The address names an item: open it on load, and follow Back and Forward.
   useEffect(() => {
     const fromAddress = () => {
+      // Back or Forward to another page altogether: it's the router's to
+      // show. Closing here first flashed this list, its editor shut, before
+      // the page went: Back after View as's Done showed Accounts on the way
+      // back to View as (#958).
+      if (window.location.pathname !== opts.current.basePath) return;
       const id = new URLSearchParams(window.location.search).get("edit");
       const open = stateRef.current.open;
       if (id) {
@@ -378,7 +418,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     };
     const onPageHide = () => {
       const s = storable();
-      if (s) void opts.current.save(s.id, s.draft, { keepalive: true }).catch(() => undefined);
+      if (s) void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => undefined);
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
@@ -389,9 +429,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (timer.current) clearTimeout(timer.current);
       if (flashTimer.current) clearTimeout(flashTimer.current);
       // The page was left by a route the guard doesn't see (Back to another
-      // page): what can be stored still is.
-      const s = inFlight.current ? null : storable();
-      if (s) void opts.current.save(s.id, s.draft).catch(() => undefined);
+      // page): what can be stored still is. With a save still out, once it's
+      // back, so what was typed after it started isn't lost (#1093), and
+      // nothing is sent twice.
+      const leave = () => {
+        const s = storable();
+        if (s) void opts.current.save(s.id, s.draft, { leaving: true }).catch(() => undefined);
+      };
+      const out = inFlight.current ? flight.current : null;
+      if (out) void out.then(leave, leave);
+      else if (!inFlight.current) leave();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -402,6 +449,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     const todo = after.current;
     if (!todo) return;
     after.current = null;
+    if (todo.focusOpener) {
+      const back = opener.current;
+      opener.current = null;
+      if (back?.isConnected) {
+        back.focus({ preventScroll: true });
+        const box = back.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > window.innerHeight) back.scrollIntoView({ block: "center" });
+      }
+      return;
+    }
     if (todo.focusRow) {
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(todo.focusRow)}"] [data-row-open]`);
       row?.focus({ preventScroll: true });

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useRovingFocus } from "./useRovingFocus";
 
 export type ChipOption<T extends string | number> = {
   value: T;
@@ -31,6 +32,11 @@ const CHIP_SIZE: Record<ChipSize, string> = {
 // as a trailing read-only chip, so the control never reads as "nothing
 // selected" (#117). It's a span, not a button: a readout of the current value,
 // not a choice, so it isn't a keyboard trap. It vanishes once a preset is picked.
+//
+// One Tab stop for the row, on the chosen chip, and the arrow keys move
+// between the chips (#795), which Enter or Space then picks: each chip was a
+// Tab stop of its own. The group's description says so, as toggle buttons
+// don't promise arrows the way radios do.
 export function ChipGroup<T extends string | number>({
   label,
   options,
@@ -59,22 +65,29 @@ export function ChipGroup<T extends string | number>({
   capitalize?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
-  const chip = `inline-flex items-center justify-center gap-1.5 transition-colors ${
+  // 44px tall on a phone, a finger's target (#1042, #979); the focus ring
+  // drawn inside each chip, where the row's rounded clip can't cut it to a
+  // line (#1025).
+  const chip = `inline-flex min-h-11 items-center justify-center gap-1.5 -outline-offset-2 transition-colors md:min-h-0 ${
     CHIP_SIZE[size]
   }${equal ? " flex-1" : ""}${capitalize ? " capitalize" : ""}`;
   const isOff = !options.some((o) => o.value === value);
+  const rove = useRovingFocus();
   return (
     <div
       role="group"
       aria-label={label}
+      {...rove.props}
       className={`flex overflow-hidden border border-fg/10 ${
         rounded === "md" ? "rounded-md" : "rounded-lg"
       }${fit ? " w-fit" : ""}${shrink ? " shrink-0" : ""}`}
     >
+      {rove.hint}
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          data-rove-item
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={`${chip} ${
@@ -96,6 +109,12 @@ export function ChipGroup<T extends string | number>({
 // The multi-select sibling of ChipGroup: each chip toggles on its own
 // (aria-pressed), for picking any number of things, like which events or apps
 // an alert channel takes. Wraps, so a long list stays inside its container.
+//
+// Each chip keeps a Tab stop of its own, where ChipGroup's row has one
+// (#1087). These are toggles, each on or off by itself as a checkbox in a
+// group is, not one choice among them: there's no chosen chip to hold a
+// single stop when several are on, or none, and Tab reaching each one, with
+// Space or Enter to flip it, is what a set of checkboxes does.
 export function ChipToggles<T extends string>({
   label,
   options,
@@ -121,10 +140,18 @@ export function ChipToggles<T extends string>({
             onClick={() =>
               onChange(on ? selected.filter((v) => v !== o.value) : [...selected, o.value])
             }
-            className={`inline-flex items-center rounded-lg border border-fg/10 transition-colors ${CHIP_SIZE[size]} ${
-              on ? "bg-fg/15 text-fg" : "text-ink-50 hover:text-ink-80"
+            // A chip that's on is ticked and edged too, not only a shade
+            // darker, which in light mode was hard to tell from the rest
+            // (#958); 44px tall on a phone, as ChipGroup's are.
+            className={`inline-flex min-h-11 items-center gap-1 rounded-lg border transition-colors md:min-h-0 ${CHIP_SIZE[size]} ${
+              on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
             }`}
           >
+            {on && (
+              <svg aria-hidden viewBox="0 0 16 16" className="-ml-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3.5 8.5l3 3 6-7" />
+              </svg>
+            )}
             {o.label}
           </button>
         );

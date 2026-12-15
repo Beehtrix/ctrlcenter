@@ -71,7 +71,7 @@ New apps are only for people who sign in. In **Admin → Apps**, press **Select*
 
 ### An icon is missing
 
-CtrlCenter fetches each icon once from `cdn.jsdelivr.net`, so it needs the internet the first time. Otherwise, **Upload image** in the icon picker.
+CtrlCenter fetches each icon once from `cdn.jsdelivr.net` and keeps it, so it needs the internet the first time. jsDelivr sometimes turns down a less-used icon for a while: CtrlCenter asks again a second later, and if it's still turned down, shows the app's first letter and asks again when the page is reloaded a few minutes later. Otherwise, **Upload image** in the icon picker.
 
 ### The weather is for the wrong place
 
@@ -108,16 +108,28 @@ The reason is on the app's status page, and in **Admin → Monitors**:
 | **Certificate not trusted** | It's self-signed. Check it over http, or use a TCP or TLS check. |
 | **Certificate expired** | Renew the app's certificate. |
 | **Port not allowed for HTTP** | Use a TCP check. |
+| **Keyword not found**, **The JSON query didn't match** | The app answered, but not with what the check looks for. Open the address in a browser: a sign-in page or an error page has the right code but not the word. Check the keyword's spelling, or the query against what the endpoint returns. |
+| **The answer isn't JSON**, **The page is too large to search** | The address isn't the JSON endpoint, or the page is over 2 MB: point the check at the endpoint or a smaller page. |
+| **The JSON query isn't valid** | The check has no query it can read. In **Admin → Apps**, open the app, go to **Monitoring**, and fix its **JSON query**, such as `$.status == "ok"`. |
 | **A code such as 401 or 403** | The app wants a sign-in. In **Admin → Apps**, open it, go to **Monitoring**, and set **Counts as up when** to **2xx & 3xx + sign-in**. |
+| **No ping yet**, **Ping overdue** (a push check) | The job hasn't called its push URL within its interval. Check the job ran, and that it can reach CtrlCenter at that address; if it runs less often, give the check a longer interval under **Advanced check settings**. |
 
-### Every ping check is down
+### A ping check is down
 
-Docker may not let the container ping. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
+The reason is on the app's status page, and in **Admin → Monitors**.
+
+**Ping isn't allowed here (NET_RAW)**, on every ping check: Docker doesn't let the container ping. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
 
 ```yaml title="docker-compose.yml"
     cap_add:
       - NET_RAW
 ```
+
+| It says | What to do |
+| --- | --- |
+| **No ping command here** | CtrlCenter runs somewhere without `ping`. Its image has one; anywhere else, install your system's (`iputils-ping` on Debian or Ubuntu), or use a TCP check. |
+| **Name not found** | The container can't look the name up. See [above](#every-app-is-down-at-once). |
+| **No reply in 5s** | The host is off, or set not to answer pings, as many firewalls and Windows are. A TCP check on a port it serves tells which. |
 
 ## Integrations
 
@@ -157,4 +169,4 @@ If you use Cloudflare, those are probably its servers. [Tell CtrlCenter about th
 
 ## Still stuck?
 
-[Open a bug report](https://github.com/boostctrl/ctrlcenter/issues/new/choose). Say which version you run (it's at the foot of **Admin → Overview**), what you did, and what happened. Remove any keys and addresses from what you paste.
+Open a bug report: **Report a bug**, at the foot of **Admin → Overview**, opens the form with the version you run filled in. From elsewhere, [open the form here](https://github.com/boostctrl/ctrlcenter/issues/new?template=bug.yml) and give the version (**Copy** beside it on the Overview). Say what you did and what happened. Remove any keys and addresses from what you paste.

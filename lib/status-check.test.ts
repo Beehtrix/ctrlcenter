@@ -172,6 +172,15 @@ describe("checkApp · keyword", () => {
       keyword: "grafana",
     });
     expect(r.up).toBe(false);
+    // #1071: it says why, where it read "HTTP 200" alone.
+    expect(r.reason).toBe("Keyword not found");
+  });
+
+  it("gives no reason when the code was one it didn't expect: the code says it", async () => {
+    mockFetch(503, "<title>nope</title>");
+    const r = await checkApp({ ...base, expectStatus: "200-299", url: "https://x.example", checkType: "keyword", keyword: "grafana" });
+    expect(r).toMatchObject({ up: false, status: 503 });
+    expect(r.reason).toBeUndefined();
   });
 
   it("is down when the body exceeds the size cap", async () => {
@@ -201,6 +210,7 @@ describe("checkApp · keyword", () => {
     });
     expect(r.up).toBe(false);
     expect(r.status).toBe(200);
+    expect(r.reason).toBe("The page is too large to search");
   });
 });
 
@@ -474,18 +484,23 @@ describe("checkApp · json (#294)", () => {
     const r = await checkApp(json("$.queue < 50"));
     expect(r.up).toBe(false);
     expect(r.status).toBe(200);
+    // #1071: and says so, where it read "HTTP 200" alone.
+    expect(r.reason).toBe("The JSON query didn't match");
   });
 
   it("is down when the body isn't JSON or the query doesn't parse", async () => {
     mockFetch(200, "<html>oops</html>");
-    expect((await checkApp(json("$.status"))).up).toBe(false);
+    expect(await checkApp(json("$.status"))).toMatchObject({ up: false, reason: "The answer isn't JSON" });
     mockFetch(200, "{}");
-    expect((await checkApp(json("status"))).up).toBe(false);
+    expect(await checkApp(json("status"))).toMatchObject({ up: false, reason: "The JSON query isn't valid" });
   });
 
   it("honours expectStatus", async () => {
     mockFetch(503, JSON.stringify({ status: "ok" }));
-    expect((await checkApp(json('$.status == "ok"', "200-299"))).up).toBe(false);
+    const r = await checkApp(json('$.status == "ok"', "200-299"));
+    expect(r.up).toBe(false);
+    // The code it didn't expect is the reason.
+    expect(r.reason).toBeUndefined();
   });
 });
 
@@ -504,7 +519,8 @@ describe("checkApp · push (#294)", () => {
     recordPush("job", Date.now() - 5 * 60_000);
     expect((await checkApp(push(), { intervalMinutes: 5 })).up).toBe(true);
     recordPush("job", Date.now() - 7 * 60_000);
-    expect((await checkApp(push(), { intervalMinutes: 5 })).up).toBe(false);
+    // Down, and why (#873).
+    expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "Ping overdue" });
     // The app's own interval wins.
     expect((await checkApp(push(10), { intervalMinutes: 5 })).up).toBe(true);
   });
@@ -515,6 +531,9 @@ describe("checkApp · push (#294)", () => {
     recordResults([{ id: "job", up: true, status: null, ms: 0, untimed: true }], Date.now() - 60 * 60_000);
     resetPushState(Date.now());
     expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: true, untimed: true });
+    // Its grace over with no ping since the restart, it says none came.
+    resetPushState(Date.now() - 7 * 60_000);
+    expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "No ping yet" });
   });
 
   // #766: a push app just added read Up at 0 ms when the server had started
@@ -530,7 +549,8 @@ describe("checkApp · push (#294)", () => {
       expect((await checkApp(fresh, { intervalMinutes: 5 })).pending).toBe(true);
       vi.setSystemTime(Date.now() + 2 * 60_000);
       const late = await checkApp(fresh, { intervalMinutes: 5 });
-      expect(late).toMatchObject({ up: false });
+      // Down, saying nothing has pinged it (#873).
+      expect(late).toMatchObject({ up: false, reason: "No ping yet" });
       expect(late.pending).toBeUndefined();
       // Its first ping, and it's up.
       recordPush("new-job", Date.now());

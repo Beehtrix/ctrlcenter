@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { AppVersion } from "@/lib/version";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { buildOverview, type Overview, type OverviewFacts } from "@/lib/admin-overview";
@@ -95,6 +95,39 @@ describe("OverviewPage", () => {
     expect(main().getByText("CtrlCenter nightly-20261208 (1a2b3c4), after 3.6.0")).toBeTruthy();
   });
 
+  // #915: on a phone it was at the end of a long page, with nothing beside it.
+  it("copies the version, and opens the bug report form with it filled in", async () => {
+    const user = userEvent.setup();
+    open(buildOverview(facts({})));
+    await user.click(main().getByRole("button", { name: "Copy the version" }));
+    expect(await main().findByText("Copied")).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe("CtrlCenter 3.6.0");
+    const report = main().getByRole("link", { name: /^Report a bug/ });
+    expect(report.getAttribute("href")).toBe("https://github.com/boostctrl/ctrlcenter/issues/new?template=bug.yml&version=3.6.0");
+    expect(report.getAttribute("target")).toBe("_blank");
+    // Said for a moment, then cleared, so a second Copy is said again.
+    await waitFor(() => expect(main().queryByText("Copied")).toBeNull(), { timeout: 5000 });
+    await user.click(main().getByRole("button", { name: "Copy the version" }));
+    expect(await main().findByText("Copied")).toBeTruthy();
+  });
+
+  // Over plain http a browser gives the page no clipboard: the version is
+  // selected for Ctrl+C instead, and the page says so.
+  it("selects the version when there's no clipboard to copy it to", async () => {
+    const user = userEvent.setup();
+    open(buildOverview(facts({})));
+    const was = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+    Object.defineProperty(window.navigator, "clipboard", { value: undefined, configurable: true });
+    try {
+      await user.click(main().getByRole("button", { name: "Copy the version" }));
+      expect(await main().findByText(/^Selected: copy it with Ctrl\+C/)).toBeTruthy();
+      expect(window.getSelection()?.toString()).toBe("CtrlCenter 3.6.0");
+    } finally {
+      if (was) Object.defineProperty(window.navigator, "clipboard", was);
+      else delete (window.navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
   // #747: the site's zone is UTC here; an admin in Berlin reads Berlin's
   // times, named.
   it("words what's coming up in the admin's own zone, and names it", () => {
@@ -159,7 +192,7 @@ describe("OverviewPage", () => {
     // sign-in method on its page, the rest on Security.
     expect(item("security:totp").getByRole("link", { name: /^Set up/ }).getAttribute("href")).toBe("/account?section=sign-in");
     expect(item("security:provider").getByRole("link", { name: /^Open/ }).getAttribute("href")).toBe("/admin/sign-in");
-    expect(item("security:secret").getByRole("link", { name: /^Open checklist/ }).getAttribute("href")).toBe("/admin/security");
+    expect(item("security:secret").getByRole("link", { name: /^Open checklist/ }).getAttribute("href")).toBe("/admin/security#checklist-row-secret");
     // A screen reader hears how bad each is, which the dot only shows.
     item("app:nas").getByText("Needs fixing:");
     item("account:sam").getByText("Worth a look:");

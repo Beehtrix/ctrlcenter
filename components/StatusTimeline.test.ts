@@ -28,6 +28,23 @@ describe("checkTarget (#898)", () => {
   });
 });
 
+describe("checkTarget for the other kinds (#902)", () => {
+  it("gives ping the host alone, with no port", () => {
+    expect(checkTarget("http://127.0.0.1:81", "icmp")).toBe("127.0.0.1");
+  });
+  it("gives a JSON check the whole address it requests", () => {
+    expect(checkTarget("http://nas:81/api/health?full=1", "json")).toBe("http://nas:81/api/health?full=1");
+  });
+  it("gives TLS the port it connects to: its own, else the address's, else 443", () => {
+    expect(checkTarget("https://nas.lan", "tls")).toBe("nas.lan");
+    expect(checkTarget("https://nas.lan:8443", "tls")).toBe("nas.lan:8443");
+    expect(checkTarget("https://nas.lan:8443", "tls", 5001)).toBe("nas.lan:5001");
+  });
+  it("gives a push check nothing, since it contacts nothing", () => {
+    expect(checkTarget("http://nas.lan", "push")).toBe("");
+  });
+});
+
 describe("relativeTime", () => {
   it("counts whole units, as an outage's length does (#771)", () => {
     expect(relativeTime(ago(2000), NOW)).toBe("just now");

@@ -3,10 +3,20 @@
 // full page load as a visitor — or, when the session came from a provider
 // set to sign out there too (#504), on to the provider's sign-out page,
 // which brings the browser back here.
-import { flushAccountPrefs } from "./account-prefs-client";
+import { flushAccountPrefs, leavePage } from "./account-prefs-client";
 
 export async function signOut(): Promise<void> {
   let next = "/";
+  // The page goes once signed out: until then it doesn't load again on its
+  // own, which would cut the sign-out short. Brought back by Back from the
+  // browser's cache, as it was, it goes on as any page does.
+  const stay = leavePage();
+  const back = (e: PageTransitionEvent) => {
+    if (!e.persisted) return;
+    window.removeEventListener("pageshow", back);
+    stay();
+  };
+  window.addEventListener("pageshow", back);
   // A change still to reach the account (#637) goes first, while the
   // session that may send it still exists.
   await flushAccountPrefs();
@@ -20,4 +30,11 @@ export async function signOut(): Promise<void> {
   // A full load on purpose: it drops the client state and router cache a
   // soft navigation would keep alive after sign-out.
   window.location.href = next;
+  // Kept from leaving (an editor's "Leave site?" answered Stay), the page
+  // stays, and loads again on its own as any page does. A page that goes
+  // never gets here.
+  setTimeout(() => {
+    window.removeEventListener("pageshow", back);
+    stay();
+  }, 10_000);
 }

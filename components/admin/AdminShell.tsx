@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ADMIN_NAV, ADMIN_OVERVIEW, adminPageAt, type AdminPage } from "@/lib/admin-nav";
-import { JUMP_TARGETS, ownTargets, searchJump, type JumpTarget } from "@/lib/admin-search";
+import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, type JumpTarget } from "@/lib/admin-search";
 import type { NavBadge, Overview } from "@/lib/admin-overview";
 import { buttonClasses } from "@/lib/buttons";
+import { landsOn } from "@/lib/nav";
 import { signOut } from "@/lib/sign-out";
 import type { UpgradeSummary } from "@/lib/config/upgrade";
 import { ToastProvider } from "./Toast";
@@ -102,15 +103,27 @@ function NavItem({
   roomy,
   badge,
   onNavigate,
+  onFollow,
 }: {
   page: AdminPage;
   current: boolean;
   roomy: boolean;
   badge?: NavBadge;
   onNavigate?: () => void;
+  // The page's link was followed, for the frame to take the keyboard to it.
+  onFollow: (href: string) => void;
 }) {
   return (
-    <Link href={page.href} aria-current={current ? "page" : undefined} onClick={onNavigate} className={itemClasses(current, roomy)}>
+    <Link
+      href={page.href}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        // Not into a new tab or window, which leaves this page be.
+        if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) onFollow(page.href);
+        onNavigate?.();
+      }}
+      className={itemClasses(current, roomy)}
+    >
       <Glyph d={page.icon} />
       <span className="min-w-0 flex-1">{page.label}</span>
       {badge && (
@@ -145,6 +158,7 @@ function NavList({
   field = true,
   inputRef,
   onNavigate,
+  onFollow,
   onJump,
 }: {
   current: AdminPage | null;
@@ -155,6 +169,7 @@ function NavList({
   field?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   onNavigate?: () => void;
+  onFollow: (href: string) => void;
   // A result was chosen: the frame lands on its card once the page is up.
   onJump: (target: JumpTarget) => void;
 }) {
@@ -167,7 +182,10 @@ function NavList({
     () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels })],
     [draft.integrations, channels]
   );
-  const results = useMemo(() => searchJump(query, 8, targets), [query, targets]);
+  // The first eight, and how many more there are (#875).
+  const matches = useMemo(() => jumpMatches(query, targets), [query, targets]);
+  const results = matches.slice(0, 8);
+  const more = matches.length - results.length;
   const active = Math.min(picked, Math.max(0, results.length - 1));
   const listId = useId();
   const searching = query.trim() !== "";
@@ -243,37 +261,48 @@ function NavList({
         {searching ? (
           <>
             <div id={listId} role="listbox" aria-label="Pages and settings" className="flex flex-col gap-px pt-1">
-              {results.map((t, i) => (
-                <Link
-                  key={t.id}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  tabIndex={-1}
-                  href={t.href}
-                  onClick={() => go(t)}
-                  onMouseMove={() => setPicked(i)}
-                  className={`${itemClasses(i === active, roomy)} justify-between`}
-                >
-                  <span className="min-w-0">{t.label}</span>
-                  <span className="shrink-0 text-xs font-normal text-ink-50">{t.where}</span>
-                </Link>
-              ))}
+              {results.map((t, i) => {
+                // Why a page was found, when its name doesn't say (#875).
+                const why = jumpWhy(t, query);
+                return (
+                  <Link
+                    key={t.id}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    aria-selected={i === active}
+                    tabIndex={-1}
+                    href={t.href}
+                    onClick={() => go(t)}
+                    onMouseMove={() => setPicked(i)}
+                    className={`${itemClasses(i === active, roomy)} justify-between`}
+                  >
+                    <span className="min-w-0">
+                      {t.label}
+                      {why && <span className="line-clamp-2 text-xs font-normal text-ink-50">{why}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs font-normal text-ink-50">{t.where}</span>
+                  </Link>
+                );
+              })}
             </div>
-            <p role="status" className={results.length === 0 ? "px-2.5 py-2 text-[13px] text-ink-50" : "sr-only"}>
-              {results.length === 0 ? "No page or setting by that name." : `${results.length} found. Enter opens the first.`}
+            <p role="status" className={results.length === 0 || more > 0 ? "px-2.5 py-2 text-[13px] text-ink-50" : "sr-only"}>
+              {results.length === 0
+                ? "No page or setting by that name."
+                : more > 0
+                  ? `${more} more. Type more to narrow it down.`
+                  : `${results.length} found. Enter opens the first.`}
             </p>
           </>
         ) : (
           <>
             <div className="flex flex-col gap-px">
-              <NavItem page={ADMIN_OVERVIEW} current={current?.id === "overview"} roomy={roomy} badge={badges.overview} onNavigate={onNavigate} />
+              <NavItem page={ADMIN_OVERVIEW} current={current?.id === "overview"} roomy={roomy} badge={badges.overview} onNavigate={onNavigate} onFollow={onFollow} />
             </div>
             {ADMIN_NAV.map((group) => (
               <div key={group.title} className="flex flex-col gap-px">
                 <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-ink-50 uppercase">{group.title}</p>
                 {group.pages.map((p) => (
-                  <NavItem key={p.id} page={p} current={current?.id === p.id} roomy={roomy} badge={badges[p.id]} onNavigate={onNavigate} />
+                  <NavItem key={p.id} page={p} current={current?.id === p.id} roomy={roomy} badge={badges[p.id]} onNavigate={onNavigate} onFollow={onFollow} />
                 ))}
               </div>
             ))}
@@ -310,6 +339,10 @@ function AccountLinks({ roomy = false, onNavigate }: { roomy?: boolean; onNaviga
     </>
   );
 }
+
+// How long a card or row named in the address is looked for, as the page
+// it's on fills in.
+const LANDING_WAIT_MS = 5000;
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -378,11 +411,14 @@ function Frame({
   // to and marked for a moment, once the page it is on is up.
   const landing = useRef<{ path: string; card: string } | null>(null);
   const land = useCallback((card: string) => {
-    let tries = 0;
+    // A checklist row comes once the page has read the checklist in, which
+    // can be a while on a slow server: it's looked for by the clock, where
+    // 180 frames ran out in 1.5 s on a 120 Hz screen.
+    const until = performance.now() + LANDING_WAIT_MS;
     const attempt = () => {
       const el = document.getElementById(card);
       if (!el) {
-        if (tries++ < 60) requestAnimationFrame(attempt);
+        if (performance.now() < until) requestAnimationFrame(attempt);
         return;
       }
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
@@ -431,6 +467,33 @@ function Frame({
     [land]
   );
   const onJump = useCallback((target: JumpTarget) => jumpTo(target.href, target.card), [jumpTo]);
+  // A page followed from the list (#794): the keyboard goes to its heading,
+  // where the page starts, as Skip to content takes it to the page. Left on
+  // the link, the next Tab went on down the list, and Apps' New app was
+  // some 37 presses away. Once the page is up; for the page that's already
+  // open, once the narrow screen's menu has given the keyboard back to its
+  // button as it closes. The heading draws no ring, as the page doesn't
+  // after Skip to content (globals.css): the next Tab goes on from it. A
+  // move by any other route forgets it.
+  const toHeading = useRef<string | null>(null);
+  const headingFocus = useCallback(() => {
+    const heading = document.querySelector<HTMLElement>("#main-content h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, []);
+  const onFollow = useCallback(
+    (href: string) => {
+      if (href === pathname) requestAnimationFrame(headingFocus);
+      else toHeading.current = href;
+    },
+    [pathname, headingFocus]
+  );
+  useEffect(() => {
+    const want = toHeading.current;
+    toHeading.current = null;
+    if (want === pathname) headingFocus();
+  }, [pathname, headingFocus]);
   useEffect(() => {
     const due = landing.current;
     if (!due || due.path !== pathname) return;
@@ -438,11 +501,20 @@ function Frame({
     land(due.card);
   }, [pathname, land]);
   // A setting the site search found from outside the admin names its card
-  // in the address (#669).
+  // in the address (#669), and the Overview's item for a checklist row its
+  // row (#960): looked for on each page the frame arrives at, as a link
+  // from the Overview stays in the frame.
   useEffect(() => {
-    const card = decodeURIComponent(window.location.hash.slice(1));
-    if (card.startsWith("settings-card-")) land(card);
-  }, [land]);
+    let card: string;
+    try {
+      card = decodeURIComponent(window.location.hash.slice(1));
+    } catch {
+      // Not a card's, and not even an escape ("#50%"): it threw, and took
+      // the admin down with it.
+      return;
+    }
+    if (landsOn(card)) land(card);
+  }, [land, pathname]);
   // The site search goes through the frame (#669): the page's leave guard
   // is asked, as for a link, and a setting's card is landed on.
   const navigate = useCallback<SiteNavigate>(
@@ -594,7 +666,7 @@ function Frame({
               aria-label="Admin"
               className="absolute top-full left-2 mt-1.5 flex max-h-[calc(100vh-5rem)] w-[min(20rem,calc(100vw-1rem))] flex-col gap-1 overflow-y-auto rounded-2xl border border-fg/10 bg-[var(--background)] p-2 shadow-lg"
             >
-              <NavList current={current} overview={overview} roomy field={field} inputRef={menuJumpRef} onNavigate={closeNav} onJump={onJump} />
+              <NavList current={current} overview={overview} roomy field={field} inputRef={menuJumpRef} onNavigate={closeNav} onFollow={onFollow} onJump={onJump} />
               {/* Under the site bar its menu, or the bottom bar's tabs, have these. */}
               {!inSite && (
                 <div className="mt-1 flex flex-col gap-px border-t border-fg/10 pt-2">
@@ -628,7 +700,7 @@ function Frame({
             <p className="text-xs text-ink-50">Admin</p>
           </div>
           <nav aria-label="Admin" className="flex min-h-0 flex-1 flex-col gap-1">
-            <NavList current={current} overview={overview} field={field} inputRef={jumpRef} onJump={onJump} />
+            <NavList current={current} overview={overview} field={field} inputRef={jumpRef} onFollow={onFollow} onJump={onJump} />
           </nav>
           {!inSite && (
             <div className="mt-1 flex flex-col gap-px border-t border-fg/10 pt-2">

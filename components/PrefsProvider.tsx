@@ -21,18 +21,21 @@ import {
   DASHBOARD_KEY,
   EMPTY_DASHBOARD,
   type DashboardPrefs,
+  type FirstPrefs,
   type Units,
   type VisitorPrefs,
 } from "@/lib/prefs";
-import { localZone, zoneTag } from "@/lib/datetime";
+import { isValidTimeZone, localZone, zoneTag } from "@/lib/datetime";
 import type { Mode, Theme } from "./prefs/themeApply";
 import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
-import { useAccountSync } from "./prefs/useAccountSync";
-import AccountPrefsChoice, { PrefsTooLarge } from "./prefs/AccountPrefsChoice";
+import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } from "./prefs/useAccountSync";
+import { useOtherTabs } from "./prefs/useOtherTabs";
+import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import type { ReplacedChoices } from "@/lib/account-prefs-keys";
 
 // The open board's own theme (#337), set by BoardTheme while it's mounted.
 const BoardThemeContext = createContext<((theme: DefaultTheme | null) => void) | null>(null);
@@ -69,6 +72,8 @@ export type LocaleValue = {
   chosenTimezone: string;
   browserTimezone: string;
   siteTimezone: string;
+  // The site's units, which the server's weather reading is in (#1030).
+  siteUnits: Units;
   // The name put beside a time shown in `timezone` where that isn't the
   // site's ("Berlin"), else "" (#747): see withZone in lib/datetime.
   zoneTag: string;
@@ -77,10 +82,11 @@ export type LocaleValue = {
   detecting: boolean;
   locationError: string | null;
   weatherEnabled: boolean;
+  // The visitor's greeting name; "" signed in (#1029).
   greetingName: string;
   // The signed-in account's display name (#637), which the greeting uses
   // in place of the greeting name; "" for a visitor or an account without
-  // one.
+  // one, which is greeted without a name.
   accountName: string;
   setTimezone: (tz: string) => void;
   setUnits: (units: Units) => void;
@@ -146,6 +152,32 @@ const LocaleContext = createContext<LocaleValue | null>(null);
 const LookContext = createContext<LookPrefs | null>(null);
 const FavoritesContext = createContext<FavoritesValue | null>(null);
 const MyDashboardContext = createContext<MyDashboardValue | null>(null);
+// Where a signed-in account's changes stand (#1022), for My account to say,
+// with what the account said of one too big to keep (#1023), which keys are
+// still to reach it (#1043), and those whose change made here wasn't kept
+// while that's still to say (null: nothing to say), and whether the page
+// waits to load again to show the account's copy.
+type AccountSyncStatus = {
+  state: AccountSyncState;
+  tooLarge: string | null;
+  waiting: Waiting;
+  replaced: readonly string[] | null;
+  // Which of the dashboard's single choices weren't kept (#1056).
+  replacedChoices: ReplacedChoices | null;
+  reloadWaiting: boolean;
+  // Whether loading the page now would lose a draft typed on it.
+  hasDraft: () => boolean;
+};
+const AccountSyncContext = createContext<AccountSyncStatus>({
+  state: "saved",
+  tooLarge: null,
+  waiting: NOTHING_WAITING,
+  replaced: null,
+  replacedChoices: null,
+  reloadWaiting: false,
+  hasDraft: () => false,
+});
+export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
 function useRequired<T>(ctx: Context<T | null>, name: string): T {
   const value = useContext(ctx);
@@ -193,7 +225,7 @@ export function PrefsProvider({
   packs = [],
   schedule = null,
   account = null,
-  appNames = {},
+  first = null,
   children,
 }: {
   defaults: Defaults;
@@ -218,20 +250,22 @@ export function PrefsProvider({
   // The signed-in account (#637), whose preferences are kept with it: the
   // page brought its copy, and changes are sent back.
   account?: { id: string; name: string } | null;
-  // The apps the signed-in person can see, by id, for naming favorites
-  // when their browser's choices meet their account's.
-  appNames?: Record<string, string>;
+  // For a signed-in account, its own time zone, units and dashboard from
+  // the copy the server read (#1030), which the first render shows.
+  first?: FirstPrefs | null;
   children: ReactNode;
 }) {
-  // Start empty so the first client render matches the server (which only knows
-  // the admin defaults); detection/overrides are applied after mount.
-  const [prefs, setPrefs] = useState<VisitorPrefs>({});
+  // Start as the server drew the page, so the first client render matches
+  // it: the site's defaults, or a signed-in account's own from its copy
+  // (#1030: the page was drawn with °F and no favorites, then jumped).
+  // This browser's, and detection, are applied after mount.
+  const [prefs, setPrefs] = useState<VisitorPrefs>(() => first?.prefs ?? {});
   const [detectedTz, setDetectedTz] = useState<string | undefined>();
-  // Pinned app IDs (starts empty to match SSR; hydrated from localStorage on mount).
-  const [favorites, setFavorites] = useState<string[]>([]);
+  // Pinned app IDs (as the server drew them; read from localStorage on mount).
+  const [favorites, setFavorites] = useState<string[]>(() => first?.favorites ?? []);
   const [favoritesLoaded, setFavoritesLoaded] = useState(false);
   // What a signed-in member hid from their dashboard (#643), the same way.
-  const [dashboard, setDashboard] = useState<DashboardPrefs>(EMPTY_DASHBOARD);
+  const [dashboard, setDashboard] = useState<DashboardPrefs>(() => first?.dashboard ?? EMPTY_DASHBOARD);
   // Under a schedule the site default is the current phase's theme, flipped
   // live at each switch; the visitor's own choices still win over it, and
   // their switch (held by the look, #395) puts the site's usual theme in its
@@ -249,6 +283,7 @@ export function PrefsProvider({
   );
 
   const sync = useAccountSync(account?.id ?? null);
+  useOtherTabs();
 
   const persist = useCallback((next: VisitorPrefs) => {
     setPrefs(next);
@@ -336,7 +371,7 @@ export function PrefsProvider({
   );
   // Stored before the send, which reads the browser's copy: `/` and My
   // board are drawn on the server, from the account's.
-  // A page that isn't syncing (the account's question set aside) still
+  // A page that isn't syncing (the account's copy couldn't be read) still
   // sends this one key, which the account must have to draw them (#654).
   const accountId = account?.id ?? null;
   const storeNow = useCallback(
@@ -368,8 +403,12 @@ export function PrefsProvider({
     [dashboard, storeNow]
   );
 
+  // Only a zone there is, or none (#1038): what's half typed isn't chosen.
   const setTimezone = useCallback(
-    (tz: string) => persist({ ...prefs, timezone: tz || undefined }),
+    (tz: string) => {
+      if (tz && !isValidTimeZone(tz)) return;
+      persist({ ...prefs, timezone: tz || undefined });
+    },
     [prefs, persist]
   );
 
@@ -414,12 +453,15 @@ export function PrefsProvider({
       chosenTimezone: prefs.timezone ?? "",
       browserTimezone: detectedTz ?? "",
       siteTimezone: defaults.timezone,
+      siteUnits: defaults.units,
       units: prefs.units || defaults.units,
       location,
       detecting,
       locationError,
       weatherEnabled,
-      greetingName: prefs.greetingName ?? "",
+      // Signed in, the greeting is the display name, or no name (#1029):
+      // never a greeting name from this browser.
+      greetingName: account ? "" : (prefs.greetingName ?? ""),
       accountName: account?.name ?? "",
       setTimezone,
       setUnits,
@@ -483,6 +525,18 @@ export function PrefsProvider({
   // Any change to what's stored may need sending to the account (#637);
   // the sync reads the browser's copy once things settle.
   const { changed } = sync;
+  const syncStatus = useMemo(
+    () => ({
+      state: sync.state,
+      tooLarge: sync.tooLarge,
+      waiting: sync.waiting,
+      replaced: sync.replaced,
+      replacedChoices: sync.replacedChoices,
+      reloadWaiting: sync.reloadWaiting,
+      hasDraft: sync.hasDraft,
+    }),
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting, sync.hasDraft]
+  );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
   return (
@@ -491,22 +545,8 @@ export function PrefsProvider({
       <LookContext.Provider value={lookValue}>
         <FavoritesContext.Provider value={favoritesValue}>
         <MyDashboardContext.Provider value={myDashboardValue}>
-          {children}
-          {sync.choice && (
-            <AccountPrefsChoice
-              choice={sync.choice}
-              packs={packs}
-              appNames={appNames}
-              site={{
-                dark: { background: defaultTheme.background, accent: defaultTheme.accentFrom },
-                light: {
-                  background: defaultTheme.backgroundLight,
-                  accent: defaultTheme.accentFromLight ?? defaultTheme.accentFrom,
-                },
-              }}
-            />
-          )}
-          {sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
+          <AccountSyncContext.Provider value={syncStatus}>{children}</AccountSyncContext.Provider>
+          {sync.showTooLarge && sync.tooLarge && <PrefsTooLarge message={sync.tooLarge} onDismiss={sync.dismissTooLarge} />}
         </MyDashboardContext.Provider>
         </FavoritesContext.Provider>
       </LookContext.Provider>

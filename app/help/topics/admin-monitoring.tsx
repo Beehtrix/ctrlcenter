@@ -1,7 +1,7 @@
 // The admin guide: monitoring. Moved from the one long
 // help page (#277) into its topics; each Part is a section with its own
 // heading and anchor (app/help/ui.tsx).
-import { A, Code, Kbd, LIST_CLASS, P, Part } from "../ui";
+import { A, Code, Kbd, LIST_CLASS, P, Part, STEPS_CLASS } from "../ui";
 import { ISSUES } from "../HelpChrome";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { LITE_CATALOG, LITE_IDS } from "@/lib/services/catalog";
@@ -48,7 +48,15 @@ export function Checks() {
           </li>
           <li>
             <strong>Ping.</strong> An ICMP echo (the container must be
-            allowed to ping).
+            allowed to ping). A down one says why:{" "}
+            <strong>Ping isn&apos;t allowed here (NET_RAW)</strong> when
+            Docker doesn&apos;t let the container ping (add{" "}
+            <Code>NET_RAW</Code> to its <Code>cap_add</Code>),{" "}
+            <strong>No ping command here</strong> when CtrlCenter runs
+            somewhere without one (its image has one: install your
+            system&apos;s, or use a TCP check), <strong>Name not found</strong>{" "}
+            as below, and <strong>No reply</strong> when the host is off or
+            set not to answer pings, as many firewalls and Windows are.
           </li>
           <li>
             <strong>JSON query.</strong> Fetches a JSON endpoint and checks
@@ -62,8 +70,11 @@ export function Checks() {
             (<code>curl -fsS</code> is enough), and it counts as down when a
             run is missed. Set its interval to how often the job runs, up to
             a week: 1440 minutes for a nightly backup. A new
-            one is <em>Waiting for the first ping</em> until its job first
-            calls, and down if a whole interval passes without it.
+            one is <em>Waiting for its first check</em> until its job first
+            calls, and down if a whole interval passes without it. A down
+            one says why: <strong>No ping yet</strong> when none has come
+            since CtrlCenter started, <strong>Ping overdue</strong> when the
+            last one is older than its interval and a minute.
           </li>
           <li>
             <strong>TLS certificate.</strong> Reads the site&apos;s
@@ -124,6 +135,15 @@ export function Checks() {
           TLS or TCP check, which don&apos;t judge trust.{" "}
           <strong>Port not allowed for HTTP</strong> is one of the ports web
           requests refuse, such as a camera&apos;s 554: use a TCP check.
+          A keyword or JSON query check that gets an answer, but not what
+          it looks for, says that over the code: <strong>Keyword not
+          found</strong>, <strong>The JSON query didn&apos;t match</strong>,{" "}
+          <strong>The answer isn&apos;t JSON</strong>, or{" "}
+          <strong>The page is too large to search</strong> (it reads the
+          first 2 MB). <strong>The JSON query isn&apos;t valid</strong>{" "}
+          means the check has no query it can read: fix its{" "}
+          <strong>JSON query</strong> in the app&apos;s{" "}
+          <strong>Monitoring</strong> section.
         </P>
       </Part>
     </>
@@ -134,6 +154,24 @@ export function Integrations() {
   return (
     <>
       <Part title="Connecting a service">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Connect a service</strong>.
+          </li>
+          <li>
+            Choose its <strong>Service</strong>, give it a{" "}
+            <strong>Name</strong>, and fill in its address and its key or
+            login.
+          </li>
+          <li>
+            Press <strong>Test connection</strong>, then{" "}
+            <strong>Connect</strong>. With a key or password filled in,
+            Connect asks the service first: if it turns that down, the form
+            says so, and <strong>Add it anyway</strong> adds it all the
+            same. A service that can&apos;t be reached yet is added.
+          </li>
+        </ol>
         <P>
           Connect TrueNAS, UniFi, Docker, Portainer, AdGuard Home, Nginx
           Proxy Manager, Plex, Jellyfin, Tautulli, Seerr, Sonarr, Radarr,
@@ -141,30 +179,40 @@ export function Integrations() {
           <A href="/admin/integrations">Integrations</A> page (
           <strong>Admin → Integrations</strong>) — as many of each as you
           run, each with its own name — and the same page shows them at a
-          glance. <strong>Connect a service</strong> asks for its address
-          and its key or login, with a test-connection button. A command
+          glance. A command
           deck at the top reads the whole system at once: a ring
           with one arc per service, green when it&apos;s fine, amber when
           something is worth a look (a Sonarr whose indexer is unavailable,
           a torrent in error) and red when it needs fixing, beside the
           totals across your services and a list of what needs attention,
-          each linking to the page that explains it. A card&apos;s dot goes
-          amber the same way, and says <em>Worth a look</em>. Under it
+          each linking to the page that explains it. A total that adds up
+          more than one service (Library, with two Sonarrs and a Radarr)
+          shows just their cards. A card&apos;s dot goes
+          amber the same way, and says <em>Worth a look</em>.
+        </P>
+        <P>
+          Under the deck
           sits a card per service, with{" "}
           <strong>Open</strong> for its own page and{" "}
           <strong>Configure</strong>, which opens its settings right under
           its row: its connection, the alerts it can send, and whether
           actions are allowed. Changes there save as you make them, and a
           stored key or password is never shown again: leave the field blank
-          to keep it, or type to replace it. <strong>Problems</strong>{" "}
+          to keep it, or type to replace it. A new one the service turns
+          down isn&apos;t saved: the one before stays in use, and the form
+          says so, with <strong>Put back the key before</strong> and{" "}
+          <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones. The cards start
           out by kind (network, then storage and containers, then media, then
           downloads);
           drag one by the grip at the bottom left of its card to put it
           anywhere, or use <strong>Move earlier</strong> and{" "}
           <strong>Move later</strong> in its settings&apos;{" "}
-          <strong>Page and tile</strong> section.
+          <strong>Page and tile</strong> section (<strong>Tile</strong> for a
+          lighter one, which has no page).
           Services you haven&apos;t connected wait in one row below the cards.
+        </P>
+        <P>
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
           qBittorrent), up to
@@ -254,31 +302,64 @@ export function Integrations() {
         </P>
       </Part>
       <Part title="TrueNAS">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In TrueNAS, add an API key: your user menu (top right) →{" "}
+            <strong>My API Keys</strong> → <strong>Add</strong>.
+          </li>
+          <li>
+            Behind a reverse proxy, check first that the proxy reaches
+            TrueNAS over https, passes WebSockets on, and lets
+            CtrlCenter&apos;s own address through its access list.
+          </li>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Connect a service</strong>, choose{" "}
+            <strong>TrueNAS</strong>, and fill in its https address and the
+            key. Set <strong>Key&apos;s user</strong>, beside the API key, to
+            the TrueNAS user the key belongs to, such as{" "}
+            <code>truenas_admin</code>.
+          </li>
+          <li>
+            Press <strong>Test connection</strong>, then{" "}
+            <strong>Connect</strong>.
+          </li>
+        </ol>
         <P>
-          Give TrueNAS its https address: TrueNAS 25.04 and later revoke an
-          API key the first time it arrives over plain http, and it stays
+          The address has to be https: TrueNAS 25.04 and later can revoke
+          an API key that reaches them over plain http, and it then stays
           unusable until you reset it in TrueNAS. The card warns when the
           address is http.
         </P>
         <P>
           CtrlCenter reads TrueNAS 25.04 and later over its WebSocket API,
-          which replaces the REST API TrueNAS 27 removes. Set{" "}
-          <strong>Key&apos;s user</strong> beside the API key to the TrueNAS
-          user the key belongs to, such as <code>truenas_admin</code>:
-          that is how TrueNAS wants a key signed in, and TrueNAS 28 will
+          which replaces the REST API TrueNAS 27 removes. The key&apos;s
+          user is how TrueNAS wants a key signed in, and TrueNAS 28 will
           need it. <strong>Test connection</strong> names the user when
           the field is empty. A TrueNAS older than 25.04, one behind a
           reverse proxy that doesn&apos;t pass WebSockets on, and one at a
           plain http address are read over REST as before, and Test
-          connection says so. TrueNAS revokes a key that reaches its
-          WebSocket API without https, so a reverse proxy in front of
-          TrueNAS has to reach it over https too. A proxy&apos;s access
-          list has to let CtrlCenter&apos;s own address through: to the
-          proxy it is one more client, often on a Docker network rather
-          than your LAN.
+          connection says so.
+        </P>
+        <P>
+          To a reverse proxy in front of TrueNAS, CtrlCenter is one more
+          client, often on a Docker network rather than your LAN, so an
+          access list made for your own devices may turn it away.
         </P>
       </Part>
       <Part title="Who can see it">
+        <ol className={STEPS_CLASS}>
+          <li>
+            To show a service on a board, press <strong>Add widget</strong>{" "}
+            on <strong>Admin → Boards &amp; widgets</strong> and choose{" "}
+            <strong>Integration</strong>.
+          </li>
+          <li>
+            In its settings, pick the service under{" "}
+            <strong>Integration</strong>, and set <strong>Who sees it</strong>{" "}
+            to <strong>Everyone</strong> for visitors to see it too.
+          </li>
+        </ol>
         <P>
           Admins only: the page, the data it polls and the stored
           credentials all sit behind your sign-in. The one exception is
@@ -295,13 +376,27 @@ export function Integrations() {
         </P>
       </Part>
       <Part title="A Docker host without Portainer">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On that host, run a Docker socket proxy, such as{" "}
+            <Code>lscr.io/linuxserver/socket-proxy</Code>, with{" "}
+            <Code>CONTAINERS=1</Code>.
+          </li>
+          <li>
+            Publish its port only where CtrlCenter can reach it, or put the
+            two on one Docker network.
+          </li>
+          <li>
+            Connect <strong>Docker</strong> with the proxy&apos;s address as
+            its <strong>Socket proxy URL</strong> (
+            <Code>http://192.168.1.10:2375</Code>, or the proxy&apos;s name
+            on a shared network).
+          </li>
+        </ol>
         <P>
           A host whose stacks run with plain <Code>docker compose</Code>,
-          Dockge or Komodo is read through a Docker socket proxy, such as{" "}
-          <Code>lscr.io/linuxserver/socket-proxy</Code>, on that host. Give
-          the proxy <Code>CONTAINERS=1</Code>, and connect{" "}
-          <strong>Docker</strong> at its address (
-          <Code>http://192.168.1.10:2375</Code>). It asks for no key: whoever
+          Dockge or Komodo is read through a Docker socket proxy on that
+          host. It asks for no key: whoever
           reaches the proxy can do what it allows, so publish its port only
           where CtrlCenter can reach it, or put the two on one Docker
           network and use the proxy&apos;s name. Its page then lists the
@@ -328,20 +423,54 @@ export function Integrations() {
         </P>
       </Part>
       <Part title="Actions from the page">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Turn on two-factor sign-in for the founding admin account,{" "}
+            <strong>admin</strong>: signed in as it, under{" "}
+            <A href="/account?section=sign-in">My account → Sign-in</A>.
+          </li>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Configure</strong> on the service&apos;s card, and turn
+            on <strong>Allow actions from the dashboard</strong> under{" "}
+            <strong>Page and tile</strong>.
+          </li>
+        </ol>
         <P>
           Connections are read-only by default. For{" "}
           <strong>Portainer</strong>, <strong>Docker</strong>,{" "}
           <strong>Seerr</strong> and <strong>qBittorrent</strong> you can turn on{" "}
-          <strong>Allow actions from the dashboard</strong> per integration
+          <strong>Allow actions from the dashboard</strong> per integration,
+          in its settings under <strong>Page and tile</strong> (its page links
+          there while they&apos;re off),
           to control them from the page — start, stop, or restart containers and
-          read their logs; approve or deny requests; pause, resume, recheck or
-          delete torrents. Actions stay off until you enable them, need
-          two-factor sign-in turned on, ask before anything destructive, and
-          are logged on the server. Leave the switch off and the dashboard
-          can look but never touch.
+          read their logs; approve or decline requests; pause, resume, recheck or
+          delete torrents. Actions stay off until you enable them, need the
+          founding admin&apos;s two-factor sign-in on, ask before anything
+          destructive, and are logged on the server. Leave the switch off
+          and the dashboard can look but never touch.
         </P>
       </Part>
       <Part title="Gluetun, the VPN guard">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In Gluetun&apos;s auth config, give CtrlCenter an{" "}
+            <Code>apikey</Code> role with the routes{" "}
+            <Code>GET /v1/vpn/status</Code>,{" "}
+            <Code>GET /v1/publicip/ip</Code> and{" "}
+            <Code>GET /v1/portforward</Code>.
+          </li>
+          <li>
+            Connect <strong>Gluetun</strong> with its{" "}
+            <strong>Control server URL</strong> (port 8000), and paste the
+            key into the integration.
+          </li>
+          <li>
+            Under <strong>qBittorrent behind it</strong>, choose which
+            qBittorrent runs behind it (the first one, unless you say
+            otherwise, or none).
+          </li>
+        </ol>
         <P>
           <strong>Gluetun</strong> is the VPN container qBittorrent is
           often run behind, and connecting it adds a guard. Its card and
@@ -352,15 +481,12 @@ export function Integrations() {
           VPN&apos;s. The comparison needs qBittorrent 5.1 or later, which
           reports the address it last saw itself at; that address trails a
           change of VPN server by a few minutes, so a difference only
-          counts while data is moving. Its settings choose which
-          qBittorrent runs behind it (the first one, unless you say
-          otherwise, or none). Gluetun&apos;s control server listens on
+          counts while data is moving.
+        </P>
+        <P>
+          Gluetun&apos;s control server listens on
           port 8000 and, since 3.40, answers only to a role in its auth
-          config: give CtrlCenter an <Code>apikey</Code> role with the
-          routes <Code>GET /v1/vpn/status</Code>,{" "}
-          <Code>GET /v1/publicip/ip</Code> and{" "}
-          <Code>GET /v1/portforward</Code>, and paste the key into the
-          integration. CtrlCenter only reads; it never pauses a torrent or
+          config. CtrlCenter only reads; it never pauses a torrent or
           restarts the VPN.
         </P>
       </Part>
@@ -372,10 +498,24 @@ export function Alerts() {
   return (
     <>
       <Part title="Channels">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → Alerts</strong>, turn on the master{" "}
+            <strong>Alerts</strong> switch.
+          </li>
+          <li>
+            Press <strong>New channel</strong>, choose its{" "}
+            <strong>Service</strong>, fill in where it goes, and press{" "}
+            <strong>Add channel</strong>.
+          </li>
+          <li>
+            Open the channel from the list and press{" "}
+            <strong>Send test</strong>.
+          </li>
+        </ol>
         <P>
           Get notified when a monitored service goes down and when it
-          recovers. On <strong>Admin → Alerts</strong>, turn on the master{" "}
-          <strong>Alerts</strong> switch and add as
+          recovers. Add as
           many <strong>channels</strong> as you like: a webhook (Discord,
           Slack, ntfy or a generic JSON endpoint), email through your SMTP
           server, <strong>Telegram</strong>, <strong>Gotify</strong>,{" "}
@@ -384,17 +524,28 @@ export function Alerts() {
         </P>
       </Part>
       <Part title="What a channel hears">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Press a channel in the list: it opens in place, with{" "}
+            <strong>Where it goes</strong>, <strong>What it hears</strong>{" "}
+            and <strong>Quiet hours</strong>, saved as you change it.
+          </li>
+          <li>
+            Under <strong>What it hears</strong>, choose what it sends and
+            for which apps.
+          </li>
+          <li>
+            Press <strong>Send test</strong> in its editor to fire a sample
+            alert through it straight away.
+          </li>
+        </ol>
         <P>
           Each channel chooses what it sends (downs, recoveries, warnings
           such as a certificate near expiry, inbound webhook events) and for
           which apps, so the outage of something
           critical can go to your phone while everything else goes to a chat
-          room. The channels are a list: press one and it opens in place,
-          with <strong>Where it goes</strong>,{" "}
-          <strong>What it hears</strong> and <strong>Quiet hours</strong>,
-          saved as you change it. A channel&apos;s switch in the list turns
-          it off without losing its settings, and <strong>Send test</strong>{" "}
-          in its editor fires a sample alert through it straight away.
+          room. A channel&apos;s switch in the list turns
+          it off without losing its settings.
         </P>
         <P>
           When a channel stays quiet, its <strong>Recent deliveries</strong>{" "}
@@ -408,14 +559,32 @@ export function Alerts() {
         </P>
         <P>
           A channel whose latest alert failed, or is being tried again, is
-          listed on the Overview under <strong>Needs attention</strong>, and
-          Alerts carries a count in the sidebar, until a delivery gets
+          listed on the Overview under <strong>Needs attention</strong>. So
+          is a channel that&apos;s switched on but missing what it needs to
+          send, such as a chat ID. Alerts carries a count of them in the
+          sidebar. One whose alert failed stays there until a delivery gets
           through: once it&apos;s fixed, <strong>Send test</strong> clears
-          it. So is a channel that&apos;s switched on but missing what it
-          needs to send, such as a chat ID.
+          it, and a test that gets through sends what was waiting for the
+          channel within a minute.
         </P>
       </Part>
       <Part title="Quiet hours">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Open the channel, and under <strong>Quiet hours</strong> turn on
+            its switch.
+          </li>
+          <li>
+            Set <strong>From</strong> and <strong>Until</strong>.
+          </li>
+          <li>
+            Under <strong>Hold back</strong>, choose which events wait.
+          </li>
+          <li>
+            Under <strong>When quiet hours end</strong>, choose{" "}
+            <strong>Send a summary</strong> or <strong>Send nothing</strong>.
+          </li>
+        </ol>
         <P>
           <strong>Quiet hours</strong> hold some of a channel&apos;s events
           back during a daily window, by the site&apos;s time zone: say no
@@ -449,6 +618,20 @@ export function Alerts() {
         </P>
       </Part>
       <Part title="Members' notifications">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → Alerts</strong>, turn on{" "}
+            <strong>Members&apos; notifications</strong>.
+          </li>
+          <li>
+            To offer email too, pick an email channel under{" "}
+            <strong>Their email goes through</strong>.
+          </li>
+          <li>
+            Each person then chooses what they hear about under{" "}
+            <strong>My account → Notifications</strong>.
+          </li>
+        </ol>
         <P>
           <strong>Members&apos; notifications</strong> on{" "}
           <strong>Admin → Alerts</strong> gives everyone who signs in a bell
@@ -479,22 +662,45 @@ export function Alerts() {
         </P>
       </Part>
       <Part title="API widgets">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In the API widget&apos;s settings, on{" "}
+            <strong>Admin → Boards &amp; widgets</strong>, with{" "}
+            <strong>Show it as</strong> set to a number or a gauge, set{" "}
+            <strong>Warn at</strong>, <strong>Critical at</strong>, or both.
+          </li>
+          <li>
+            Turn on its <strong>Send alerts</strong> switch.
+          </li>
+          <li>
+            Set the <strong>Site address</strong> in Admin → General, so its
+            alerts link to the widget&apos;s board.
+          </li>
+        </ol>
         <P>
-          An <strong>API widget</strong> can alert too: turn on its{" "}
-          <strong>Send alerts</strong> switch and its number going past the
+          An <strong>API widget</strong> can alert too: with its{" "}
+          <strong>Send alerts</strong> switch on, its number going past the
           warn threshold sends a warning, past critical a down alert, and
           coming back a recovery, checked on the server whether or not a
           page is open. It takes as many readings in a row as an outage
           takes failed checks. A channel narrowed to some apps lists these
-          widgets beside them. Set the <strong>Site address</strong> in
-          Admin → General and such an alert links to the widget&apos;s board.
+          widgets beside them.
         </P>
       </Part>
       <Part title="Integrations' health">
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Configure</strong> on a service&apos;s card.
+          </li>
+          <li>
+            Under <strong>Alerts</strong>, turn on the switch for each thing
+            you want to hear about.
+          </li>
+        </ol>
         <P>
           Your <strong>integrations</strong> can alert on their health.
-          Open one in Admin → Integrations with{" "}
-          <strong>Configure</strong>, and its <strong>Alerts</strong>{" "}
+          Each one&apos;s <strong>Alerts</strong>{" "}
           section has a switch for each thing it can tell you about:
         </P>
         <ul className={LIST_CLASS}>
@@ -689,7 +895,7 @@ export function InboundWebhooks() {
           undone, and it waits to be pressed again, and for you to confirm
           it&apos;s you if you haven&apos;t lately. Like the
           integrations&apos; actions, buttons are an admin&apos;s, and need
-          two-factor authentication on.
+          the founding admin&apos;s two-factor authentication on.
         </P>
       </Part>
       <Part title="Bursts">
@@ -765,7 +971,7 @@ export function Announcements() {
           Tell your household about maintenance and upcoming changes right on
           the <A href="/status">status page</A>, separate from the site-wide
           banner. On <strong>Admin → Announcements</strong>,{" "}
-          <strong>Add announcement</strong> starts
+          <strong>New announcement</strong> starts
           an entry with a kind (maintenance, incident, or notice — it
           tints the card), a title, and a message in the same inline markdown
           subset. An optional start and end schedule it: an entry with a

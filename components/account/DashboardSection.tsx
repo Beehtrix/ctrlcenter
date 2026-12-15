@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncStatus, useMyDashboard } from "@/components/PrefsProvider";
 import { useConfirm } from "@/components/admin/Confirm";
 import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
@@ -27,14 +27,24 @@ export type AccountWidget = { id: string; name: string };
 
 // What a change the account must have says when it didn't get there
 // (#654): it stays in this browser, and the server still draws the old.
+// A page in step with the account sends it again itself, and its save
+// line says so (#1058, #1043), so the row says nothing more: a second red
+// line offline, "Not saved to your account yet: it's kept here", repeated
+// the save line in more alarming words. One that isn't in step can't.
 const NOT_SAVED = "Couldn't save that to your account. Try again in a moment.";
 
-// A save's outcome, shown under its row until the next one.
+// A save's outcome, shown under its row until the next one, or until the
+// account has it after all (#1058).
 function useSaveNote() {
   const [note, setNote] = useState("");
+  const { state } = useAccountSyncStatus();
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the account caught up
+    if (state === "saved") setNote("");
+  }, [state]);
   const track = (saved: Promise<boolean>) =>
     saved.then((ok) => {
-      setNote(ok ? "" : NOT_SAVED);
+      setNote(ok || state !== "off" ? "" : NOT_SAVED);
       return ok;
     });
   return { note, track };
@@ -123,7 +133,7 @@ export default function DashboardSection({
                     </svg>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{c.name}</span>
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{c.name}</span>
                     <span className="block text-xs text-ink-55">A card on your home board</span>
                   </span>
                   <button type="button" aria-label={`Show ${c.name}`} onClick={() => showGroup(c.id)} className={buttonClasses("ghost", "sm")}>
@@ -135,8 +145,9 @@ export default function DashboardSection({
                 <li key={`app:${a.id}`} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
                   <Icon icon={a.icon} name={a.name} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{a.name}</span>
-                    {a.subtitle && <span className="block truncate text-xs text-ink-55">{a.subtitle}</span>}
+                    {/* As a favorite's (#1065): two lines each, a long word broken. */}
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{a.name}</span>
+                    {a.subtitle && <span className="line-clamp-2 text-xs text-ink-55 [overflow-wrap:anywhere]">{a.subtitle}</span>}
                   </span>
                   <button type="button" aria-label={`Show ${a.name}`} onClick={() => showApp(a.id)} className={buttonClasses("ghost", "sm")}>
                     Show

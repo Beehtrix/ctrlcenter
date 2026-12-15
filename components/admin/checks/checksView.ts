@@ -1,6 +1,7 @@
 import type { AppItem } from "@/lib/schema";
 import { CHECK_TYPES } from "@/lib/status";
 import { withHttpScheme } from "@/lib/urls";
+import { addressPort, checkPort } from "@/lib/check-port";
 import { modeFromExpect } from "../apps/appDraft";
 
 // Every app's check as the Checks page lists it (#589): the method, what
@@ -17,17 +18,8 @@ const hostOf = (url: string): string => {
   }
 };
 
-// The port a TCP check connects to, as the check itself picks it: the app's
-// own, else the one in its address, else its scheme's.
-function tcpPort(app: AppItem): number {
-  if (app.port) return app.port;
-  try {
-    const url = new URL(withHttpScheme(app.url));
-    return url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
-  } catch {
-    return 80;
-  }
-}
+// The port a check contacts, as the check itself picks it (#902).
+const portOf = (app: AppItem): number | null => checkPort(app.checkType, app.port, addressPort(withHttpScheme(app.url)));
 
 // What has to hold for the app to count as up, in a few words, with the
 // certificate watch an https check adds (#779).
@@ -59,28 +51,56 @@ function baseRule(app: AppItem): string {
     case "json":
       return app.jsonQuery.trim() ? `${app.jsonQuery.trim()} holds` : "No query set yet";
     case "tcp":
-      return `Port ${tcpPort(app)} accepts a connection`;
+      return `Port ${portOf(app)} accepts a connection`;
     case "dns": {
       // It asks the server at the app's address (#780), so the rule names
       // what it asks for there.
       // The server's port when it isn't 53, so two servers on one host
       // read apart.
       const name = (app.dnsName ?? "").trim();
-      const server = app.port && app.port !== 53 ? `${hostOf(app.url)}:${app.port}` : hostOf(app.url);
+      const port = portOf(app);
+      const server = port !== 53 ? `${hostOf(app.url)}:${port}` : hostOf(app.url);
       return name ? `${server} resolves ${name}` : `${server} answers DNS`;
     }
     case "icmp":
       return `${hostOf(app.url)} answers a ping`;
     case "push":
       return "Its heartbeat keeps arriving";
-    case "tls":
-      return `Its certificate is valid, with ${app.certWarnDays ?? 14} days' warning`;
+    case "tls": {
+      // The port when it isn't 443, so two on one host read apart (#902).
+      const port = portOf(app);
+      const on = port !== 443 ? ` on port ${port}` : "";
+      return `Its certificate${on} is valid, with ${app.certWarnDays ?? 14} days' warning`;
+    }
   }
 }
 
 // How often it is checked: its own interval, or the site's.
 export function intervalOf(app: AppItem, siteInterval: number): { minutes: number; own: boolean } {
   return app.interval != null ? { minutes: app.interval, own: true } : { minutes: siteInterval, own: false };
+}
+
+// An interval in the largest whole unit it is (#873): "5 min", "hour",
+// "day", "2 days", "week", for "Every …".
+export function intervalWords(minutes: number): string {
+  const units: [number, string][] = [
+    [7 * 24 * 60, "week"],
+    [24 * 60, "day"],
+    [60, "hour"],
+  ];
+  for (const [size, unit] of units) {
+    if (minutes >= size && minutes % size === 0) {
+      const n = minutes / size;
+      return n === 1 ? unit : `${n} ${unit}s`;
+    }
+  }
+  return `${minutes} min`;
+}
+
+// The Checked column's words (#873): how often a check runs, or, for a push
+// check, which CtrlCenter never runs, how often its job is to call.
+export function everyText(app: AppItem, minutes: number): string {
+  return `${app.checkType === "push" ? "Pinged every" : "Every"} ${intervalWords(minutes)}`;
 }
 
 // The app's editor, open on its Monitoring section.

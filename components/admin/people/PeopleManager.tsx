@@ -146,7 +146,7 @@ export default function PeopleManager({
       const body = (await res.json().catch(() => null)) as (Account & { invite: { token: string; purpose: "invite" | "reset"; expiresAt: number } | null }) | null;
       if (!res.ok || !body) throw new Error(apiErrorMessage(body, "Couldn't add the account"));
       if (body.invite) setLink({ account: body.id, label: accountLabel(body), ...body.invite });
-      toast(`Added ${body.id}`);
+      toast(`Added ${accountLabel(body)}`);
       await load();
       return { id: body.id };
     },
@@ -286,7 +286,7 @@ export default function PeopleManager({
           own
             ? "You can't change your own role."
             : d.role === "admin"
-              ? "Admins see everything and run this admin."
+              ? "Admins see everything and run the admin portal."
               : "Members see the boards, apps and bookmarks shared with them or their groups."
         }
       >
@@ -665,11 +665,11 @@ export default function PeopleManager({
         <span className="flex-1" />
         {view === "accounts" ? (
           <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-            Add account
+            New account
           </button>
         ) : (
           <button type="button" onClick={() => setAddingGroup(true)} className={buttonClasses("primary", "sm")}>
-            Add group
+            New group
           </button>
         )}
       </div>
@@ -779,7 +779,7 @@ export default function PeopleManager({
           {isNew && editorNode}
           {listing && (
             <p data-steps-aside className="px-3 pt-2 pb-1 text-xs text-ink-50">
-              An admin runs this admin; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
+              An admin runs the admin portal; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
               second factor and passkeys on their account page.
             </p>
           )}

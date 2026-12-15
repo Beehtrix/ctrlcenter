@@ -28,16 +28,22 @@ export type EditorState = {
   pending: Leave | null;
   // A leave waiting for an answer: the draft can't be saved, and why.
   asking: { leave: Leave; reason: string } | null;
+  // A new item's Add was pressed: from then on, what it still needs is
+  // said, and not before, while it's being filled in (#969).
+  tried: boolean;
 };
 
 export type EditorEvent =
   | { type: "leave"; leave: Leave }
   // The draft changed (or was checked again).
   | { type: "edited"; dirty: boolean; invalid: string | null }
+  // A new item's Add, refused for what it still needs.
+  | { type: "addRefused"; invalid: string }
   | { type: "saveStarted" }
   // `dirty` is whether the draft moved on while the save was out.
   | { type: "saveSucceeded"; dirty: boolean }
-  | { type: "saveFailed"; message: string }
+  // `dirty` as for saveSucceeded: a failure of a draft since changed.
+  | { type: "saveFailed"; message: string; dirty?: boolean }
   // A new item was added and its editor is done.
   | { type: "added" }
   | { type: "keepEditing" }
@@ -59,6 +65,7 @@ export const CLOSED: EditorState = {
   changed: false,
   pending: null,
   asking: null,
+  tried: false,
 };
 
 const opened = (target: Target): EditorState => ({ ...CLOSED, open: target });
@@ -110,16 +117,25 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
           // describes it.
           save: state.save === "error" || state.save === "saved" ? "idle" : state.save,
           error: null,
+          // Back to what's stored, there's nothing left to lose, and so
+          // nothing to ask about leaving (#975's Put back the key before).
+          asking: event.dirty ? state.asking : null,
         },
         [],
       ];
     }
+    case "addRefused":
+      return state.open ? [{ ...state, dirty: true, invalid: event.invalid, tried: true }, []] : [state, []];
     case "saveStarted":
       return state.open ? [{ ...state, save: "saving", error: null }, []] : [state, []];
     case "saveSucceeded": {
       if (!state.open) return [state, []];
       const next: EditorState = { ...state, save: "saved", error: null, dirty: event.dirty, changed: true };
-      if (!state.pending) return [next, []];
+      // Saved while a question about leaving was up (#975's Save it
+      // anyway): what it asked about is stored, so it goes. The editor
+      // stays, as the admin answered by saving, not by leaving; its Discard
+      // would have seemed to undo the save.
+      if (!state.pending) return [event.dirty ? next : { ...next, asking: null }, []];
       // The draft moved on while the save was out: store that too before going.
       if (event.dirty && !state.invalid) return [{ ...next, save: "idle" }, [{ type: "flush" }]];
       if (event.dirty && state.invalid)
@@ -128,6 +144,18 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
     }
     case "saveFailed": {
       if (!state.open) return [state, []];
+      if (event.dirty) {
+        // The draft moved on while the save was out: the failure was the
+        // draft before's, and says nothing of this one, which is saved in
+        // its turn, before a waiting leave too, as after a success. A
+        // password refused while the rest of it was typed (#975) stood
+        // beside the right one, and nothing saved it.
+        const next: EditorState = { ...state, save: "idle", error: null };
+        const leave = state.pending;
+        if (!leave) return [next, []];
+        if (state.open.kind === "item" && !state.invalid) return [next, [{ type: "flush" }]];
+        return [{ ...next, pending: null, asking: { leave, reason: state.invalid ?? NOT_ADDED } }, []];
+      }
       const next: EditorState = { ...state, save: "error", error: event.message, pending: null };
       return state.pending ? [{ ...next, asking: { leave: state.pending, reason: event.message } }, []] : [next, []];
     }
@@ -146,7 +174,7 @@ export function saveLine(state: EditorState): { text: string; tone: "quiet" | "o
   if (state.open?.kind === "new") {
     if (state.save === "saving") return { text: "Adding…", tone: "quiet" };
     if (state.save === "error") return { text: `Couldn't add: ${state.error ?? "try again"}`, tone: "down" };
-    return state.invalid && state.dirty ? { text: state.invalid, tone: "warn" } : { text: "", tone: "quiet" };
+    return state.invalid && state.tried ? { text: state.invalid, tone: "warn" } : { text: "", tone: "quiet" };
   }
   if (state.save === "saving") return { text: "Saving…", tone: "quiet" };
   if (state.dirty && state.invalid) return { text: `Not saved: ${state.invalid}`, tone: "warn" };

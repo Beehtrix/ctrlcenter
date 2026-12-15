@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { saveLine, type EditorState } from "./editorMachine";
 
@@ -24,6 +24,11 @@ export type EditorSection = {
 };
 
 const TONE = { quiet: "text-ink-50", ok: "text-status-up", warn: "text-status-warning", down: "text-status-down" };
+
+// A field where Enter means "done" rather than a new line or a choice.
+const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "number", "tel"]);
+const isLineField = (t: EventTarget | null): boolean =>
+  t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
 
 export default function InPlaceEditor({
   label,
@@ -85,6 +90,27 @@ export default function InPlaceEditor({
   const current = sections.find((s) => s.id === section) ?? sections[0];
   const line = saveLine(state);
 
+  // The question about leaving takes the footer's place, and with it the
+  // Close or Cancel just pressed: the keyboard fell to the page, and the
+  // next Tab started again from the top (#794). It goes to the question's
+  // first button, and once that's answered by keeping on, back to the
+  // button that asked to leave. Only when it fell: Escape in a field, or
+  // the header's Close, leaves it where it is.
+  const asking = state.asking !== null;
+  const bar = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const wasAsking = useRef(asking);
+  useLayoutEffect(() => {
+    if (wasAsking.current === asking) return;
+    wasAsking.current = asking;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const to = asking
+      ? bar.current?.querySelector<HTMLElement>("button")
+      : footer.current?.querySelector<HTMLElement>("[data-editor-leave]");
+    to?.focus();
+  }, [asking]);
+
   function onKeyDown(e: KeyboardEvent) {
     // A dialog opened from in here (the icon picker) is rendered elsewhere
     // but its keys still bubble through React: leave those to it.
@@ -97,6 +123,10 @@ export default function InPlaceEditor({
       e.preventDefault();
       if (isNew) onAdd();
       else onSaveNow();
+    } else if (isNew && e.key === "Enter" && !e.defaultPrevented && !e.shiftKey && !e.nativeEvent.isComposing && isLineField(e.target)) {
+      // Enter in a one-line field adds it, as a form's would (#881).
+      e.preventDefault();
+      if (!adding) onAdd();
     }
   }
 
@@ -114,6 +144,10 @@ export default function InPlaceEditor({
     <section
       ref={ref}
       data-inplace-editor
+      // An item's fields are saved as they're typed, once they're saved; a
+      // new item's are a draft till it's added, and an item's changes that
+      // can't be saved yet are one too (reloadWhenFree.ts).
+      data-text-kept={!isNew && !state.dirty ? "true" : "false"}
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -181,12 +215,15 @@ export default function InPlaceEditor({
             );
           })}
         </div>
+        {/* As tall as what it holds, or the sections beside it: a set
+            height left a short section over an empty stretch (#916: an
+            integration's Alerts, a hint over some 200px of nothing). */}
         <div
           id={`${uid}-pane`}
           role="tabpanel"
           aria-labelledby={`${uid}-tab-${current.id}`}
           data-editor-pane
-          className="flex min-w-0 flex-1 flex-col gap-4 @[680px]:min-h-[17rem]"
+          className="flex min-w-0 flex-1 flex-col gap-4"
         >
           {current.content}
         </div>
@@ -195,6 +232,7 @@ export default function InPlaceEditor({
 
       {state.asking ? (
         <div
+          ref={bar}
           role="group"
           aria-label="Changes that can't be saved"
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[var(--surface-radius)] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
@@ -210,7 +248,7 @@ export default function InPlaceEditor({
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5">
+        <div ref={footer} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5">
           {onDelete && (
             <button type="button" onClick={onDelete} className={`${buttonClasses("danger", "sm")}`}>
               {deleteLabel}
@@ -221,14 +259,16 @@ export default function InPlaceEditor({
             {line.text}
           </span>
           {isNew ? (
-            <>
-              <button type="button" onClick={onClose} className={buttonClasses("ghost", "sm")}>
+            // Together, Add after Cancel, when the line wraps on a phone,
+            // where Add went to the left of the next line (#881).
+            <span className="ml-auto flex shrink-0 gap-2">
+              <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("ghost", "sm")}>
                 Cancel
               </button>
               <button type="button" onClick={onAdd} disabled={adding} className={buttonClasses("primary", "sm")}>
                 {addLabel ?? `Add ${noun}`}
               </button>
-            </>
+            </span>
           ) : (
             <>
               <button
@@ -239,7 +279,7 @@ export default function InPlaceEditor({
               >
                 Save now
               </button>
-              <button type="button" onClick={onClose} className={buttonClasses("primary", "sm")}>
+              <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("primary", "sm")}>
                 Close
               </button>
             </>

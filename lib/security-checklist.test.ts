@@ -347,14 +347,27 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
     expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone")).toMatchObject({ level: "ok", detail: expect.stringContaining("everything is for members") });
   });
 
-  it("counts what is, and is a worry only once someone signed in from outside", () => {
+  it("counts what is, and is never a worry, even once someone signed in from outside (#1008)", () => {
     const everyone = { apps: 7, bookmarks: 1, boards: ["Home"] };
     const inside = row({ everyone, sessions: [{ ip: "192.168.1.5", https: true, forwarded: false }] }, "everyone");
     expect(inside.level).toBe("ok");
     expect(inside.detail).toMatch(/^7 apps, 1 bookmark and the Home board are for everyone/);
+    expect(inside.detail).not.toContain("from outside your network");
     const outside = row({ everyone, sessions: [{ ip: "203.0.113.9", https: true, forwarded: true }] }, "everyone");
-    expect(outside.level).toBe("warn");
+    expect(outside.level).toBe("ok");
     expect(outside.detail).toContain("from outside your network");
+  });
+
+  // #915: its title led nowhere, and its advice named only an item's editor,
+  // and nothing for a board.
+  it("leads to what it counts, and says how to keep apps, bookmarks and boards for members", () => {
+    expect(row({ everyone: { apps: 3, bookmarks: 2, boards: ["Home"] } }, "everyone").href).toBe("/admin/apps");
+    expect(row({ everyone: { apps: 0, bookmarks: 2, boards: ["Home"] } }, "everyone").href).toBe("/admin/bookmarks");
+    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").href).toBe("/admin/boards");
+    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone").href).toBe("/admin/apps");
+    expect(row({ everyone: { apps: 3, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(
+      /To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets\.$/
+    );
   });
 
   it("starts with a capital and says \"it\" for one thing", () => {

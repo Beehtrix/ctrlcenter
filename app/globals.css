@@ -45,6 +45,10 @@
   --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
   --surface-bg-hover: color-mix(in srgb, var(--fg) 7%, transparent);
   --surface-bg-image: none;
+  /* A band of a card stuck in sight over what scrolls under it (My
+     account's save line): the texture it takes, where the card's would make
+     a stripe of its own across it (.glass-card-solid). */
+  --surface-band-image: none;
   --surface-blur: 24px;
   /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
      as deep black on dark surfaces but a softer cool slate on light ones, where
@@ -146,6 +150,15 @@
 }
 [data-motion="calm"] {
   --motion-scale: 2.5;
+}
+/* Text set straight on the page, outside any card (#1028): a halo of the
+   page's own colour, so a scene's stripes, lines or glyphs behind it don't
+   run through the letters. On a plain page it can't be seen. */
+.on-page {
+  text-shadow:
+    0 0 2px var(--background),
+    0 0 6px var(--background),
+    0 0 12px var(--background);
 }
 /* Every scene's root layer (components/scenes); scenes that already gate on
    --glow-opacity fold --scene-opacity into that inline value instead. */
@@ -381,6 +394,13 @@
     color-mix(in srgb, var(--accent-from) calc(30% * var(--fill-share)), transparent),
     color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
   );
+  /* The wash's lower half, across: the whole sweep across a band alone was
+     a stripe of its own. */
+  --surface-band-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-from) calc(24% * var(--fill-share)), transparent),
+    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
+  );
   --surface-blur: 14px;
   --surface-shadow: 0 8px 28px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow)));
   --surface-shadow-hover: 0 12px 36px
@@ -506,6 +526,9 @@
     color-mix(in srgb, var(--fg) calc(2.5% * var(--fill-share)), transparent) 0 1px,
     transparent 1px 4px
   );
+  /* Scanlines repeat, so a band takes them as they are (its light mode's
+     too). */
+  --surface-band-image: var(--surface-bg-image);
   --surface-blur: 0px;
   --surface-shadow: inset 3px 0 0 0 var(--accent-from);
   --surface-shadow-hover: inset 3px 0 0 0 var(--accent-to),
@@ -724,6 +747,15 @@ body {
   }
 }
 
+/* Folded groups of apps on a phone (#642) read as a list (#900): between
+   two folded ones the board's row gap gives way to 12px, where each heading
+   stood about 85px below the last. --cell-bleed is the row gap, capped. */
+@media (width < 48rem) {
+  div:has(> section > [data-phone-fold="closed"]) + div:has(> section > [data-phone-fold="closed"]) {
+    margin-top: calc(0.75rem - var(--cell-bleed, 0px));
+  }
+}
+
 /* Native <select> dropdown lists are OS-rendered and otherwise inherit the
    control's translucent fill + near-white ink, which reads as light-on-light.
    Give the options the solid theme surface colors so the open list matches the
@@ -836,6 +868,28 @@ select optgroup {
     border-color: var(--surface-border-hover);
     background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
     box-shadow: var(--surface-shadow-hover);
+  }
+  /* A band of a card that stays in sight over what scrolls under it (My
+     account's save line, stuck to the foot of the screen): the card's own
+     fill at the card's opacity and its solid under-layer, over the page's
+     color where the card has the backdrop, so nothing shows through it.
+     Not the design's texture, drawn across the whole card: across the band
+     alone, Aero's gloss or Frost's sheen made a stripe of its own; a design
+     whose texture a band can take says so with --surface-band-image. It
+     follows the card's hover, and leaves the card's edges to it: a design's
+     rule down the edge (Console's) is drawn inside the card, under what's
+     in it, and would stop at the band. */
+  .glass-card-solid {
+    clip-path: inset(0 4px);
+    background-color: var(--background);
+    background-image: var(--surface-band-image), linear-gradient(var(--surface-under), var(--surface-under)),
+      linear-gradient(
+        color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent),
+        color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent)
+      );
+  }
+  .glass-card:hover > .glass-card-solid {
+    --surface-bg: var(--surface-bg-hover);
   }
   /* Each card is a layer of its own (its frost makes it one), drawn over the
      cards before it. One with a row's menu open in it (RowMenu) comes forward,
@@ -1335,7 +1389,8 @@ select optgroup {
 }
 /* The card takes the keyboard on landing, so Tab carries on from it; its
    mark is the ring below, not a focus ring that would stay. */
-[id^="settings-card-"]:focus {
+[id^="settings-card-"]:focus,
+[id^="checklist-row-"]:focus {
   outline: none;
 }
 @keyframes jump-landed {
@@ -1347,10 +1402,15 @@ select optgroup {
     outline-color: transparent;
   }
 }
-[id^="settings-card-"][data-jump-landed] {
+[id^="settings-card-"][data-jump-landed],
+[id^="checklist-row-"][data-jump-landed] {
   outline: 2px solid var(--accent-to);
   outline-offset: 3px;
   animation: jump-landed 2s ease forwards;
+}
+/* A checklist row the Overview led to (#960). */
+[id^="checklist-row-"][data-jump-landed] {
+  border-radius: 6px;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-jump-landed] {
@@ -1422,6 +1482,11 @@ html[data-kiosk][data-idle] * {
    it stayed on the page's body, so the next Tab started over). Reached so,
    it draws no ring of its own: what's in it is what's focused next. */
 #main-content:focus {
+  outline: none;
+}
+/* So does a page's heading, where a page followed from the admin's list
+   puts the keyboard (#794). */
+#main-content h1[tabindex="-1"]:focus {
   outline: none;
 }
 html[data-kiosk] .skip-link:focus {

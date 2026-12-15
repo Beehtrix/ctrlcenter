@@ -6,14 +6,16 @@ import type { AppItem } from "@/lib/schema";
 
 // A kiosk's ambient view (#649, #847): the board read from across a room.
 
-const prefs = vi.hoisted(() => ({ favorites: ["plex", "gone", "nas"], loaded: true }));
+const prefs = vi.hoisted(() => ({ favorites: ["plex", "gone", "nas"], loaded: true, hidden: new Set<string>() }));
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({
     timezone: "America/Chicago",
     location: { latitude: 41.9, longitude: -87.6, label: "Chicago, Illinois, US" },
     units: "imperial",
+    siteUnits: "imperial",
   }),
   useFavorites: () => ({ favorites: prefs.favorites, loaded: prefs.loaded }),
+  useMyDashboard: () => ({ hiddenApps: prefs.hidden }),
 }));
 const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[] }));
 vi.mock("./StatusProvider", () => ({ useStatuses: () => statuses.map, useActiveIncidents: () => statuses.incidents }));
@@ -87,11 +89,12 @@ describe("Ambient", () => {
     render(<Ambient data={data()} apps={APPS} />);
     expect(screen.getByText("3")).toBeTruthy();
     expect(screen.getByText("of 4 up")).toBeTruthy();
-    expect(screen.getByText("Old NAS is down")).toBeTruthy();
+    // The latest ring's words.
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    expect(words()).toBe("Old NAS is down");
     statuses.map.set("plex", down);
     render(<Ambient data={data()} apps={APPS} />);
-    expect(screen.getByText("Multiple services down")).toBeTruthy();
-    expect(screen.getByText("Plex and Old NAS")).toBeTruthy();
+    expect(words()).toBe("Plex and Old NAS are down");
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -125,10 +128,13 @@ describe("Ambient", () => {
     statuses.map.set("plex", down);
     statuses.map.set("ha", down);
     render(<Ambient data={data()} apps={APPS} />);
-    const words = screen.getByText("Multiple services down");
-    // One line each, where the names take the second.
-    expect(words.className).toContain("truncate");
-    expect(screen.getByText("Plex, Old NAS and Home Assistant").className).toContain("truncate");
+    // The names in the words (#917), cut short on a line of their own if
+    // they must, never what happened to them.
+    const names = screen.getByText("Plex, Old NAS and Home Assistant");
+    expect(names.className).toContain("truncate");
+    expect(names.nextElementSibling?.textContent).toBe("are down");
+    expect(names.nextElementSibling?.className).not.toContain("truncate");
+    expect(names.parentElement!.textContent).toBe("Plex, Old NAS and Home Assistant are down");
   });
 
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {
@@ -452,6 +458,50 @@ describe("Ambient: the week as seven days (#847)", () => {
     }
   });
 
+  // #947: in a column, "Quarterly res-idents' asso-ciation", where each
+  // word would have fitted on a line of its own.
+  it("breaks a name in a column between its words, and hyphenates only one with a word wider than the column", () => {
+    const real = window.getComputedStyle;
+    // On a tablet on its side, the days are columns; one name has a word
+    // that runs past its column's side.
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const css = real.call(window, el, pseudo);
+      if (!el.classList.contains("ambient-week-days")) return css;
+      return new Proxy(css, {
+        get: (target, key) => {
+          if (key === "display") return "grid";
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-event") && this.textContent?.includes("Thanksgiving") ? 140 : 100;
+    });
+    const narrow = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-event") ? 100 : 0;
+    });
+    try {
+      const at = (iso: string, summary: string) => ({ summary, start: Date.parse(iso), allDay: false });
+      render(<Ambient data={data({ events: [at("2026-12-05T18:00:00Z", "Choir practice"), at("2026-12-06T18:00:00Z", "Thanksgiving dinner")], countdowns: [] })} apps={APPS} />);
+      expect(screen.getByText("Choir practice").className.split(" ")).toEqual(expect.arrayContaining(["wall-wide:[overflow-wrap:normal]"]));
+      expect(screen.getByText("Choir practice").className).not.toContain("hyphens");
+      expect(screen.getByText("Thanksgiving dinner").className.split(" ")).toEqual(expect.arrayContaining(["wall-wide:hyphens-auto"]));
+      expect(screen.getByText("Thanksgiving dinner").className).not.toContain("[overflow-wrap:normal]");
+    } finally {
+      style.mockRestore();
+      wide.mockRestore();
+      narrow.mockRestore();
+    }
+  });
+
+  // #947: "Appointment 25" broke in the five ruled columns, a pixel
+  // narrower, and not in the first two.
+  it("gives every day's column a rule's width, seen or not", () => {
+    render(<Ambient data={data()} apps={APPS} />);
+    for (const day of days()) expect(day.className.split(" ")).toContain("wall-wide:border-l");
+  });
+
   it("sets a week with the stage to itself larger, unless it only fits at its ordinary size", () => {
     const larger = (el: Element) => el.className.includes("2.8vmin");
     // It overflows at the larger size alone.
@@ -586,6 +636,16 @@ describe("Ambient: the rest of the board (#847)", () => {
     render(<Ambient data={bare({ events: [], panels: [{ kind: "comingUp", id: "ambient.coming-up" }] })} apps={APPS} />);
     expect(screen.queryByText("Reading the calendar…")).toBeNull();
     expect(screen.getByText("Nothing on this week")).toBeTruthy();
+  });
+
+  // The review of #892 (#903): with one of two calendars late, the week
+  // listed the other's events over "Reading the calendar…".
+  it("says which calendar is still being read where another has answered", () => {
+    render(<Ambient data={data({ eventsPending: true, eventsUnsure: true, eventsReading: "one of the calendars" })} apps={APPS} />);
+    const week = screen.getByRole("region", { name: "The week ahead" });
+    expect(within(week).getByText("Lunch")).toBeTruthy();
+    expect(within(week).getByText("Reading one of the calendars…")).toBeTruthy();
+    expect(screen.queryByText("Reading the calendar…")).toBeNull();
   });
 
   it("keeps a feed's panel while it's still being read", () => {
@@ -922,6 +982,18 @@ describe("Ambient: favorites", () => {
     ]);
   });
 
+  // #1056: one pinned offline on one device as the other hid it was both.
+  it("leaves out an app hidden from your dashboard, pinned or not", () => {
+    prefs.hidden = new Set(["plex"]);
+    try {
+      render(<Ambient data={data()} apps={APPS} />);
+      const links = within(screen.getByRole("navigation", { name: "Favorites" })).getAllByRole("link");
+      expect(links.map((a) => a.textContent)).toEqual(["Old NAS"]);
+    } finally {
+      prefs.hidden = new Set();
+    }
+  });
+
   it("offers only the board's own apps where they stand in for its apps cards", () => {
     render(<Ambient data={data({ favoriteIds: ["nas", "ha"] })} apps={APPS} />);
     const links = within(screen.getByRole("navigation", { name: "Favorites" })).getAllByRole("link");
@@ -1059,6 +1131,23 @@ describe("Ambient: favorites", () => {
       act(() => void document.dispatchEvent(new Event("visibilitychange")));
       act(() => void vi.advanceTimersByTime(2 * TICK_MS));
       expect(rows().map(([on]) => on)).toEqual(["off", "on"]);
+      // The review of #892 (#903): a keyboard left alone in them held them
+      // for good. It holds them as the Hold button does, from its last key.
+      fireEvent.keyDown(first, { key: "Tab" });
+      fireEvent.focus(first);
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
+      // Brought on at once, not faded in over the last one (#947).
+      const shownRow = () => document.querySelector<HTMLElement>('[data-ambient-row="on"]')!;
+      expect(shownRow().style.transition).toBe("none");
+      act(() => void vi.advanceTimersByTime(HOLD_MS - TICK_MS));
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
+      act(() => void vi.advanceTimersByTime(2 * TICK_MS));
+      expect(rows().map(([on]) => on)).toEqual(["off", "on"]);
+      // Turned by the clock, it fades as ever.
+      expect(shownRow().style.transition).toBe("");
+      // A key there brings its row back.
+      fireEvent.keyDown(first, { key: "Enter" });
+      expect(rows().map(([on]) => on)).toEqual(["on", "off"]);
     } finally {
       for (const spy of spies) spy.mockRestore();
       vi.unstubAllGlobals();
@@ -1379,6 +1468,29 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
       for (const spy of spies) spy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  // The review of #892 (#903): a feed that answered late with nothing to
+  // show had its panel taken away at once, and the panels beside it moved.
+  it("keeps a late feed's panel until the next turn when it answers with nothing to show", () => {
+    const late = { kind: "news" as const, id: "news", title: "News", items: [], pending: true };
+    const { rerender } = render(<Ambient data={four({ panels: [late, comingUp, note, numbers], late: true })} apps={APPS} />);
+    expect(within(screen.getByRole("region", { name: "News" })).getByText("Reading the news…")).toBeTruthy();
+    expect(panels()).toEqual(["news", "ambient.coming-up"]);
+    const unread = { kind: "news" as const, id: "news", title: "Town feed", items: [], unread: true };
+    rerender(<Ambient data={four({ panels: [unread, comingUp, note, numbers], troubles: ["Can't read Town feed"] })} apps={APPS} />);
+    // It says so in its place, and its neighbours stay where they are.
+    expect(within(screen.getByRole("region", { name: "Town feed" })).getByText("Can't be read just now")).toBeTruthy();
+    expect(panels()).toEqual(["news", "ambient.coming-up"]);
+    tick(TICK_MS);
+    expect(screen.queryByRole("region", { name: "Town feed" })).toBeNull();
+    expect(panels()).toEqual(["ambient.coming-up", "rules", "ambient.numbers"]);
+    // One that had answered, with nothing, by the time the page was drawn
+    // was never there.
+    cleanup();
+    render(<Ambient data={four({ panels: [{ kind: "news", id: "news", title: "News", items: [] }, comingUp, note, numbers] })} apps={APPS} />);
+    expect(screen.queryByRole("region", { name: "News" })).toBeNull();
+    expect(panels()).toEqual(["ambient.coming-up", "rules", "ambient.numbers"]);
   });
 
   it("keeps Coming up until the next turn when the calendar has nothing after this week", () => {
@@ -1890,8 +2002,18 @@ describe("Ambient: a board with little on it fills the screen (#904)", () => {
     expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
     none.unmount();
     // Nor where they stand in for apps cards that show none.
-    render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: [] })} apps={APPS} />);
+    const stood = render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: [] })} apps={APPS} />);
     expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
+    stood.unmount();
+    // Nor where the only ones to pin are hidden from this person (#1056).
+    prefs.hidden = new Set(["nas"]);
+    try {
+      render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: ["nas"] })} apps={APPS} />);
+      expect(document.querySelector("[data-ambient-foot]")).toBeNull();
+      expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
+    } finally {
+      prefs.hidden = new Set();
+    }
   });
 
   // The review of #904: a sky with no words for it left an empty line.
