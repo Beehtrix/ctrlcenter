@@ -62,7 +62,7 @@ gh api "$R/pulls?state=open&per_page=100" --jq ".[] | $OUTSIDE | \"\(.number) \(
 gh api "$R/issues/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.issue_url | split(\"/\") | last) \(.user.login) \(.created_at)\""
 gh api "$R/pulls/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.pull_request_url | split(\"/\") | last) \(.user.login) \(.created_at) \(.html_url)\""
 # Ours to tend: pull requests waiting their turn, and findings waiting a day for contributors.
-gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
+gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
 # Release and Docs runs that failed or were cancelled (keep those since the last triage run).
 gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "Release" or .name == "Docs") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name) \(.head_branch) \(.conclusion) \(.updated_at)"'
