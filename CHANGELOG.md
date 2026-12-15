@@ -14,22 +14,24 @@ here.
 
 ### Fixed
 
-- **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
+- **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929) Thanks, @TariQMah.
 - **The greeting hint in Preferences** now shows the greeting for the time it
-  is in your chosen time zone, instead of always saying "Good evening". (#1037)
-- **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
+  is in your chosen time zone, instead of always saying "Good evening". (#1037) Thanks, @haseemajaz.
+- **A screen reader names Look's Mode buttons as they're shown**: on My
+  account → Look it read them as "system", "light" and "dark"; it now says
+  System, Light and Dark. (#1061) Thanks, @Phantom6Paradise7.
 - **Monitors no longer points at an interval it does not show**: with status
   checks off, "An interval marked (site) follows the one above" had nothing
   above it. That sentence now shows only while checks are on, with the site's
-  interval above it. (#967)
+  interval above it. (#967) Thanks, @Beehtrix.
 - **Portainer's containers keep their names on a phone**: with actions on, a
   container row's buttons took nearly the whole row, cutting the name to a few
   letters and hiding "(unhealthy)" in the status line, and the environment's
   own row squeezed its name beside its tallies the same way. Names now keep a
   minimum width, the buttons and tallies wrap under them, and on a phone the
-  container rows take less of an indent. (#751)
+  container rows take less of an indent. (#751) Thanks, @Daronely.
 - **Adding an account names the account in the toast**: "Added Riley"
-  instead of the sign-in name "Added riley". (#978)
+  instead of the sign-in name "Added riley". (#978) Thanks, @Divyanshgupta2580.
 - **An edit made while the last one was still saving isn't lost on
   leaving the page.** In any admin list, typing on while a save was on its
   way and then going straight to another page kept the newer edit; it's
