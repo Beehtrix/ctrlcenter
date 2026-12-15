@@ -14,6 +14,12 @@ here.
 
 ### Fixed
 
+- **Portainer's containers keep their names on a phone**: with actions on, a
+  container row's buttons took nearly the whole row, cutting the name to a few
+  letters and hiding "(unhealthy)" in the status line, and the environment's
+  own row squeezed its name beside its tallies the same way. Names now keep a
+  minimum width, the buttons and tallies wrap under them, and on a phone the
+  container rows take less of an indent. (#751)
 - **Adding an account names the account in the toast**: "Added Riley"
   instead of the sign-in name "Added riley". (#978)
 - **An edit made while the last one was still saving isn't lost on

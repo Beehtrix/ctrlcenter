@@ -81,7 +81,7 @@ function environmentLine(e: PortainerEndpoint, r: PortainerDetailData["resources
 function Tallies({ endpoint }: { endpoint: PortainerEndpoint }) {
   if (!endpoint.hasSnapshot) return <Pill>No snapshot</Pill>;
   return (
-    <span className="flex flex-wrap justify-end gap-1.5">
+    <span className="ml-auto flex flex-wrap justify-end gap-1.5">
       <Pill tone="up">{endpoint.running} running</Pill>
       {endpoint.stopped > 0 && <Pill>{endpoint.stopped} stopped</Pill>}
       {endpoint.unhealthy > 0 && <Pill tone="down">{endpoint.unhealthy} unhealthy</Pill>}
@@ -105,15 +105,21 @@ function ContainerRow({
 }) {
   const running = container.state === "running";
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-5 pl-[4.25rem]">
+    // On a phone the indent drops from the environment name's column (the
+    // dot keeps its place under the environment's icon), so the name keeps
+    // what the buttons leave it (#751).
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-5 pl-8 sm:pl-[4.25rem]">
       <Dot tone={containerTone(container.state)} />
-      <div className="min-w-0 flex-1">
+      {/* Wide enough for a name and its status on a phone: the buttons wrap
+          under it there, rather than cutting "(unhealthy)" off, as Docker's
+          page does (#650). */}
+      <div className="min-w-[13rem] flex-1">
         <p className="truncate text-sm text-ink-85" title={container.name}>
           {container.name}
         </p>
         <p className="truncate text-xs text-ink-50">{container.status || container.state}</p>
       </div>
-      <span className="flex shrink-0 gap-2">
+      <span className="ml-auto flex shrink-0 gap-2">
         {running ? (
           <>
             <Button
@@ -386,7 +392,10 @@ export default function PortainerDetail({
               const head = (
                 <>
                   <GlyphBubble name="server" tone={e.unhealthy > 0 ? "down" : e.hasSnapshot ? "muted" : "muted"} />
-                  <div className="min-w-0 flex-1">
+                  {/* Wide enough for its name and line on a phone: the tallies
+                      wrap under it there, rather than squeezing the name to
+                      "l…" (#751). */}
+                  <div className="min-w-[13rem] flex-1">
                     <p className="truncate text-sm text-ink-85" title={e.name}>
                       {e.name}
                     </p>
@@ -404,7 +413,7 @@ export default function PortainerDetail({
                       type="button"
                       onClick={() => toggle(e.id)}
                       aria-expanded={isOpen}
-                      className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-fg/[0.03]"
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-fg/[0.03]"
                     >
                       {head}
                       <span className={`shrink-0 text-ink-45 transition-transform ${isOpen ? "rotate-90" : ""}`}>
@@ -412,14 +421,14 @@ export default function PortainerDetail({
                       </span>
                     </button>
                   ) : (
-                    <div className="flex items-center gap-3 px-5 py-3">{head}</div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">{head}</div>
                   )}
                   {isOpen && (
                     <div className="border-t border-fg/[0.07] bg-fg/[0.02]">
                       {loadingList ? (
-                        <p className="py-3 pl-[4.25rem] text-xs text-ink-50">Loading…</p>
+                        <p className="py-3 pl-8 text-xs text-ink-50 sm:pl-[4.25rem]">Loading…</p>
                       ) : listError ? (
-                        <p className="py-3 pl-[4.25rem] text-xs text-status-down">{listError}</p>
+                        <p className="py-3 pl-8 text-xs text-status-down sm:pl-[4.25rem]">{listError}</p>
                       ) : containers.length > 0 ? (
                         <ul className="divide-y divide-fg/[0.07]">
                           {containers.map((c) => (
@@ -434,7 +443,7 @@ export default function PortainerDetail({
                           ))}
                         </ul>
                       ) : (
-                        <p className="py-3 pl-[4.25rem] text-xs text-ink-50">No containers.</p>
+                        <p className="py-3 pl-8 text-xs text-ink-50 sm:pl-[4.25rem]">No containers.</p>
                       )}
                     </div>
                   )}
