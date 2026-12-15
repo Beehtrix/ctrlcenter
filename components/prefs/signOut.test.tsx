@@ -14,6 +14,7 @@ describe("signing out", () => {
     vi.restoreAllMocks();
     delete window.__ccAccountPrefs;
     localStorage.clear();
+    document.documentElement.style.visibility = "";
   });
 
   it("sends what's waiting, and goes on to the provider's sign-out without the page loading again under it", async () => {
@@ -39,12 +40,14 @@ describe("signing out", () => {
     expect(calls).toEqual(["PATCH /api/account/prefs", "POST /api/logout"]);
     expect(reload).not.toHaveBeenCalled();
     expect(location.href).toBe("https://id.example/logout");
-    // Brought back from the browser's cache by Back, the page follows the
-    // account again, and may load again on its own.
+    // Brought back from the browser's cache by Back, the page lets go, and
+    // loads again at once rather than show the account signed out of (#1109).
     expect(pageIsLeaving()).toBe(true);
     window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
     expect(pageIsLeaving()).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
     window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     expect(pageIsLeaving()).toBe(false);
+    expect(reload).toHaveBeenCalled();
   });
 });

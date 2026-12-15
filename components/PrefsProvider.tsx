@@ -35,6 +35,7 @@ import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } 
 import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
 import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import { reloadWhenShownAfterSignOut } from "@/lib/sign-out";
 import type { ReplacedChoices } from "@/lib/account-prefs-keys";
 
 // The open board's own theme (#337), set by BoardTheme while it's mounted.
@@ -298,6 +299,10 @@ export function PrefsProvider({
     clearLocation,
     useMyLocation,
   } = useLocationDetect({ prefs, persist, weatherEnabled, ipLocation });
+
+  // Brought back by Back after this browser signed out, a page loads again
+  // rather than show the account that was signed out of (#1109).
+  useEffect(() => reloadWhenShownAfterSignOut(), []);
 
   // On mount: load stored prefs, silently detect timezone, and IP-detect the
   // location on a first visit (no stored location, not previously reset).

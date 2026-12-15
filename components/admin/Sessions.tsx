@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button, Hint, SelectField, subCardClasses } from "./ui";
 import { useToast } from "./Toast";
 import { apiErrorMessage } from "./apiError";
 import { relativeTime } from "../StatusTimeline";
+import { noteSignedOut } from "@/lib/sign-out";
 
 // The admin Security section's sessions card (#365): the idle timeout, the
 // sessions currently signed in (this one marked), each with a way to end it,
@@ -91,7 +91,6 @@ export default function Sessions({
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const toast = useToast();
-  const router = useRouter();
 
   // Read through a ref, so a caller's inline callback doesn't reload the list.
   const countRef = useRef(onCount);
@@ -155,8 +154,11 @@ export default function Sessions({
         return;
       }
       if (session.current) {
-        router.push(signIn);
-        router.refresh();
+        // A full load, as Sign out does: it drops the account's state in
+        // this page, and Back can't bring its pages back as they were
+        // (#1109).
+        noteSignedOut();
+        window.location.assign(signIn);
         return;
       }
       toast("Session ended");

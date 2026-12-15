@@ -1001,6 +1001,12 @@ here.
   it. 24.17 stops it as it arrives. `npm install` now warns on an older Node,
   or refuses it where `engine-strict` is set. The Docker image already runs a
   newer Node, so it isn't affected. (#1070)
+- **Back after signing out no longer shows the page as it was.** A browser
+  that keeps pages to go back to quickly could show the last signed-in page
+  when the next person pressed Back: My account with the name, settings and
+  sessions of whoever had just signed out. A page brought back that way after
+  a sign-out now loads again at once, so it shows the browser as it is now.
+  (#1109)
 
 ## [3.7.0] - 2026-12-13
 
