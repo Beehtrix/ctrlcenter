@@ -32,7 +32,8 @@ export default function FavoritesSection({ apps, label = "Favorites" }: { apps: 
   // Only the apps this person can see; a pin for one that's gone or hidden
   // from them stays stored, out of the way. Nor one they hid, which is
   // under Hidden (#1056: one pinned on another device as it was hidden here
-  // was listed in both), or offered to add till it's shown again.
+  // was listed in both): its pin stays stored, out of sight, and it's a
+  // favorite again once it's shown. Nor is one offered to add till then.
   const pinned = favorites.filter((id) => byId.has(id) && !hiddenApps.has(id));
   const rest = apps.filter((a) => !favorites.includes(a.id) && !hiddenApps.has(a.id));
   const move = (i: number, by: number) => {

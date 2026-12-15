@@ -289,9 +289,10 @@ export function YourSettings() {
           section. Your favorites and
           what you hide are merged instead: what each device pinned,
           unpinned, hid or showed is kept, in your account&apos;s order
-          with what was pinned here after it, and an app that&apos;s hidden
-          isn&apos;t among your favorites, as hiding a pinned app unpins it,
-          wherever it was pinned; where both chose a start
+          with what was pinned here after it. An app that&apos;s hidden
+          isn&apos;t shown among your favorites: where one device pinned it
+          as another hid it, the pin is kept out of sight, and it&apos;s
+          among your favorites again once you show the app. Where both chose a start
           board, or changed My board, the one that reached your account
           first is kept, and the page says so. One waiting when you&apos;re signed out from
           elsewhere is sent when you sign in there again.

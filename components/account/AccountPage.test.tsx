@@ -680,6 +680,20 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(tab(/^Your dashboard/).textContent).toBe("Your dashboard1 favorite · 1 hidden");
   });
 
+  // As the Help says: the pin stays, out of sight, and the app is a
+  // favorite again once it's shown.
+  it("brings a pinned app that was hidden back among the favorites once it's shown", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas"]));
+    localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: [] }));
+    mount({ section: "dashboard" });
+    const dash = within(panel("Your dashboard"));
+    const names = () => within(dash.getByRole("list", { name: "Your favorites" })).getAllByRole("listitem").map((li) => li.querySelector(".font-medium")!.textContent);
+    expect(names()).toEqual(["Plex"]);
+    await user.click(dash.getByRole("button", { name: "Show NAS" }));
+    expect(names()).toEqual(["Plex", "NAS"]);
+  });
+
   it("chooses a start board, and shows again what was hidden (#643)", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: ["tools"] }));
