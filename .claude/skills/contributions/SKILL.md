@@ -115,9 +115,19 @@ An approved pull request, CI green on its head commit, outside the freeze:
 Keeping the others mergeable, whatever the count:
 
 - one that conflicts: with `maintainer_can_modify`, update it on GitHub
-  (`gh api -X PUT $R/pulls/N/update-branch -f expected_head_sha=<head sha>`);
-  if GitHub can't, or without that, say where it conflicts and ask them
-  to merge `develop` in, or to tick **Allow edits by maintainers**;
+  (`gh api -X PUT $R/pulls/N/update-branch -f expected_head_sha=<head sha>`).
+  GitHub refuses that to the app for a fork, and for any conflict in a
+  file. Then, once it's approved, land it yourself (CLAUDE.md, agreed
+  2026-12-15):
+  `git fetch origin pull/N/head:pr-N`, then on `develop`,
+  `git merge --no-ff pr-N -m 'Land #N from @name: <its title>'` with its
+  closing keywords on lines of their own and its trailers in the body.
+  Resolve the conflict keeping both sides (a changelog keeps every entry,
+  with no blank line between them). Run the quality gate on the merge,
+  `node scripts/claims.mjs --pulls` and `node scripts/commit-rules.mjs
+  origin/develop..HEAD`, then push. GitHub marks it merged once `develop`
+  holds its head. One not approved yet: say where it conflicts and ask
+  them to merge `develop` in, or to tick **Allow edits by maintainers**;
 - one waiting on its author: a friendly nudge after 14 days; after 30,
   finish it in their name or close it with thanks (CLAUDE.md).
 

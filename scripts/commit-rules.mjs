@@ -24,7 +24,8 @@
 //       the commit-msg hook (.githooks/commit-msg): the message about to be
 //       used, and the files staged for it (with an amend's earlier change)
 //   node scripts/commit-rules.mjs <base>..<head>
-//       CI on a push: every commit in the range, merges aside
+//       CI on a push: every commit in the range, merges aside; an outside
+//       pull request landed by a merge ("Land #N …") as the pull request
 //   node scripts/commit-rules.mjs --pull-request
 //       pr-rules.yml on a pull request (#1017): an outside one as it would
 //       land, from the merge checked out, with its title and body
@@ -285,7 +286,11 @@ function main(args) {
   return commitsInRange(base, head);
 }
 
-// Each commit in base..head, merges aside.
+// A merge that lands an outside pull request: "Land #12 …" (CLAUDE.md).
+export const LANDING = /^Land #\d+\b/;
+
+// Each commit in base..head, merges aside, but for an outside pull
+// request's landed by a merge, judged as the pull request.
 function commitsInRange(base, head) {
   // A new branch, or a force push whose old head this clone hasn't got:
   // the head commit alone.
@@ -299,7 +304,34 @@ function commitsInRange(base, head) {
   };
   const commits = /^0+$/.test(base) || !known(base) ? [head] : git("rev-list", "--no-merges", `${base}..${head}`).split("\n").filter(Boolean);
   let bad = 0;
+  // An outside pull request brought up to date and landed by a merge of its
+  // head (CLAUDE.md, Their pull request stays mergeable): its own commits
+  // are judged together, as the pull request (#1017), with the merge's
+  // message for its title and body, not one by one, as squash-merging it
+  // would have judged them.
+  const landed = new Set();
+  const landings = /^0+$/.test(base) || !known(base) ? [] : git("rev-list", "--merges", `${base}..${head}`).split("\n").filter(Boolean);
+  for (const merge of landings.reverse()) {
+    const message = git("log", "-1", "--format=%B", merge);
+    if (!LANDING.test(message)) continue;
+    const own = git("rev-list", `${merge}^1..${merge}^2`).split("\n").filter(Boolean);
+    for (const sha of own) landed.add(sha);
+    const [title, ...rest] = message.split("\n");
+    const files = git("diff", "--name-only", `${merge}^1`, merge).split("\n").filter(Boolean);
+    const found = [
+      ...pullRequestProblems({
+        title,
+        body: rest.join("\n"),
+        commits: own.map((sha) => git("log", "-1", "--format=%B", sha)),
+        files,
+        added: newFeatures(`${merge}^1:CHANGELOG.md`, `${merge}:CHANGELOG.md`),
+      }),
+      ...shapeAt(merge, files),
+    ];
+    bad |= report(`${merge.slice(0, 7)} ${title}`, found);
+  }
   for (const sha of commits.reverse()) {
+    if (landed.has(sha)) continue;
     if (git("rev-list", "--parents", "-n", "1", sha).trim().split(" ").length > 2) continue;
     // Dependabot's bumps can't write a changelog line; one that matters to
     // people running CtrlCenter (an advisory, a new Node) gets its line by

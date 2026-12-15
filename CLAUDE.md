@@ -116,14 +116,21 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
 - **Their pull request stays mergeable.** It's tested merged with the
   current `develop`, which is what lands; when they conflict, the developer
   brings it up to date on GitHub (they're asked to allow edits by
-  maintainers), or asks them to if that's off. Before a push to `develop`,
+  maintainers), or asks them to if that's off. Where GitHub can't, as the
+  app can't push to a fork, the developer brings it up to date itself
+  (agreed 2026-12-15): once it's approved, a merge of its head into
+  `develop` that resolves the conflict, titled `Land #N from @name: …` with
+  the pull request's closing keywords and trailers, is pushed when that
+  merge passes the quality gate. GitHub records the pull request as merged,
+  with their commits and name, and the commit rules judge its commits
+  together, as the pull request. Before a push to `develop`,
   `node scripts/claims.mjs --pulls` names the outside pull requests it
   would make conflict (#1078): the push's report says which, and they're
   brought up to date, by the push's session or else the next contributions
   run. The developer also offers
   what CLAUDE.md asks for that they missed, such as a changelog entry or
-  a closing keyword, as a suggested change rather than sending it back. It's squash-merged with a message that
-  keeps the rules, and they stay its author.
+  a closing keyword, as a suggested change rather than sending it back. It's squash-merged, or landed by a merge
+  as above, with a message that keeps the rules, and they stay its author.
 - **Their first CI waits to be read.** Until a pull request of theirs has
   been merged here, GitHub holds the CI of each push until a maintainer
   starts it (kept that way on 2026-12-13). Triage starts it once

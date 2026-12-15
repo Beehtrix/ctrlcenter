@@ -1,4 +1,7 @@
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { describe, it, expect } from "vitest";
 import { changelogProblems, commitBase, problems, pullRequestProblems } from "../scripts/commit-rules.mjs";
 
@@ -149,5 +152,72 @@ Going back to 3.6 needs a step.
     expect(at(good.replace("(#5)\n", "(#5)\n\nGoing back needs a step.\n"))).toMatch(/^CHANGELOG.md, line 17, "Going back needs a step.", isn't part of an entry/);
     expect(at(good.replace("Going back to 3.6 needs a step.", "- **A stray.** (#6)"))).toMatch(/^CHANGELOG.md, line 5, .* is an entry above \[Unreleased\]'s first heading/);
     expect(at(good.replace("### Fixed\n\n", "### Fixed\n\n#### Small\n\n"))).toMatch(/^CHANGELOG.md, line 15, "#### Small": only "### " headings/);
+  });
+});
+
+// An outside pull request the app can't bring up to date on its fork is
+// landed by a merge of its head, "Land #N …" (CLAUDE.md): its own commits
+// are judged together, as the pull request, not one by one.
+describe("an outside pull request landed by a merge", () => {
+  const script = path.resolve("scripts/commit-rules.mjs");
+  const CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- **Old.** (#1)\n\n## [3.7.0] - 2026-12-13\n";
+  function repo() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ctrl-landing-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "develop");
+    git("config", "user.email", "dev@example.test");
+    git("config", "user.name", "Dev");
+    git("config", "commit.gpgsign", "false");
+    fs.mkdirSync(path.join(dir, "lib"));
+    fs.writeFileSync(path.join(dir, "CHANGELOG.md"), CHANGELOG);
+    fs.writeFileSync(path.join(dir, "lib", "a.ts"), "export const a = 1;\n");
+    git("add", "-A");
+    git("commit", "-qm", "Start\n\nChangelog: none (the start)");
+    const base = git("rev-parse", "HEAD");
+    // Theirs: a fix with no changelog line, then the line in a commit of
+    // its own, as contributors often do.
+    git("checkout", "-qb", "theirs");
+    fs.writeFileSync(path.join(dir, "lib", "a.ts"), "export const a = 2;\n");
+    git("commit", "-qam", "fix: a is two");
+    fs.writeFileSync(path.join(dir, "CHANGELOG.md"), CHANGELOG.replace("- **Old.** (#1)", "- **A is two.** (#5)\n- **Old.** (#1)"));
+    git("commit", "-qam", "docs: changelog");
+    git("checkout", "-q", "develop");
+    const run = (message: string) => {
+      git("merge", "-q", "--no-ff", "-m", message, "theirs");
+      try {
+        execFileSync(process.execPath, [script, `${base}..HEAD`], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    return { dir, run };
+  }
+
+  it("judges a landed pull request's commits together", () => {
+    const { dir, run } = repo();
+    try {
+      expect(run("Land #7 from a contributor: a is two\n\nCloses #5")).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("still judges a plain merge's commits one by one", () => {
+    const { dir, run } = repo();
+    try {
+      expect(run("Merge branch 'theirs'")).toBe(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a landing whose closing keyword sits inside a sentence", () => {
+    const { dir, run } = repo();
+    try {
+      expect(run("Land #7 from a contributor: a is two, which closes #5")).toBe(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
