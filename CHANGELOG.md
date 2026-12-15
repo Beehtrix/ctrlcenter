@@ -50,7 +50,7 @@ here.
   one meanwhile, as your account's list was kept whole. Pins and unpins from
   both are now merged, and so are the apps and groups you hide; where both
   chose a start board, or changed My board, the one that reached your
-  account first is kept, and the page says the one made here wasn't. An
+  account first is kept, and My account says the one made here wasn't. An
   app you hide isn't shown among your favorites: one pinned on one device
   as another hid it showed in Favorites and under Hidden at once. It's
   among them again once you show it. (#1056)
@@ -61,7 +61,7 @@ here.
   to what it was, such as Motion from Reduced to As themed and back to
   Reduced, and the page said "Saved". Your account now keeps when each
   setting last changed, so the other device's change stays, as it reached
-  your account first, and the page says which change made here wasn't
+  your account first, and My account says which change made here wasn't
   kept. (#1055)
 - **My account's Notifications says how it saves.** It showed the line
   meant for your look and preferences, "Saved to your account" and Save now,
