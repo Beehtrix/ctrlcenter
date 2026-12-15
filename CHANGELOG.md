@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
+
 - **Connect a service opens by its button, and gives the keyboard back**: its
   form opened below every card, some 2,500px down on a full page, and closing
   it left the page down there with focus on nothing. It now opens under the
@@ -927,7 +929,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   setting. The Overview's password item says the same, and its button
   takes you there. (#791)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **My account says whether your account has a change.** The line under
   Look, Preferences and Your dashboard said "Saved to your account" whatever
@@ -1300,7 +1302,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   its city again. A new install's weather names its place, **Washington,
   District of Columbia, US**, until you choose another. (#741, #762)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A theme picked for the site keeps its light accent.** Picking a theme in
   setup or under Admin → Site look stored only its dark accent, so light mode
@@ -1418,7 +1420,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   account**, and messages that said "your account page" now say where on
   **My account** to go. (#698)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Turning on two-factor in the setup shows the recovery codes.** Since
   3.0.0, pressing **Activate** in the setup's **Protect the portal** step
@@ -1822,7 +1824,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   the sidebar, on the Overview, in search and in Help, so it's no longer
   a bare "Checks". Its address is still /admin/checks. (#678)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The hourly forecast scrolls by keyboard on a phone.** Where the hours
   run past the edge of the screen, the strip is a Tab stop, so the arrow
@@ -1904,7 +1906,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   recovery; its other fields are unchanged, and so is the email's
   subject. (#566)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Reorder and rename buttons big enough to tap.** The up and down arrows
   that reorder groups, feeds, clocks and disks in the admin, and the pencil
@@ -2291,7 +2293,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   channel's quiet hours), and its feature list now covers every check
   method, warning alerts and the admin pages as they are. (#604)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **An ntfy notification keeps its title when the title isn't plain
   ASCII.** A title with an accent, an emoji or a symbol was left out, so
@@ -2519,7 +2521,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   again and is announced, and your password stays as the way back in.
   Settings → Users shows how many passkeys each account has. (#537)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The Add an account form fits a phone again.** Its fields ran off the
   right edge of the card at phone width. (#553)
@@ -2694,7 +2696,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   already was. An upgraded season pack says what it replaced, as a single
   episode does. (#452)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The AdGuard Home tile reads a million queries as 1.0M.** 3.1.2 fixed
   this on AdGuard's own page, but the Monitor tile still showed 999,950 and
@@ -2718,7 +2720,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   it's on, the account can't turn it off itself; an admin still can, for a
   lost device, and the account sets it up again at its next sign-in. (#449)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A fixed-height app or bookmark grid keeps its fade right as it
   changes.** When the tiles in a grid set to a fixed height changed, for
@@ -2770,7 +2772,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [3.1.2] - 2026-11-14
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Alert email subjects show an app's name as written.** An app named with
   `$&` in it, such as "Price $& co", got "{service}" in its place in the
@@ -2899,7 +2901,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [3.1.1] - 2026-11-14
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Escape clears the Change password form.** Pressing Escape closed the
   Change password popover but left the current and new passwords typed in
@@ -3054,7 +3056,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   Settings → Monitoring → Inbound webhooks now tells them apart; with none
   saved, nothing changes. (#351)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The plain design is always one click away in the theme builder.** On a
   site whose default theme carries a tune, calmer or dimmer scene effects or
@@ -3294,7 +3296,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   say so, and Settings → Widgets → Weather has a switch to turn it off, in
   which case everyone starts at the site's default location. (#404)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The uptime history no longer piles up in memory while its database is
   unavailable.** On a read-only volume, a full disk or a file locked at
@@ -3816,7 +3818,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   default until they choose again. An old link to the admin's
   "announcement" settings section opens General. (#305)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Admin tabs.** Switching between the admin tabs no longer shows an old
   copy of your apps and bookmarks: an app added, edited or removed is listed
@@ -4058,7 +4060,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   a day while it lasts and a note when it clears. Each channel can switch
   warnings off. (#310)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Export keeps your incident notes.** Notes you wrote on outages live with
   the uptime history rather than the config, so exporting and importing to
@@ -4100,7 +4102,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   happy. If the history file is ever damaged, it's set aside and a fresh one
   is started instead of the checks failing. (#278)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Saving from the admin portal keeps your config.yaml comments.** Editing
   settings, apps or bookmarks in the UI used to rewrite the whole file, which
@@ -4147,7 +4149,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   the menu labels the status page "Status", matching the rest of the site.
   (#277)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The home page weather shows a moon at night.** The header card used the
   daytime icon around the clock; it now matches the /weather page. White
@@ -4206,7 +4208,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   orchestrators see it without extra config; the example compose file drops
   its copy and adds `no-new-privileges`. (#258)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **An open Settings tab no longer undoes changes made elsewhere.** Settings
   now saves only what you changed in it, so a layout arranged on the home
@@ -4277,7 +4279,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   actions are on, it auto-expands the first environment instead of leaving you a
   wall of collapsed rows to click through. (#234)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Portainer log tails no longer show stray characters on very large logs.** The
   viewer now trims the tail on whole decoded lines rather than raw bytes, so a
@@ -4293,7 +4295,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   look — pick a design such as Cyber or Console with a cyan accent — or keep it
   clean with Glass. (#236)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Monitor health alerts stack vertically.** When something needs attention,
   each alert — a failing drive, an offline service — gets its own line instead
@@ -4494,7 +4496,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   page's snapshot cache no longer forces a redundant blocking refetch when a
   connection is edited twice in quick succession. (#211)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The Settings "test" buttons match the app's button style.** The Test
   connection, Test feed, and Send test alert buttons now use the shared button
@@ -4525,7 +4527,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [2.4.1] - 2026-07-22
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The qBittorrent card works with qBittorrent 5.2 and later.** qBittorrent
   5.2 renamed its WebUI session cookie (from `SID` to `QBT_SID_<port>`), which
@@ -4535,7 +4537,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [2.4.0] - 2026-07-22
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The qBittorrent card works when the WebUI bypasses authentication.** With
   qBittorrent's "Bypass authentication for clients on localhost" (or for
@@ -4579,7 +4581,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [2.3.3] - 2026-07-22
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The qBittorrent integration works with qBittorrent 5.2 and later.** Newer
   qBittorrent versions answer a successful login with an empty "204 No Content"
@@ -4590,7 +4592,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [2.3.2] - 2026-07-22
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Integrations no longer fail with "Response too large" on normal-sized
   instances.** A service (or a proxy in front of it) sending a `Content-Length`
@@ -4608,7 +4610,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   your calendar (upcoming episodes / movie releases) and the most recent grabs and
   imports, with health warnings underneath. (#191)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The qBittorrent card no longer fails with "Response too large" on a big
   instance.** The torrent list is fetched with a much larger size budget, so
@@ -4657,7 +4659,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [2.1.2] - 2026-07-20
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A placed RSS card no longer vanishes after you save settings.** Saving
   the settings form (or the layout editor) dropped the internal id that binds
@@ -4787,7 +4789,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   flow that reshuffled as cards expanded. Old
   `?section=announcement` links keep working. (#180)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Time-zone suggestions now appear for the World clocks zone fields (they
   previously only worked for the default time zone in General), and opening
@@ -4980,7 +4982,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   status page never displayed a 7-day window, so only external integrations
   reading that field are affected. (#152)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Adding several rows quickly in a settings list no longer loses some of
   them.** Clicking "+ Add" a few times in a row to line up entries — for a
@@ -5032,7 +5034,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   inches), next to the existing chance-of-precip figure — the reading was
   already being fetched but had never been displayed. (#156)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The hourly forecast strip fills the full width of its card.** On wide
   screens the next 24 hours now spread edge to edge instead of leaving empty
@@ -5060,7 +5062,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   the same cue the theme builder's tabs already used — so it's clear there's
   more content just off-screen. (#143)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A confirmation dialog can't be accepted by the keypress that opened it.**
   Pressing Enter to commit an action that then asks you to confirm — for
@@ -5111,7 +5113,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   removed in 2.0.0, which migrates any remaining single-feed config
   automatically. (#107)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The clock/weather/status header card scales cleanly at every width.** In
   the range between a desktop and a phone — where the card widens to fill the
@@ -5170,7 +5172,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   status row with its alerts and status-page announcements, all in one place.
   (#134)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **App tile names no longer truncate to half a word.** A tile's name now
   wraps to a second line before it ellipsizes, and the card grid steps down
@@ -5227,7 +5229,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   config file, right before the import, so a mistaken or unwanted import is
   recoverable. (#129)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Card grids now collapse based on the card's own width, not the window's.**
   1.9.3's extra column step still measured the browser window, so a widget
@@ -5261,7 +5263,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   browser (or after clearing this one) reads back in — duplicates are skipped,
   so re-importing the same file is safe. (#124)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Settings and theme-builder polish.** On a phone, the theme builder's tab
   row now fades out at an edge with more tabs to scroll to, so it's clear the
@@ -5329,7 +5331,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   integrations keep working, but they are deprecated and will be removed
   in 2.0.0. (#117)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Status indicators now respect reduced-motion and announce which range is
   selected.** The pulsing status dots — on the dashboard, the header status row,
@@ -5393,7 +5395,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   host's own name resolves somewhere. Resolvers on a nonstandard port get a
   Port field in the app form. (#114)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Servers that mishandle HEAD requests no longer read as down.** Status
   checks retry with a full GET when a server rejects the lightweight HEAD
@@ -5416,7 +5418,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   dashboards don't shift, and small screens cap the value at the old 48px so
   a roomy desktop setting doesn't waste phone space. (#106)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A sized header card no longer clips its status row on phones.** An
   explicit card height is tuned against the desktop layout; below the
@@ -5469,7 +5471,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   manually", but there was no way to). A Reset button returns to the site
   default once you've set your own. (#122)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Destructive settings actions now ask first.** "Reset all settings",
   "Reset theme", deleting a saved theme, and resetting an edited theme in the
@@ -5507,7 +5509,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [1.8.4] - 2026-07-07
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Edits made just before leaving a page are no longer lost.** Autosaved
   forms (the admin settings, theme overrides, and the layout editor) wait a
@@ -5547,7 +5549,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   verbosity with the `LOG_LEVEL` environment variable (`debug`, `info`, `warn`,
   `error`; default `info`). (#97)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The page no longer hangs when weather is slow.** Weather requests are now
   time-boxed, and the home page fetches weather, the calendar, and the RSS feed
@@ -5567,7 +5569,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   and Status + Alerts share Monitoring), and each section now fills the width
   instead of sitting in a narrow column with empty space beside it. (#95)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The status heartbeats now line up across every service.** Each service's
   uptime strip starts and ends in the same place regardless of how wide its
@@ -5576,7 +5578,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [1.8.1] - 2026-07-03
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The layout editor now shows exactly what the live page will look like.**
   Cards pack up their columns while you arrange them — the same way they do on
@@ -5612,7 +5614,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - **Bolder status heartbeat.** The uptime timeline now draws 30 wider pills per
   range instead of 60, filling the same strip — easier to read at a glance. (#91)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The header follows its old layout again.** After the vertical-packing change
   in 1.7.0 the greeting was pinned to the top instead of centering beside the
@@ -5724,7 +5726,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   moved to a new instance keeps its custom icons instead of showing broken
   images. Backups made before this release still import as before. (#72)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The admin tab row no longer overflows the page on phones.** At narrow
   widths the row scrolls within itself instead of forcing the whole page
@@ -5773,7 +5775,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   the Daybreak, Singularity and Frostbite packs re-point to Horizon, Orbit and
   Peaks. (#80)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The Save (theme builder) and Admin portal (settings) buttons** now use the
   app's canonical button recipe instead of one-off styles, and the decorative
@@ -5871,7 +5873,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   page is reachable from every page (not just Settings). The admin toggle is now
   labelled "Floating navigation menu".
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - The home calendar widget now uses the same section title as the other widgets,
   so it no longer looks out of place when set to half-width.
@@ -6005,7 +6007,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   not just the home page, so visitors can reach their settings from anywhere.
   (#63)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The header time/weather card no longer stretches across the page.** A 1.1.0
   change moved its class into a template literal, which made Tailwind drop the
@@ -6046,7 +6048,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   applications, bookmarks, the favorites row, and the floating settings button —
   alongside the existing weather, status, and agenda toggles. (#57)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **The favicon icon picker no longer hides behind other settings cards.** Its
   overlay was trapped in the General card's stacking context (a side effect of
@@ -6070,7 +6072,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   login had none; they now use the same control, and the login screen finally has
   a way home. (#46)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **A favicon set in the admin portal now takes effect.** The bundled default
   icon (a Next.js file-convention icon) overrode the configured one before it
@@ -6093,7 +6095,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   temporary — it never changes your saved Appearance mode and reverts when you
   leave the page — and the toggle always starts on the mode currently on screen.
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - The admin **Settings** tab's two columns no longer leave dead space between
   their cards; each column now stacks its cards flush from the top.
@@ -6123,7 +6125,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - The two columns in the admin **Settings** tab now render at equal height, so
   their tops and bottoms line up.
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - The add/edit form on the admin Applications and Bookmarks tabs now lines up
   with the top of the list instead of sitting slightly lower.
@@ -6235,7 +6237,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [0.9.6] - 2026-06-24
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Uptime bars no longer show a stray segment at the opposite end after switching
   from the 1h view to 24h / 30d / 90d (a duplicate-key rendering bug).
@@ -6309,7 +6311,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [0.9.1] - 2026-06-23
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Uptime history now accrues and shows recent activity.** The history store is
   shared correctly between the background poller and the page (it could freeze on
@@ -6369,7 +6371,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
   and a dedicated **"Reset theme to default"** resets only the theme (distinct
   from "Reset all settings").
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Design-preview swatches no longer lift/shadow oddly when hovering the theme
   builder.
@@ -6393,7 +6395,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [0.8.1] - 2026-06-22
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **Admin login now works on the first attempt** — it previously bounced back to
   the login form and only succeeded after a manual reload.
@@ -6431,7 +6433,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - Removed the Abyss scene's depth-gauge ornament (it crowded the dashboard);
   Abyss keeps its bioluminescent backdrop and drifting marine snow.
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Light-mode legibility of faint text: bookmark category labels (previously a
   fixed light violet that washed out) now follow the theme accent and stay
@@ -6492,7 +6494,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - The **admin portal** link moved into the settings panel footer instead of a
   separate card below it. (#16)
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - **"Use my location"** now works: the `Permissions-Policy` header was disabling
   geolocation for all origins (`geolocation=()`); it's now allowed for the app's
@@ -6636,7 +6638,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [0.3.1] - 2026-06-20
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Plain-HTTP LAN deployments were broken by the `upgrade-insecure-requests` CSP
   directive added in 0.2.1. On a non-localhost HTTP origin (e.g.
@@ -6725,7 +6727,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ## [0.1.2] - 2026-06-19
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Docker reachability: the standalone server now binds all interfaces via
   `HOSTNAME=0.0.0.0` instead of the Docker-assigned container-ID hostname,
@@ -6747,7 +6749,7 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 - Automated release notes: the release workflow now publishes the GitHub
   release from the matching `CHANGELOG.md` section.
 
-### Fixed
+### Fixed  - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929)
 
 - Admin login on plain-HTTP deployments. The session cookie is now marked
   `Secure` based on the request protocol (honoring `X-Forwarded-Proto`)
