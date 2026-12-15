@@ -267,9 +267,9 @@ function useNumberInput(props: NumberProps) {
     } else if (clampOnInput && n !== null && max !== undefined && n > max && n > 0) {
       // Over the top, where more digits only take it further: stop at the top.
       setDraft({ text: String(max), value: max });
-      announcementFrame.current = requestAnimationFrame(() =>
-        setAnnouncement(`At most ${max}.`),
-      );
+      // Cleared above, set again a moment later: a live region only speaks
+      // when its text changes, so a second clamp in a row is read out too.
+      announcementFrame.current = window.setTimeout(() => setAnnouncement(`At most ${max}.`), 120);
       if (max !== value) emit(max);
     } else {
       setDraft({ text: raw, value });
