@@ -2002,8 +2002,18 @@ describe("Ambient: a board with little on it fills the screen (#904)", () => {
     expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
     none.unmount();
     // Nor where they stand in for apps cards that show none.
-    render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: [] })} apps={APPS} />);
+    const stood = render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: [] })} apps={APPS} />);
     expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
+    stood.unmount();
+    // Nor where the only ones to pin are hidden from this person (#1056).
+    prefs.hidden = new Set(["nas"]);
+    try {
+      render(<Ambient data={bare({ events: [], favorites: true, favoriteIds: ["nas"] })} apps={APPS} />);
+      expect(document.querySelector("[data-ambient-foot]")).toBeNull();
+      expect(view().style.getPropertyValue("--amb-rest")).toBe("0");
+    } finally {
+      prefs.hidden = new Set();
+    }
   });
 
   // The review of #904: a sky with no words for it left an empty line.

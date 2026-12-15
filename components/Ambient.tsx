@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { useLocalePrefs } from "./PrefsProvider";
+import { useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { useActiveIncidents, useStatuses } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
@@ -137,6 +137,8 @@ export default function Ambient(props: { data: AmbientData; apps: AppItem[] }) {
 
 function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   const { timezone } = useLocalePrefs();
+  // What this person hid is no favorite to offer, and takes no room (#1056).
+  const { hiddenApps } = useMyDashboard();
   const minute = useMinute(latest.now);
   const { time, period } = clockParts(minute, timezone);
   const date = formatInZone(new Date(minute), timezone, { weekday: "long", month: "long", day: "numeric" });
@@ -235,7 +237,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // pin (with none the foot draws nothing), a line for each thing that
   // can't be read (which is set by the clock's size there, #905: it was
   // small print under a clock a third of the screen tall).
-  const offers = offeredApps(apps, data.favorites, data.favoriteIds).length > 0;
+  const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
   const sizing = bare
     ? ({ "--amb-beside": parts.length, "--amb-rest": (parts.length > 0 ? 22 : 0) + (offers ? 19 : 0) + 8 * data.troubles.length } as CSSProperties)
     : undefined;

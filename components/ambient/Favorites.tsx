@@ -31,11 +31,12 @@ export const SETTLE_MOST_MS = 30_000;
 
 // The apps the foot offers to pin: the board's own, or, where favorites
 // stand in for its apps cards (`among`), those cards'. None where the board
-// has neither a favorites row nor apps.
-export function offeredApps(apps: AppItem[], shown: boolean, among?: string[]): AppItem[] {
+// has neither a favorites row nor apps, nor one this person hid, pinned or
+// not (#1056).
+export function offeredApps(apps: AppItem[], shown: boolean, among?: string[], hidden: ReadonlySet<string> = new Set()): AppItem[] {
   if (!shown) return [];
   const allowed = among ? new Set(among) : null;
-  return boardApps(apps).filter((a) => allowed === null || allowed.has(a.id));
+  return boardApps(apps).filter((a) => (allowed === null || allowed.has(a.id)) && !hidden.has(a.id));
 }
 
 // What the view says on a tablet with nothing pinned (#892: a fresh one
@@ -76,8 +77,7 @@ export default function Foot({
   const { hiddenApps } = useMyDashboard();
   const statuses = useStatuses();
   const turning = useTurning();
-  // Not one this person hid, pinned or not (#1056).
-  const offered = offeredApps(apps, shown, among).filter((a) => !hiddenApps.has(a.id));
+  const offered = offeredApps(apps, shown, among, hiddenApps);
   const offers = offered.length > 0;
   const byId = new Map(offered.map((a) => [a.id, a]));
   const pinned = favorites.map((id) => byId.get(id)).filter((a): a is AppItem => a !== undefined);
