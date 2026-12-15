@@ -45,6 +45,10 @@
   --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
   --surface-bg-hover: color-mix(in srgb, var(--fg) 7%, transparent);
   --surface-bg-image: none;
+  /* A band of a card stuck in sight over what scrolls under it (My
+     account's save line): the texture it takes, where the card's would make
+     a stripe of its own across it (.glass-card-solid). */
+  --surface-band-image: none;
   --surface-blur: 24px;
   /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
      as deep black on dark surfaces but a softer cool slate on light ones, where
@@ -390,6 +394,13 @@
     color-mix(in srgb, var(--accent-from) calc(30% * var(--fill-share)), transparent),
     color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
   );
+  /* The wash's lower half, across: the whole sweep across a band alone was
+     a stripe of its own. */
+  --surface-band-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-from) calc(24% * var(--fill-share)), transparent),
+    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
+  );
   --surface-blur: 14px;
   --surface-shadow: 0 8px 28px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow)));
   --surface-shadow-hover: 0 12px 36px
@@ -515,6 +526,9 @@
     color-mix(in srgb, var(--fg) calc(2.5% * var(--fill-share)), transparent) 0 1px,
     transparent 1px 4px
   );
+  /* Scanlines repeat, so a band takes them as they are (its light mode's
+     too). */
+  --surface-band-image: var(--surface-bg-image);
   --surface-blur: 0px;
   --surface-shadow: inset 3px 0 0 0 var(--accent-from);
   --surface-shadow-hover: inset 3px 0 0 0 var(--accent-to),
@@ -860,14 +874,15 @@ select optgroup {
      fill at the card's opacity and its solid under-layer, over the page's
      color where the card has the backdrop, so nothing shows through it.
      Not the design's texture, drawn across the whole card: across the band
-     alone, Aero's gloss or Frost's sheen made a stripe of its own. It
+     alone, Aero's gloss or Frost's sheen made a stripe of its own; a design
+     whose texture a band can take says so with --surface-band-image. It
      follows the card's hover, and leaves the card's edges to it: a design's
      rule down the edge (Console's) is drawn inside the card, under what's
      in it, and would stop at the band. */
   .glass-card-solid {
     clip-path: inset(0 4px);
     background-color: var(--background);
-    background-image: linear-gradient(var(--surface-under), var(--surface-under)),
+    background-image: var(--surface-band-image), linear-gradient(var(--surface-under), var(--surface-under)),
       linear-gradient(
         color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent),
         color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent)

@@ -488,6 +488,13 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(band).toContain("var(--surface-under)");
     expect(band).toContain("calc(100% * var(--fill-share))");
     expect(band).not.toContain("--surface-bg-image");
+    // A design whose texture a band can take gives it: Console's scanlines,
+    // Gradient's end; none by default.
+    expect(band).toContain("var(--surface-band-image)");
+    const token = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--surface-band-image: ([^;]*);`))?.[1];
+    expect(token(":root")).toBe("none");
+    expect(token("\\.design-console")).toBe("var(--surface-bg-image)");
+    expect(token("\\.design-gradient")).toContain("var(--accent-to)");
   });
 
   // WCAG 2.4.11: on Your dashboard, 14 of 53 Tab stops ended partly under
