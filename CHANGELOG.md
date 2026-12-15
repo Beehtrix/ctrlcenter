@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **An edit made while the last one was still saving isn't lost on
+  leaving the page.** In any admin list, typing on while a save was on its
+  way and then going straight to another page kept the newer edit; it's
+  now saved once the first is through. (#1093)
 - **A change made just before closing the page is still tried as it
   closes** when your favorites or dashboard are large, rather than refused
   by the browser outright. If it doesn't get there, it goes the next time

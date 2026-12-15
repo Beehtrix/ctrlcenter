@@ -81,6 +81,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const savedKey = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  // An existing item's save while it's out, for leaving the page to wait on
+  // (#1093).
+  const flight = useRef<Promise<void> | null>(null);
   // The row marked "Saved" for a moment after its editor closed.
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,7 +208,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (!mounted.current || !sameTarget(stateRef.current.open, target)) return;
       dispatch(event);
     };
-    opts.current.save(target.id, d).then(
+    const out = opts.current.save(target.id, d);
+    flight.current = out;
+    out.then(
       () => {
         savedKey.current = key;
         const now = draftRef.current;
@@ -424,9 +429,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (timer.current) clearTimeout(timer.current);
       if (flashTimer.current) clearTimeout(flashTimer.current);
       // The page was left by a route the guard doesn't see (Back to another
-      // page): what can be stored still is.
-      const s = inFlight.current ? null : storable();
-      if (s) void opts.current.save(s.id, s.draft, { leaving: true }).catch(() => undefined);
+      // page): what can be stored still is. With a save still out, once it's
+      // back, so what was typed after it started isn't lost (#1093), and
+      // nothing is sent twice.
+      const leave = () => {
+        const s = storable();
+        if (s) void opts.current.save(s.id, s.draft, { leaving: true }).catch(() => undefined);
+      };
+      const out = inFlight.current ? flight.current : null;
+      if (out) void out.then(leave, leave);
+      else if (!inFlight.current) leave();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
