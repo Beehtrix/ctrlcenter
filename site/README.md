@@ -10,8 +10,8 @@ npm run dev               # at http://localhost:4321/ctrlcenter/
 npm run build             # into dist/, and check every link
 ```
 
-CI builds it on every push. `.github/workflows/docs.yml` publishes it when
-`main` moves, which is at a release; run by hand on `develop`
+CI builds it on every push. `.github/workflows/docs.yml` publishes it once a
+release is out, from the release's tag; run by hand on `develop`
 (`gh workflow run docs.yml --ref develop`), it publishes what's there now,
 with a line on each page saying it describes the next release.
 

@@ -8,6 +8,21 @@ import { WIDGET_HELP } from "../widget-help";
 export function AdminPortal() {
   return (
     <>
+      <Part title="The guided setup">
+        <P>
+          The first time you sign in to a new install, the admin opens on a{" "}
+          <strong>guided setup</strong> of five short steps: where you are,
+          your first apps, status checks and alerts, a second factor to
+          protect the portal, and a theme. Skip any step you like, or the
+          lot with <strong>Skip setup</strong>, which opens the Overview;
+          everything it sets is in the admin afterwards. Until it is
+          finished or skipped, the admin opens on the setup again, at the
+          furthest step it reached, and your home page shows you a line
+          saying so, with <strong>Continue setup</strong> (or{" "}
+          <strong>Start setup</strong>, before a step is saved). It ends on
+          your dashboard, with a note on where everything else is.
+        </P>
+      </Part>
       <Part title="The Overview and the sidebar">
         <P>
           The <A href="/admin">admin portal</A> (password-protected) opens
@@ -436,7 +451,8 @@ export function Boards() {
           days turning through what doesn&apos;t fit, so the panels under
           it don&apos;t move; only its days make room for what came. One that turns out to have nothing on takes its own room
           when the pages next turn, and <strong>Coming up</strong> leaves
-          then if nothing is. A board left with little on it is laid out for that,
+          then if nothing is, as does a feed that answers with nothing to
+          show. A board left with little on it is laid out for that,
           its clock larger, at that turn too. Where nothing takes turns
           there&apos;s no turn to wait for, and all of this happens as the
           answer arrives. The foot of the screen has its room from the start

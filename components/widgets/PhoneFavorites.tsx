@@ -11,12 +11,12 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
   const { locked } = useCustomize();
   return (
     <div className="md:hidden">
-      <div className="mb-1 flex min-h-11 items-center justify-between gap-3">
+      <div className="on-page mb-1 flex min-h-11 items-center justify-between gap-3">
         {showTitle ? <h2 className="text-xs font-bold tracking-[0.16em] text-ink-70 uppercase">Favorites</h2> : <span />}
         <CustomizeToggle />
       </div>
       {apps.length === 0 ? (
-        <p className="text-sm text-ink-60">{locked ? "Nothing pinned." : "Nothing pinned yet. Press Customize, then the star on an app."}</p>
+        <p className="on-page text-sm text-ink-60">{locked ? "Nothing pinned." : "Nothing pinned yet. Press Customize, then the star on an app."}</p>
       ) : (
         <ul className="grid grid-cols-4 gap-1">
           {apps.map((app) => (

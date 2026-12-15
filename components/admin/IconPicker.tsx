@@ -17,6 +17,29 @@ type UploadedIcon = { name: string; url: string };
 
 const UPLOAD_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif,.svg,.ico,image/*";
 
+// An uploaded icon's name as it was uploaded: the server adds eight
+// characters to keep each file apart ("wide-a5565051.png"), which a tile cut
+// to "wide-a556505…", so they couldn't be told apart (#913).
+export function uploadedIconLabel(name: string): string {
+  return name.replace(/-[0-9a-f]{8}(\.[a-z0-9]+)$/i, "$1");
+}
+
+// Each uploaded icon's label, by its stored name: a name uploaded more than
+// once is numbered after the first, in the list's order ("wide.png",
+// "wide.png (2)"), so two tiles, and their Delete buttons, aren't named
+// alike.
+export function uploadedIconLabels(names: readonly string[]): Record<string, string> {
+  const seen = new Map<string, number>();
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const label = uploadedIconLabel(name);
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    out[name] = n === 1 ? label : `${label} (${n})`;
+  }
+  return out;
+}
+
 // Searchable browser for the dashboard-icons set plus the admin's own uploaded
 // icons, so admins can pick a slug (or a custom image) instead of memorizing it.
 // Clicking an icon fills the field with its slug or served URL; an image
@@ -96,8 +119,9 @@ export default function IconPicker({
   // Deleting an uploaded icon breaks every app, bookmark or board using it,
   // so it asks first, and only drops the tile once the server agreed (#399).
   async function handleDelete(name: string) {
+    const label = labels[name] ?? uploadedIconLabel(name);
     const ok = await confirm({
-      title: `Delete the icon “${name}”?`,
+      title: `Delete the icon “${label}”?`,
       message: "Any app, bookmark or board using it loses its icon. This can't be undone.",
       confirmLabel: "Delete",
       danger: true,
@@ -109,7 +133,7 @@ export default function IconPicker({
       if (!res.ok) throw new Error();
       setUploaded((prev) => prev.filter((u) => u.name !== name));
     } catch {
-      setUploadError(`Couldn't delete “${name}”.`);
+      setUploadError(`Couldn't delete “${label}”.`);
     }
   }
 
@@ -121,6 +145,8 @@ export default function IconPicker({
   const shownUploaded = q
     ? uploaded.filter((u) => u.name.toLowerCase().includes(q))
     : uploaded;
+  // Numbered over the whole list, so a search doesn't renumber them.
+  const labels = uploadedIconLabels(uploaded.map((u) => u.name));
 
   const shown = results.slice(0, MAX_RESULTS);
   // An image address typed into the search, offered as the icon itself.
@@ -239,17 +265,20 @@ export default function IconPicker({
                         onPick(u.url);
                         onClose();
                       }}
-                      className="flex w-full flex-col items-center gap-1 rounded-lg border border-fg/10 bg-fg/[0.03] p-2 transition-colors hover:border-fg/30 hover:bg-fg/[0.06]"
+                      className="flex h-full w-full flex-col items-center gap-1 rounded-lg border border-fg/10 bg-fg/[0.03] p-2 transition-colors hover:border-fg/30 hover:bg-fg/[0.06]"
                     >
-                      <Icon icon={u.url} name={u.name} size={28} />
-                      <span className="w-full truncate text-center text-[10px] text-ink-50">
-                        {u.name}
+                      {/* Square whatever the image: a wide SVG or an ICO
+                          kept its own shape, and its tile came out shorter
+                          than the rest (#913). */}
+                      <Icon icon={u.url} name={u.name} size={28} className="size-7 shrink-0" />
+                      <span className="line-clamp-2 w-full text-center text-[10px] text-ink-50 [overflow-wrap:anywhere]">
+                        {labels[u.name]}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(u.name)}
-                      aria-label={`Delete ${u.name}`}
+                      aria-label={`Delete ${labels[u.name]}`}
                       className="absolute top-1 right-1 rounded-md bg-background/70 px-1.5 py-0.5 text-xs text-ink-50 opacity-0 transition-opacity hover:text-status-down group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       ✕
@@ -288,7 +317,7 @@ export default function IconPicker({
                     }}
                     className="flex flex-col items-center gap-1 rounded-lg border border-fg/10 bg-fg/[0.03] p-2 transition-colors hover:border-fg/30 hover:bg-fg/[0.06]"
                   >
-                    <Icon icon={slug} name={slug} size={28} />
+                    <Icon icon={slug} name={slug} size={28} className="size-7 shrink-0" />
                     <span className="w-full truncate text-center text-[10px] text-ink-50">
                       {slug}
                     </span>

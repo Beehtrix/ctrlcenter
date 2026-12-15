@@ -208,6 +208,12 @@ describe("describeAlert", () => {
     expect(describeAlert({ id: "a", type: "down", reason: "Name not found" }, app).title).toBe("Plex is down: name not found");
     expect(describeAlert({ id: "a", type: "down", reason: "TLS handshake failed" }, app).title).toBe("Plex is down: TLS handshake failed");
     expect(describeAlert({ id: "a", type: "down", reason: "DNS server didn't answer" }, app).title).toBe("Plex is down: DNS server didn't answer");
+    // #875: a channel's test says it's one, in every format.
+    const test = { id: "test", type: "down" as const, test: true };
+    expect(describeAlert(test, app)).toEqual({ title: "Plex: nothing is down", emoji: "🔔", status: "down", label: "Test" });
+    expect(buildEmailMessage(test, { ...app, url: "" }, 0).subject).toBe("Plex: nothing is down");
+    // #873: a push check's, which read only "Quick job is down".
+    expect(describeAlert({ id: "a", type: "down", reason: "Ping overdue" }, app).title).toBe("Plex is down: ping overdue");
   });
 
   // #566: a recovery says how long the outage lasted, as an estimate.
@@ -703,7 +709,9 @@ describe("sendTestAlert", () => {
     expect(url).toBe("https://hook.example.com/x");
     const body = JSON.parse(init.body as string);
     expect(body.status).toBe("down");
-    expect(body.message).toContain("CtrlCenter test alert is down");
+    // In words that say it's a test (#875), where it read "is down".
+    expect(body.message).toContain("CtrlCenter test alert: nothing is down");
+    expect(body.message).not.toContain("alert is down");
   });
 
   it("reports a rejection as ok:false with the HTTP status", async () => {

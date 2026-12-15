@@ -11,6 +11,7 @@ import {
   expectForMode,
   modeFromExpect,
   stateDetail,
+  stateWord,
   validateApp,
   type AppDraft,
 } from "./appDraft";
@@ -87,6 +88,17 @@ describe("an app's draft", () => {
     expect(stateDetail({ up: true, status: null, ms: 3 })).toBe("3 ms");
   });
 
+  // #873: one name for the waiting state, whatever the check, as the status
+  // pages say it.
+  it("says an app with no reading is waiting for its first check", () => {
+    expect(stateWord(undefined, true)).toBe("Waiting for its first check");
+    expect(stateWord({ up: false, status: null, ms: 0, reason: "No ping yet" }, true)).toBe("Down");
+    // #1074: before the statuses have come, it's being checked, not new.
+    expect(stateWord(undefined, false)).toBe("Checking");
+    expect(appSummaries(draft(), true, undefined).monitoring).toBe("HTTP · checking");
+    expect(appSummaries(draft(), true, undefined, true).monitoring).toBe("HTTP · waiting for its first check");
+  });
+
   it("sends a bare host with a scheme, tags as a list, and trims what was typed", () => {
     expect(appPayload(draft({ name: " Plex ", url: "plex.lan:32400", tags: "video, ,family" }), false)).toMatchObject({
       name: "Plex",
@@ -98,6 +110,12 @@ describe("an app's draft", () => {
   it("sends only the fields the check method uses, so a change of method leaves nothing stale", () => {
     const sent = appPayload(draft({ checkType: "keyword", keyword: "Welcome", expectStatus: "200-299", jsonQuery: "$.ok", port: "8080" }), true);
     expect(sent).toMatchObject({ keyword: "Welcome", expectStatus: "", jsonQuery: "", port: null });
+    // #873: a push check has no timeout or retries to send, though the
+    // fields held them from the check before.
+    const push = draft({ checkType: "push", timeout: "90", retries: "2", interval: "1440" });
+    expect(appPayload(push, true)).toMatchObject({ timeout: null, retries: null, interval: 1440 });
+    expect(appPayload(push, false)).toMatchObject({ timeout: undefined, retries: undefined, interval: 1440 });
+    expect(appPayload(draft({ timeout: "30", retries: "2" }), true)).toMatchObject({ timeout: 30, retries: 2 });
   });
 
   it("clears a blanked number when editing, and leaves it out when adding", () => {
@@ -134,6 +152,9 @@ describe("an app's draft", () => {
     expect(validateApp(draft({ checkType: "push", interval: "20000" }))).toBe("Interval must be a whole number from 1 to 10080.");
     expect(validateApp(draft({ interval: "1440" }))).toBe("Interval must be a whole number from 1 to 60.");
     expect(validateApp(draft({ retries: "2.5" }))).toBe("Retries must be a whole number from 0 to 5.");
+    // #873: nor are they asked of a push check, whose editor hides them.
+    expect(validateApp(draft({ timeout: "90" }))).toBe("Timeout must be a whole number from 1 to 60.");
+    expect(validateApp(draft({ checkType: "push", timeout: "90", retries: "2.5" }))).toBeNull();
     expect(validateApp(draft({ checkType: "json", jsonQuery: "status ==" }))).toMatch(/^JSON query: /);
     // What the chosen method doesn't use, and an app that isn't checked, can't hold it up.
     expect(validateApp(draft({ checkType: "http", port: "99999" }))).toBeNull();

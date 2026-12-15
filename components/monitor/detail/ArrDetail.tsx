@@ -142,8 +142,9 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         ) : (
           <Stat label="Health" value="Healthy" tone="up" hint={notices ? plural(notices, "notice") : "No issues reported"} />
         )}
+        {/* The whole queue, Queued and Import pending among it (#987). */}
         <Stat
-          label="Downloading"
+          label="Queue"
           value={data.queueTotal}
           tone={stuck > 0 ? "warn" : undefined}
           hint={data.queueTotal === 0 ? "The queue is empty" : stuck > 0 ? stuckHint : "in the queue"}
@@ -210,7 +211,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
 
       {data.queue.length > 0 && (
         <Section
-          title="Downloading"
+          title="Queue"
           count={data.queueTotal}
           actions={<OpenLink href={data.links.queue}>Open the queue</OpenLink>}
           flush
@@ -250,7 +251,10 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         </Section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Each card as tall as its own rows: stretched to its neighbour's,
+          "Coming up" and "Disk space" ran on with a large empty space under
+          their lists (#918). */}
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Section title="Coming up" description="The next two weeks of the calendar." flush>
           {data.upcoming.length > 0 ? (
             <List>
@@ -306,7 +310,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
         </Section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Section
           title="Missing"
           count={data.missingTotal}

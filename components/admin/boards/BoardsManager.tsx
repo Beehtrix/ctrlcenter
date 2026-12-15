@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MAX_BOARDS, MAX_BOARD_NAME, MAX_FEED_CARDS, MEMBERS, boardName, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { instanceLabels } from "@/lib/widgets/labels";
-import { integrationLabels } from "@/lib/services/ids";
+import { SERVICE_META, integrationLabels } from "@/lib/services/ids";
 import { allTags } from "@/lib/groups";
 import { packByRef, packKey } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
@@ -19,7 +19,7 @@ import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
 import { useFeedHealth } from "../FeedHealth";
 import { createWidget, deleteWidget, saveWidget } from "../settingsApi";
-import { DragGrip, Hint, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
+import { DragGrip, Hint, MaxLengthNote, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { useReorder, dropIndicatorClass } from "../useReorder";
 import { INSTANCE_GROUPS } from "../settings/widgets";
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
@@ -44,7 +44,7 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, widthLabel, with
 const NOTHING: Partial<Record<WidgetType, string>> = {
   weather: "The weather location and units are the site's, on General.",
   clock: "The clock follows each visitor's own time zone and format.",
-  status: "Status checks are set up per app, and switched on under Checks.",
+  status: "Status checks are set up per app, and switched on under Monitors.",
 };
 
 export default function BoardsManager({ initialEdit, initialBoard }: { initialEdit?: string; initialBoard?: string }) {
@@ -71,7 +71,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   // rows out of it. Polls while any feed card exists.
   const feedHealth = useFeedHealth(widgets.some((w) => w.type === "feed"));
   const labels = integrationLabels(d.integrations);
-  const integrationOptions = d.integrations.map((i) => ({ id: i.id, label: labels[i.id] }));
+  const integrationOptions = d.integrations.map((i) => ({ id: i.id, label: labels[i.id], lite: SERVICE_META[i.type].lite }));
 
   const editor = useItemEditor<WidgetInstance>({
     basePath: "/admin/boards",
@@ -94,7 +94,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   // The open widget's name follows its title as it is typed.
   // The widgets as edited: an open editor's draft in its place.
   const editedWidgets = draft && openId ? widgets.map((w) => (w.id === openId ? draft : w)) : widgets;
-  const widgetLabels = instanceLabels(editedWidgets);
+  const widgetLabels = instanceLabels(editedWidgets, labels);
 
   // Another board, once the open editor has let go (rule 2 of #585: leaving
   // saves first, and asks when it can't).
@@ -175,7 +175,19 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   }
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The name fields' limit notes, which describe them (MaxLengthNote).
+  const newNameNote = useId();
+  const nameNote = useId();
   const [newName, setNewName] = useState<string | null>(null);
+  // A board just added: its tab takes the focus, which fell to the page as
+  // Add board went with its form (#940).
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const focusTab = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusTab.current !== board.id) return;
+    focusTab.current = null;
+    tabsRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
+  }, [board.id]);
   function createBoard() {
     const typed = (newName ?? "").trim();
     if (!typed) return;
@@ -186,6 +198,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     addBoard(typed);
     setNewName(null);
     wanted.current = null;
+    focusTab.current = id;
     setBoardId(id);
   }
 
@@ -329,7 +342,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   return (
     <div className="flex flex-col gap-4">
       <div data-steps-aside className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Boards" className="flex min-w-0 flex-wrap gap-1">
+        <div ref={tabsRef} role="tablist" aria-label="Boards" className="flex min-w-0 flex-wrap gap-1">
           {boards.map((b) => (
             <button
               key={b.id}
@@ -382,17 +395,21 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             createBoard();
           }}
         >
-          <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5 text-sm">
-            <span className={fieldLabelClasses}>New board&apos;s name</span>
-            <input
-              autoFocus
-              value={newName}
-              maxLength={MAX_BOARD_NAME}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Media, Infra, Family…"
-              className={controlClasses}
-            />
-          </label>
+          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5 text-sm">
+            <label className="contents">
+              <span className={fieldLabelClasses}>New board&apos;s name</span>
+              <input
+                autoFocus
+                value={newName}
+                maxLength={MAX_BOARD_NAME}
+                aria-describedby={newNameNote}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Media, Infra, Family…"
+                className={controlClasses}
+              />
+            </label>
+            <MaxLengthNote id={newNameNote} value={newName} max={MAX_BOARD_NAME} />
+          </div>
           <button type="submit" disabled={!newName.trim()} className={buttonClasses("primary", "sm")}>
             Add board
           </button>
@@ -417,16 +434,20 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               <span className={fieldLabelClasses}>Icon</span>
               <IconChooser value={board.icon ?? ""} onChange={(icon) => updateBoard(board.id, { icon })} label={`Icon for the ${name} board`} name={name} />
             </div>
-            <label className="flex min-w-0 flex-col gap-1.5 text-sm">
-              <span className={fieldLabelClasses}>Name</span>
-              <input
-                value={board.name}
-                maxLength={MAX_BOARD_NAME}
-                onChange={(e) => updateBoard(board.id, { name: e.target.value })}
-                placeholder={board.id}
-                className={controlClasses}
-              />
-            </label>
+            <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+              <label className="contents">
+                <span className={fieldLabelClasses}>Name</span>
+                <input
+                  value={board.name}
+                  maxLength={MAX_BOARD_NAME}
+                  aria-describedby={nameNote}
+                  onChange={(e) => updateBoard(board.id, { name: e.target.value })}
+                  placeholder={board.id}
+                  className={controlClasses}
+                />
+              </label>
+              <MaxLengthNote id={nameNote} value={board.name} max={MAX_BOARD_NAME} />
+            </div>
             <label className="flex min-w-0 flex-col gap-1.5 text-sm">
               <span className={fieldLabelClasses}>Who can open it</span>
               {/* Members (#720): every signed-in account, stored as a

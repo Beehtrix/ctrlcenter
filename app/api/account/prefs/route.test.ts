@@ -39,10 +39,38 @@ describe("/api/account/prefs", () => {
     expect((await call("PATCH", sam, "nope")).status).toBe(400);
   });
 
+  // #1024: a change sent with what it was changed from isn't made over a
+  // newer one from another device.
+  it("leaves a key the account has changed since, and says so", async () => {
+    await call("PUT", sam, { values: { "ctrlcenter:theme": "light", "ctrlcenter:font": "inter" } });
+    // Another device set the theme to dawn.
+    await call("PATCH", sam, { values: { "ctrlcenter:theme": "dawn" } });
+    const res = await call("PATCH", sam, {
+      values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "mono" },
+      base: { "ctrlcenter:theme": "light", "ctrlcenter:font": "inter" },
+    });
+    expect((await res.json()).conflicts).toEqual({ "ctrlcenter:theme": "dawn" });
+    expect(await (await call("GET", sam)).json()).toEqual({ values: { "ctrlcenter:theme": "dawn", "ctrlcenter:font": "mono" } });
+    // Already as sent is no conflict; with no base, it's made as before.
+    expect((await (await call("PATCH", sam, { values: { "ctrlcenter:font": "mono" }, base: { "ctrlcenter:font": "inter" } })).json()).conflicts).toEqual({});
+    await call("PATCH", sam, { values: { "ctrlcenter:theme": "dark" } });
+    expect((await (await call("GET", sam)).json()).values["ctrlcenter:theme"]).toBe("dark");
+    // As the tests after it found it.
+    await call("PUT", sam, { values: { "ctrlcenter:theme": "light" } });
+  });
+
+  // #1023: one value past the limit was refused as "Not a set of
+  // preferences", which the page took for a failure to try again.
+  it("says so when one value alone is more than an account keeps", async () => {
+    const res = await call("PUT", sam, { values: { "ctrlcenter:themes": "x".repeat(400_000) } });
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toMatch(/come to 391 KB, more than the 256 KB an account keeps/);
+  });
+
   it("says so when it's more than an account keeps", async () => {
     const res = await call("PATCH", sam, { values: { "ctrlcenter:themes": "x".repeat(200_000), "ctrlcenter:wallpaper": "y".repeat(100_000) } });
     expect(res.status).toBe(413);
-    expect((await res.json()).error).toMatch(/more than an account keeps/);
+    expect((await res.json()).error).toMatch(/come to 294 KB, more than the 256 KB an account keeps/);
     expect(await (await call("GET", sam)).json()).toEqual({ values: { "ctrlcenter:theme": "light" } });
   });
 });

@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { PortainerContainer } from "@/lib/services/portainer";
 import { fetchWithReauth } from "@/components/admin/reauth";
+import { SERVICE_META } from "@/lib/services/ids";
+import { COULDNT_CONNECT, TIMED_OUT } from "@/lib/service-errors";
 
 // Client helper for the Monitor cards' write actions (#201/#202/#203): POST the
 // action to the admin-gated /api/monitor/action dispatcher and surface the
@@ -40,6 +42,36 @@ export type ActionResult = { ok: boolean; error?: string };
 // MonitorDetail provides it.
 export const MonitorIntegrationContext = createContext("");
 export const useMonitorIntegration = () => useContext(MonitorIntegrationContext);
+// And what it's called ("qBittorrent", "Seedbox"), for what an action says
+// (#869); empty where nobody provides it, and the type's name is used.
+export const MonitorLabelContext = createContext("");
+
+// Why an action didn't happen, in words (#869). The route passes on what
+// the service said, which is a bare "HTTP 404" when it refused the call.
+const GENERIC = "Action failed";
+// This page's own request didn't get through.
+const NETWORK_ERROR = "Network error";
+function reasonInWords(reason: string): string {
+  const status = /^HTTP (\d{3})$/.exec(reason);
+  if (status) return `it answered ${status[1]}`;
+  if (reason === COULDNT_CONNECT) return "it couldn't be reached";
+  if (reason === TIMED_OUT) return "it didn't answer in time";
+  if (reason === NETWORK_ERROR) return "CtrlCenter couldn't be reached";
+  return reason;
+}
+
+// "qBittorrent didn't recheck Aftersun: it answered 404". `doing` is the
+// action and what it was on, as a verb phrase: "recheck Aftersun".
+export function actionFailure(label: string, doing: string, reason: string | undefined): string {
+  const what = `${label} didn't ${doing}`;
+  return !reason || reason === GENERIC ? `${what}.` : `${what}: ${reasonInWords(reason)}`;
+}
+
+// A control whose action is under way says so with aria-disabled, not
+// `disabled`: a disabled button lets go of the keyboard's focus, which fell
+// to the page and stayed there when the action failed (#869). These dim it
+// as `disabled` would; run() refuses a second press.
+export const BUSY = "aria-disabled:cursor-wait aria-disabled:opacity-50";
 
 export async function runMonitorAction(
   body: MonitorActionBody & { integration: string }
@@ -54,7 +86,7 @@ export async function runMonitorAction(
     if (!res.ok) return { ok: false, error: data.error ?? `HTTP ${res.status}` };
     return { ok: true };
   } catch {
-    return { ok: false, error: "Network error" };
+    return { ok: false, error: NETWORK_ERROR };
   }
 }
 
@@ -116,26 +148,39 @@ export async function fetchDockerLogs(integration: string, container: string): P
 
 // Per-card action state: which control is mid-flight (`busy`, an opaque key the
 // card picks — a torrent hash, a request id, …), the latest failure, and a
-// `run` that fires one action, disables its control, and calls `onActed` (a
+// `run` that fires one action, marks its control busy, and calls `onActed` (a
 // snapshot refetch) on success so the card reflects the change promptly rather
-// than waiting for the next poll.
+// than waiting for the next poll. A failure is said in words, naming the
+// service and what didn't happen (#869); `failed` is the key it was for, so
+// the card can say it in that row.
 export function useMonitorAction(onActed?: () => void) {
   const integration = useMonitorIntegration();
+  const named = useContext(MonitorLabelContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  // What's under way, so a second press of a busy control does nothing.
+  const running = useRef(new Set<string>());
 
   const run = useCallback(
-    async (key: string, body: MonitorActionBody): Promise<boolean> => {
+    async (key: string, body: MonitorActionBody, doing: string): Promise<boolean> => {
+      if (running.current.has(key)) return false;
+      running.current.add(key);
       setBusy(key);
       setError(null);
+      setFailed(null);
       const res = await runMonitorAction({ ...body, integration });
+      running.current.delete(key);
       setBusy(null);
       if (res.ok) onActed?.();
-      else setError(res.error ?? "Action failed");
+      else {
+        setError(actionFailure(named || SERVICE_META[body.service].label, doing, res.error));
+        setFailed(key);
+      }
       return res.ok;
     },
-    [onActed, integration]
+    [onActed, integration, named]
   );
 
-  return { busy, error, run };
+  return { busy, error, failed, run };
 }

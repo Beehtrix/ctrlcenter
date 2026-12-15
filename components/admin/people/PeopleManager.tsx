@@ -286,7 +286,7 @@ export default function PeopleManager({
           own
             ? "You can't change your own role."
             : d.role === "admin"
-              ? "Admins see everything and run this admin."
+              ? "Admins see everything and run the admin portal."
               : "Members see the boards, apps and bookmarks shared with them or their groups."
         }
       >
@@ -665,11 +665,11 @@ export default function PeopleManager({
         <span className="flex-1" />
         {view === "accounts" ? (
           <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-            Add account
+            New account
           </button>
         ) : (
           <button type="button" onClick={() => setAddingGroup(true)} className={buttonClasses("primary", "sm")}>
-            Add group
+            New group
           </button>
         )}
       </div>
@@ -779,7 +779,7 @@ export default function PeopleManager({
           {isNew && editorNode}
           {listing && (
             <p data-steps-aside className="px-3 pt-2 pb-1 text-xs text-ink-50">
-              An admin runs this admin; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
+              An admin runs the admin portal; a member signs in to see the boards, apps and bookmarks shared with them. Everyone keeps their own password,
               second factor and passkeys on their account page.
             </p>
           )}

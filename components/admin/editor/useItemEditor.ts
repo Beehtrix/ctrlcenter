@@ -39,6 +39,9 @@ export type ItemEditorOptions<D> = {
   draftOf: (target: Target) => D | null;
   // What would be stored of a draft: drafts that store alike are alike.
   stored: (draft: D) => unknown;
+  // A new item's draft with nothing typed in it, though it differs from the
+  // one opened (another service chosen, #881): closing it asks nothing.
+  untouched?: (draft: D) => boolean;
   // Why a draft can't be stored, or null.
   validate: (draft: D, target: Target) => string | null;
   // Store an existing item's draft. Rejects with a message to show.
@@ -80,7 +83,12 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What the next render has to do to the page: keep a pressed row still,
   // bring a new editor into view, or hand the focus back to a row.
-  const after = useRef<{ anchorTop?: number; reveal?: boolean; focusRow?: string; focusEditor?: boolean } | null>(null);
+  const after = useRef<{ anchorTop?: number; reveal?: boolean; focusRow?: string; focusEditor?: boolean; focusOpener?: boolean } | null>(null);
+  // What opened a new item's editor ("Connect a service", "New app"), for
+  // the keyboard to go back to when it closes unsaved (#881): with no row
+  // of its own to return to, focus fell to the page, which stayed scrolled
+  // wherever the editor had been.
+  const opener = useRef<HTMLElement | null>(null);
   const seed = useRef<OpenOptions<D> | null>(null);
   // Whether this page pushed the ?edit= entry the address is on.
   const pushed = useRef(false);
@@ -153,6 +161,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           setDraft(d);
           savedKey.current = keyOf(d);
           setSection(from?.section ?? "");
+          opener.current = leave.target.kind === "new" && from?.anchor instanceof HTMLElement ? from.anchor : null;
           after.current = {
             anchorTop: from?.anchor?.getBoundingClientRect().top,
             reveal: true,
@@ -164,6 +173,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           setDraft(null);
           if (leave.to === "close") {
             if (closed?.kind === "item") after.current = { focusRow: closed.id };
+            else if (closed?.kind === "new") after.current = { focusOpener: true };
             syncUrl(null);
           } else {
             router.push(leave.href);
@@ -227,7 +237,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (next === null) return;
       draftRef.current = next;
       setDraft(next);
-      const dirty = keyOf(next) !== savedKey.current;
+      const dirty = keyOf(next) !== savedKey.current && !(st.open.kind === "new" && opts.current.untouched?.(next));
       const invalid = opts.current.validate(next, st.open);
       dispatch({ type: "edited", dirty, invalid });
       if (timer.current) clearTimeout(timer.current);
@@ -256,7 +266,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     if (st.open?.kind !== "new" || d === null || inFlight.current) return;
     const invalid = opts.current.validate(d, st.open);
     if (invalid) {
-      dispatch({ type: "edited", dirty: true, invalid });
+      dispatch({ type: "addRefused", invalid });
       return;
     }
     inFlight.current = true;
@@ -328,6 +338,11 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   // The address names an item: open it on load, and follow Back and Forward.
   useEffect(() => {
     const fromAddress = () => {
+      // Back or Forward to another page altogether: it's the router's to
+      // show. Closing here first flashed this list, its editor shut, before
+      // the page went: Back after View as's Done showed Accounts on the way
+      // back to View as (#958).
+      if (window.location.pathname !== opts.current.basePath) return;
       const id = new URLSearchParams(window.location.search).get("edit");
       const open = stateRef.current.open;
       if (id) {
@@ -402,6 +417,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     const todo = after.current;
     if (!todo) return;
     after.current = null;
+    if (todo.focusOpener) {
+      const back = opener.current;
+      opener.current = null;
+      if (back?.isConnected) {
+        back.focus({ preventScroll: true });
+        const box = back.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > window.innerHeight) back.scrollIntoView({ block: "center" });
+      }
+      return;
+    }
     if (todo.focusRow) {
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(todo.focusRow)}"] [data-row-open]`);
       row?.focus({ preventScroll: true });

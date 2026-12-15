@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { adminPage } from "@/lib/admin-nav";
@@ -8,7 +8,7 @@ import { SERVICE_META } from "@/lib/services/ids";
 import { CHANNEL_LABELS } from "@/lib/alert-channels";
 import type { CheckType } from "@/lib/status";
 import type { AlertType } from "@/lib/schema/alerts";
-import { BINARY_IMPORT, IMPORTED_ICON, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
+import { BINARY_IMPORT, IMPORTED_ICON, IMPORT_UP_OK, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
 import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import { Button, Card, TextArea, subCardClasses } from "./ui";
 import { useToast } from "./Toast";
@@ -34,6 +34,17 @@ const host = (url: string | undefined) => {
     return url ?? "";
   }
 };
+// Where an item goes as it's saved, without its scheme (#934): the host
+// alone hid a path such as /admin. A channel's address keeps to its host, as
+// a webhook's path holds its token.
+const place = (url: string) => {
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname === "/" ? "" : u.pathname}${u.search}`;
+  } catch {
+    return url;
+  }
+};
 // How a row names the check an app comes with, and a webhook's service.
 const CHECK_WORDS: Record<CheckType, string> = {
   http: "HTTP check",
@@ -45,6 +56,8 @@ const CHECK_WORDS: Record<CheckType, string> = {
   push: "push",
   tls: "certificate check",
 };
+// The checks whose answer has a status code to be up on.
+const CODED = new Set<CheckType>(["http", "keyword", "json"]);
 const FORMAT_WORDS: Record<AlertType, string> = { generic: "Webhook", discord: "Discord", slack: "Slack", ntfy: "ntfy" };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -61,27 +74,31 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
         ? `port ${c.port} checked`
         : c.checkType === "dns" && c.dnsName
           ? `DNS check for ${c.dnsName}`
-          : CHECK_WORDS[c.checkType];
-    // What the check brings with it (#779): its codes, how often, retries,
-    // and a certificate watch.
+          : c.checkType === "json" && c.jsonQuery
+            ? `JSON query ${c.jsonQuery}`
+            : CHECK_WORDS[c.checkType];
+    // What the check brings with it (#779): its codes, how often, how long
+    // it waits, retries, and a certificate watch. Codes the source didn't
+    // name are the ones it starts with, said too (#874).
     const settings = c.monitor
       ? [
-          c.expectStatus ? `up on ${c.expectStatus}` : "",
+          c.expectStatus ? `up on ${c.expectStatus}` : CODED.has(c.checkType) ? `up on ${IMPORT_UP_OK}` : "",
           c.interval ? `every ${plural(c.interval, "min", "min")}` : "",
+          c.timeout ? `gives up after ${c.timeout} s` : "",
           c.retries ? plural(c.retries, "retry", "retries") : "",
           c.certWarnDays ? "certificate watched" : "",
         ]
       : [];
-    return [host(a.url), a.group || "no group", check, ...settings, a.onBoards === false ? "not on boards" : ""].filter(Boolean).join(" · ");
+    return [place(a.url), a.group || "no group", check, ...settings, a.onBoards === false ? "not on boards" : ""].filter(Boolean).join(" · ");
   }
   if (kind === "bookmarks") {
     const b = item as ImportPreview["bookmarks"][number];
-    return [host(b.url), b.group].join(" · ");
+    return [place(b.url), b.group].join(" · ");
   }
   if (kind === "integrations") {
     const i = item as ImportPreview["integrations"][number];
     const signIn = i.apiKey || i.password ? "with its sign-in" : "";
-    return [SERVICE_META[i.type].label, host(i.url), signIn].filter(Boolean).join(" · ");
+    return [SERVICE_META[i.type].label, place(i.url), signIn].filter(Boolean).join(" · ");
   }
   const c = item as ImportPreview["channels"][number];
   const label = c.type === "webhook" && c.format && c.format !== "generic" ? FORMAT_WORDS[c.format] : CHANNEL_LABELS[c.type];
@@ -103,24 +120,165 @@ async function base64Of(f: File): Promise<string> {
   return btoa(out);
 }
 
+// What starts picked, and what a kind's box takes: not what's here already,
+// nor what won't work as it comes (#914), which are ticked on purpose.
+const takes = (item: { exists?: boolean; held?: boolean }) => !item.exists && !item.held;
+
+// The picks a preview starts with: what isn't here already, the integrations
+// no more than fit (#914): all of them were picked, past the room, and the
+// admin unpicked the rest one by one.
+function firstPicks(p: ImportPreview): Set<string> {
+  return new Set(
+    KINDS.flatMap(({ kind }) => {
+      const fresh = p[kind].filter(takes);
+      return (kind === "integrations" ? fresh.slice(0, p.integrationRoom) : fresh).map((i) => i.ref);
+    })
+  );
+}
+
+// The file's groups the layout offer leaves out, none of their apps picked,
+// and why (#914).
+function layoutLeftOut(p: ImportPreview, picked: Set<string>): string {
+  const out = p.layoutGroups.filter((g) => !picked.has(g.trim().toLowerCase()));
+  if (out.length === 0) return "";
+  const named = out.length === 1 ? out[0] : out.length === 2 ? `${out[0]} and ${out[1]}` : `${out[0]}, ${out[1]} and ${out.length - 2} more`;
+  const appsOf = (g: string) => p.apps.filter((a) => a.onBoards !== false && a.group.trim().toLowerCase() === g.trim().toLowerCase());
+  const here = out.every((g) => appsOf(g).every((a) => a.exists));
+  const one = out.length === 1;
+  return `${named} ${one ? "isn't" : "aren't"} among them: ${here ? `${one ? "its" : "their"} apps are here already` : `none of ${one ? "its" : "their"} apps are picked`}.`;
+}
+
+// What was left behind, kept for the note after the reload (#914): the
+// first of it, and how many more.
+const LEFT_KEPT = 20;
+
+// An admin page where what was left behind can be set up by hand (#914).
+// From the preview it opens in a new tab: here, it would leave the files
+// read and the picks behind without a word.
+function PageLink({ page, newTab }: { page: NonNullable<ImportPreview["skipped"][number]["page"]>; newTab: boolean }) {
+  const p = adminPage(page);
+  const classes = "underline underline-offset-2 hover:text-ink-90";
+  return newTab ? (
+    <a href={p.href} target="_blank" rel="noopener noreferrer" className={classes}>
+      Open {p.label} in a new tab
+    </a>
+  ) : (
+    <Link href={p.href} className={classes}>
+      Open {p.label}
+    </Link>
+  );
+}
+
+// A long list shows its first rows, and the rest when asked (#934): a large
+// file's preview listed every row, a page some 185,000px tall with Add at
+// its foot.
+const FIRST_ROWS = 30;
+
+// Shows the rest of a list, then puts the focus on the first row it shows,
+// so the keyboard carries on from where it was.
+function ShowRest({ left, firstId, onShow }: { left: number; firstId: string; onShow: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      type="button"
+      className="self-start"
+      onClick={() => {
+        onShow();
+        requestAnimationFrame(() => document.getElementById(firstId)?.focus());
+      }}
+    >
+      Show the other {left}
+    </Button>
+  );
+}
+
+// What wasn't brought in, and why: in the preview, and after the reload.
+// `newTab`: its links open in a new tab, from a preview not yet added.
+function Skipped({ list, more = 0, open, newTab = false }: { list: ImportPreview["skipped"]; more?: number; open: boolean; newTab?: boolean }) {
+  const id = useId();
+  const [whole, setWhole] = useState(false);
+  const shown = whole ? list : list.slice(0, FIRST_ROWS);
+  return (
+    <details className="text-sm" open={open}>
+      <summary className="cursor-pointer text-ink-70">Not brought in: {list.length + more}</summary>
+      <ul className="mt-2 flex flex-col gap-1">
+        {shown.map((s, i) => (
+          <li key={i} id={`${id}-${i}`} tabIndex={-1} className="text-ink-60 outline-none [overflow-wrap:anywhere]">
+            <span className="font-medium text-ink-80">{s.what}</span>: {s.why}
+            {s.page && (
+              <>
+                {" "}
+                <PageLink page={s.page} newTab={newTab} />
+              </>
+            )}
+          </li>
+        ))}
+        {more > 0 && <li className="text-ink-60">And {plural(more, "more thing")}.</li>}
+      </ul>
+      {shown.length < list.length && (
+        <div className="mt-2">
+          <ShowRest left={list.length - shown.length} firstId={`${id}-${shown.length}`} onShow={() => setWhole(true)} />
+        </div>
+      )}
+    </details>
+  );
+}
+
 const labelOf = (kind: Kind, item: ImportPreview[Kind][number]): string =>
   item.name || (kind === "integrations" ? SERVICE_META[(item as ImportPreview["integrations"][number]).type].label : "Unnamed");
 
 // What was added, kept over the reload that follows it (#739): a toast
-// went with the page.
+// went with the page. It stays in storage until the note has been on show a
+// few seconds, so a second mount says it too: a large import's note was gone
+// by the time its page came back (#934), read once by a mount that didn't
+// last. Then it goes, as it does with the page, so a later visit to this page
+// in the tab doesn't say it again. `at` tells one import's from the next.
 const ADDED_KEY = "ctrlcenter:imported";
+const ADDED_SHOWN_MS = 5000;
+
+// Forgets the note in storage, unless it's another import's by now.
+const forgetAdded = (raw: string | undefined) => {
+  try {
+    if (raw !== undefined && sessionStorage.getItem(ADDED_KEY) === raw) sessionStorage.removeItem(ADDED_KEY);
+  } catch {
+    // No storage: nothing kept.
+  }
+};
 // `cards`: Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked (#778).
 // `iconNote`: icons that came with the files and didn't fit (#756).
-type AddedCounts = Record<Kind, number> & { cards?: number; layoutNote?: string; iconNote?: string };
+// `left`, `leftMore`: what the files held that wasn't brought in (#914).
+// `raw`: the note as stored, to forget it by.
+type AddedCounts = Record<Kind, number> & {
+  cards?: number;
+  layoutNote?: string;
+  iconNote?: string;
+  left?: ImportPreview["skipped"];
+  leftMore?: number;
+  raw?: string;
+};
 
 function readAdded(): AddedCounts | null {
   try {
     const raw = sessionStorage.getItem(ADDED_KEY);
-    sessionStorage.removeItem(ADDED_KEY);
-    const v = raw ? (JSON.parse(raw) as Partial<AddedCounts>) : null;
+    if (!raw) return null;
+    // Not the next import's, written as this page goes.
+    window.addEventListener("pagehide", () => forgetAdded(raw), { once: true });
+    const v = JSON.parse(raw) as Partial<AddedCounts> | null;
     if (!v) return null;
-    return { apps: v.apps ?? 0, bookmarks: v.bookmarks ?? 0, integrations: v.integrations ?? 0, channels: v.channels ?? 0, cards: v.cards ?? 0, layoutNote: v.layoutNote, iconNote: v.iconNote };
+    return {
+      apps: v.apps ?? 0,
+      bookmarks: v.bookmarks ?? 0,
+      integrations: v.integrations ?? 0,
+      channels: v.channels ?? 0,
+      cards: v.cards ?? 0,
+      layoutNote: v.layoutNote,
+      iconNote: v.iconNote,
+      left: Array.isArray(v.left) ? v.left : [],
+      leftMore: v.leftMore ?? 0,
+      raw,
+    };
   } catch {
     return null;
   }
@@ -142,6 +300,12 @@ const addedLine = (c: AddedCounts): string => {
 function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checksOn: boolean; alertsOn: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // Seen a few seconds, it's said (#934): admin pages change without a
+  // reload, and it came back on each visit to this one.
+  useEffect(() => {
+    const t = setTimeout(() => forgetAdded(counts.raw), ADDED_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [counts.raw]);
   const places = [
     counts.apps > 0 && adminPage("apps"),
     counts.bookmarks > 0 && adminPage("bookmarks"),
@@ -149,42 +313,61 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
     counts.channels > 0 && adminPage("alerts"),
   ].filter((p): p is ReturnType<typeof adminPage> => !!p);
   return (
-    <div ref={ref} tabIndex={-1} role="status" className={`${subCardClasses} flex flex-col gap-2 p-4 text-sm outline-none`}>
-      <p className="font-medium text-ink-90">Added {addedLine(counts)}.</p>
-      {counts.layoutNote && <p className="text-ink-70">{counts.layoutNote}</p>}
-      {counts.iconNote && <p className="text-ink-70">{counts.iconNote}</p>}
-      {(places.length > 0 || !!counts.cards) && (
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          {!!counts.cards && (
-            <Link href="/" className="underline underline-offset-2 hover:text-ink-90">
-              Open the home page
+    // What was left behind sits in the box, outside the status: showing
+    // more of it would have a screen reader read the whole note again.
+    <div className={`${subCardClasses} flex flex-col gap-2 p-4 text-sm`}>
+      <div ref={ref} tabIndex={-1} role="status" className="flex flex-col gap-2 outline-none">
+        <p className="font-medium text-ink-90">Added {addedLine(counts)}.</p>
+        {counts.layoutNote && <p className="text-ink-70">{counts.layoutNote}</p>}
+        {counts.iconNote && <p className="text-ink-70">{counts.iconNote}</p>}
+        {(places.length > 0 || !!counts.cards) && (
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            {!!counts.cards && (
+              <Link href="/" className="underline underline-offset-2 hover:text-ink-90">
+                Open the home page
+              </Link>
+            )}
+            {places.map((p) => (
+              <Link key={p.id} href={p.href} className="underline underline-offset-2 hover:text-ink-90">
+                Open {p.label}
+              </Link>
+            ))}
+          </p>
+        )}
+        {/* Where an integration's numbers go on a board (#934): Homepage
+            showed them on each service's card, and nothing said how to get
+            them back. */}
+        {counts.integrations > 0 && (
+          <p className="text-ink-60">
+            To show an integration&apos;s numbers on the home page, add an Integration card for it to a board under{" "}
+            <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("boards").label}
             </Link>
-          )}
-          {places.map((p) => (
-            <Link key={p.id} href={p.href} className="underline underline-offset-2 hover:text-ink-90">
-              Open {p.label}
+            .
+          </p>
+        )}
+        {counts.apps > 0 && !checksOn && (
+          <p className="text-ink-60">
+            Status checks are off, so the apps aren&apos;t checked yet. Turn them on under{" "}
+            <Link href={adminPage("checks").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("checks").label}
             </Link>
-          ))}
-        </p>
-      )}
-      {counts.apps > 0 && !checksOn && (
-        <p className="text-ink-60">
-          Status checks are off, so the apps aren&apos;t checked yet. Turn them on under{" "}
-          <Link href={adminPage("checks").href} className="underline underline-offset-2 hover:text-ink-90">
-            {adminPage("checks").label}
-          </Link>
-          .
-        </p>
-      )}
-      {counts.channels > 0 && !alertsOn && (
-        <p className="text-ink-60">
-          Alerts are off, so the channels don&apos;t send anything yet. Turn them on under{" "}
-          <Link href={adminPage("alerts").href} className="underline underline-offset-2 hover:text-ink-90">
-            {adminPage("alerts").label}
-          </Link>
-          .
-        </p>
-      )}
+            .
+          </p>
+        )}
+        {counts.channels > 0 && !alertsOn && (
+          <p className="text-ink-60">
+            Alerts are off, so the channels don&apos;t send anything yet. Turn them on under{" "}
+            <Link href={adminPage("alerts").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("alerts").label}
+            </Link>
+            .
+          </p>
+        )}
+      </div>
+      {/* What was left behind, such as a Docker socket, said again: the
+          reload took the preview's list with it (#914). */}
+      {!!counts.left?.length && <Skipped list={counts.left} more={counts.leftMore} open={counts.left.length <= 5} />}
     </div>
   );
 }
@@ -214,6 +397,30 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // showed to everyone so.
   const [card, setCard] = useState(true);
   const [everyone, setEveryone] = useState(false);
+  // The kinds whose every row shows, past the first (#934).
+  const [whole, setWhole] = useState<Set<Kind>>(new Set());
+  const rowId = useId();
+  // Where the focus goes once the page has changed under it (#934, #874):
+  // after Read, removing a file and Start over it fell to the page, and a
+  // keyboard or screen-reader user lost their place.
+  const chooseRef = useRef<HTMLButtonElement>(null);
+  const readRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const filesRead = useRef<HTMLUListElement>(null);
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useEffect(() => {
+    const el = focusNext.current?.();
+    // A button still held (Reading…, Adding…) takes it once it's free.
+    if (el && (el as HTMLButtonElement).disabled) return;
+    focusNext.current = null;
+    el?.focus();
+  });
+  const fileId = (i: number) => `${rowId}-file-${i}`;
+  function removeFile(i: number) {
+    // The next file's ×, else the one before, else Choose files.
+    focusNext.current = () => document.getElementById(fileId(i < files.length - 1 ? i : i - 1)) ?? chooseRef.current;
+    setFiles((now) => now.filter((_, j) => j !== i));
+  }
 
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const chosen = [...(e.target.files ?? [])];
@@ -254,23 +461,28 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         toast(apiErrorMessage(body, "Couldn't read those files"), "error");
+        focusNext.current = () => readRef.current;
         return;
       }
       const p = body as ImportPreview;
+      focusNext.current = () => filesRead.current;
       setPreview(p);
       // What isn't here yet starts picked.
       setLayout(false);
       setCard(true);
       setEveryone(false);
-      setPicked(new Set(KINDS.flatMap(({ kind }) => p[kind].filter((i) => !i.exists).map((i) => i.ref))));
+      setWhole(new Set());
+      setPicked(firstPicks(p));
     } catch {
       toast("Couldn't read those files", "error");
+      focusNext.current = () => readRef.current;
     } finally {
       setReading(false);
     }
   }
 
   function startOver() {
+    focusNext.current = () => chooseRef.current;
     setPreview(null);
     setPicked(new Set());
     setFiles([]);
@@ -304,12 +516,14 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         toast(apiErrorMessage(data, "Couldn't add them"), "error");
+        focusNext.current = () => addRef.current;
         return;
       }
       const c = data as AddedCounts;
       setAdded(true);
       try {
-        sessionStorage.setItem(ADDED_KEY, JSON.stringify(c));
+        const left = { left: preview.skipped.slice(0, LEFT_KEPT), leftMore: Math.max(0, preview.skipped.length - LEFT_KEPT) };
+        sessionStorage.setItem(ADDED_KEY, JSON.stringify({ ...c, ...left, at: Date.now() }));
       } catch {
         // No storage: the toast is all there is.
       }
@@ -318,6 +532,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       setTimeout(() => window.location.reload(), 900);
     } catch {
       toast("Couldn't add them", "error");
+      focusNext.current = () => addRef.current;
     } finally {
       setAdding(false);
     }
@@ -337,9 +552,13 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // says which of them left nothing to add (#934).
   const inFile = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].length, 0) : 0;
   const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !i.exists).length, 0) : 0;
+  // Read, and every item in it here already (#934).
+  const allHere = inFile > 0 && fresh === 0;
   // More integrations picked than the config has room for (#657).
   const integrationsPicked = preview ? preview.integrations.filter((i) => picked.has(i.ref)).length : 0;
   const integrationsOver = preview ? integrationsPicked - preview.integrationRoom : 0;
+  // More in the file than fit: no more than fit start picked (#914).
+  const integrationsBeyond = preview ? preview.integrations.filter(takes).length - preview.integrationRoom : 0;
   // The groups a card each would be for: those of the picked apps, in the
   // file's order (#778).
   const pickedOnBoards = preview ? preview.apps.filter((a) => picked.has(a.ref) && a.onBoards !== false) : [];
@@ -355,6 +574,9 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   const layoutGroups = pickedGroups.has("")
     ? []
     : (preview?.layoutGroups ?? []).filter((g) => pickedGroups.has(g.trim().toLowerCase()));
+  // The file's groups the offer leaves out, and why (#914): it dropped one
+  // without a word when its apps were all here already.
+  const layoutLeft = layoutGroups.length > 1 ? layoutLeftOut(preview!, pickedGroups) : "";
 
   return (
     <Card
@@ -365,7 +587,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
       {!preview ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" type="button" onClick={() => fileRef.current?.click()}>
+            <Button ref={chooseRef} variant="ghost" type="button" onClick={() => fileRef.current?.click()}>
               Choose files
             </Button>
             <input
@@ -377,13 +599,14 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
               aria-label="Files to bring in"
               className="hidden"
             />
-            {files.map((f) => (
+            {files.map((f, i) => (
               <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-fg/15 py-0.5 pr-1 pl-2.5 text-xs">
                 {f.name}
                 <button
+                  id={fileId(i)}
                   type="button"
                   aria-label={`Remove ${f.name}`}
-                  onClick={() => setFiles((now) => now.filter((x) => x.name !== f.name))}
+                  onClick={() => removeFile(i)}
                   className="grid h-5 w-5 place-items-center rounded-full text-ink-60 hover:bg-fg/10 hover:text-fg"
                 >
                   ×
@@ -403,18 +626,19 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             placeholder={"- Media:\n    - Plex:\n        href: http://plex.lan:32400\n        icon: plex.png"}
           />
           <div>
-            <Button type="button" onClick={() => void read()} disabled={reading || (files.length === 0 && !pasted.trim())}>
+            <Button ref={readRef} type="button" onClick={() => void read()} disabled={reading || (files.length === 0 && !pasted.trim())}>
               {reading ? "Reading…" : "Read"}
             </Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          <ul aria-label="Files read" className="flex flex-col gap-1 text-sm">
+          <ul ref={filesRead} tabIndex={-1} aria-label="Files read" className="flex flex-col gap-1 text-sm outline-none">
             {preview.files.map((f) => (
               <li key={f.name} className={f.as ? "text-ink-70" : "text-status-down"}>
                 <span className="font-medium">{f.name}</span>: {f.as ?? f.error}
-                {f.notes && f.notes.length > 0 && (
+                {/* Its notes are of how things come in: none will (#934). */}
+                {!allHere && f.notes && f.notes.length > 0 && (
                   <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-xs text-ink-70">
                     {f.notes.map((n) => (
                       <li key={n}>{n}</li>
@@ -424,6 +648,11 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
               </li>
             ))}
           </ul>
+          {allHere && (
+            <p className="-mt-3 text-sm text-ink-70">
+              Everything in {preview.files.filter((f) => f.as).length === 1 ? "it" : "them"} is here already.
+            </p>
+          )}
           {KINDS.map(({ kind, title }) => {
             const items = preview[kind];
             if (items.length === 0) return null;
@@ -432,7 +661,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
             // rest to be ticked on purpose: it took those too, without a
             // word, and adding made second copies (#934). Unticked, it
             // clears them all.
-            const fresh = items.filter((i) => !i.exists);
+            const fresh = items.filter(takes);
             const all = fresh.length > 0 ? fresh.every((i) => picked.has(i.ref)) : on === items.length;
             // Monitors come in as checks alone (#662).
             const offBoards = kind === "apps" ? (items as ImportPreview["apps"]).filter((a) => a.onBoards === false).length : 0;
@@ -471,10 +700,11 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                   </p>
                 )}
                 <ul className={`${subCardClasses} flex flex-col p-1`}>
-                  {items.map((item) => (
+                  {(whole.has(kind) ? items : items.slice(0, FIRST_ROWS)).map((item) => (
                     <li key={item.ref}>
                       <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-fg/[0.04]">
                         <input
+                          id={`${rowId}-${item.ref}`}
                           type="checkbox"
                           className="accent-focus mt-1 h-4 w-4 shrink-0"
                           checked={picked.has(item.ref)}
@@ -493,6 +723,13 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                     </li>
                   ))}
                 </ul>
+                {!whole.has(kind) && items.length > FIRST_ROWS && (
+                  <ShowRest
+                    left={items.length - FIRST_ROWS}
+                    firstId={`${rowId}-${items[FIRST_ROWS].ref}`}
+                    onShow={() => setWhole((now) => new Set(now).add(kind))}
+                  />
+                )}
               </fieldset>
             );
           })}
@@ -510,6 +747,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                   An Applications card for each group ({layoutGroups.slice(0, 5).join(", ")}
                   {layoutGroups.length > 5 ? ` and ${layoutGroups.length - 5} more` : ""}), where the card showing every group is, or at the
                   end. Your other groups get a card too. The rest of the page stays as it is.
+                  {layoutLeft && ` ${layoutLeft}`}
                 </span>
               </span>
             </label>
@@ -538,28 +776,25 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
               </span>
             </label>
           )}
-          {preview.skipped.length > 0 && (
-            // Open, so what's left out isn't missed above Add (#779).
-            <details className="text-sm" open>
-              <summary className="cursor-pointer text-ink-70">Not brought in: {preview.skipped.length}</summary>
-              <ul className="mt-2 flex flex-col gap-1">
-                {preview.skipped.map((s, i) => (
-                  <li key={i} className="text-ink-60">
-                    <span className="font-medium text-ink-80">{s.what}</span>: {s.why}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {integrationsOver > 0 && (
+          {/* Open, so what's left out isn't missed above Add (#779). */}
+          {preview.skipped.length > 0 && <Skipped list={preview.skipped} open newTab />}
+          {integrationsOver > 0 ? (
             <p role="status" className="text-sm text-status-warning">
               {preview.integrationRoom > 0
                 ? `Only ${plural(preview.integrationRoom, "more integration")} ${preview.integrationRoom === 1 ? "fits" : "fit"}: CtrlCenter keeps ${MAX_INTEGRATIONS}. Unpick ${integrationsOver}.`
                 : `CtrlCenter keeps ${MAX_INTEGRATIONS} integrations, and has them: unpick the integrations to add the rest.`}
             </p>
+          ) : (
+            integrationsBeyond > 0 && (
+              <p className="text-sm text-ink-70">
+                {preview.integrationRoom > 0
+                  ? `Only ${plural(preview.integrationRoom, "more integration")} ${preview.integrationRoom === 1 ? "fits" : "fit"}, as CtrlCenter keeps ${MAX_INTEGRATIONS}: ${preview.integrationRoom === 1 ? "the first starts" : `the first ${preview.integrationRoom} start`} picked.`
+                  : `CtrlCenter keeps ${MAX_INTEGRATIONS} integrations, and has them, so none start picked.`}
+              </p>
+            )
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
+            <Button ref={addRef} type="button" onClick={() => void add()} disabled={adding || added || count === 0 || integrationsOver > 0}>
               {/* Held, it says why rather than offering what it won't do
                   (#914, #934). */}
               {adding

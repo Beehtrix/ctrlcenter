@@ -231,9 +231,11 @@ export function uniqueNames(names: readonly string[], taken: readonly string[] =
 // board's first countdown or calendar sits: the view fills it from the
 // events and countdowns, and leaves it out when nothing is coming up.
 // A feed that hasn't answered yet is `pending`: its panel keeps its place
-// and says it's being read, so nothing moves when it answers (#892).
+// and says it's being read, so nothing moves when it answers (#892). One
+// that has answered with nothing to show (no entries, or `unread`) is
+// drawn only where it stood while it was read, until the next turn (#903).
 export type AmbientPanel =
-  | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean }
+  | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
@@ -258,7 +260,10 @@ export type AmbientData = {
   // A calendar that has never answered is still being read (#892): the
   // week and Coming up keep their places and say so, where the week used
   // to look quiet and everything under it moved when the events came.
+  // `eventsReading` is which, for them to say: "the calendar", or "one of
+  // the calendars" where the others have answered.
   eventsPending?: boolean;
+  eventsReading?: string;
   // What couldn't be read, each in a few words ("Can't read the calendar"),
   // said under the clock in place of an empty box.
   troubles: string[];
@@ -390,12 +395,13 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
 // How a day of the week is set to fit: how many of its events it lists at a
 // time (the rest take their turn, a page of them after another), and how
 // many lines an event may run to: three to start with, and up to
-// WEEK_LINES_MOST in a column with room under it. `full` once it has had to
+// WEEK_LINES_MOST in a column with room under it (#922: five cut a long
+// name short over a column a third empty). `full` once it has had to
 // give something up: it takes no line more after that, however much room
 // it's then said to have, so a line that was tried and didn't fit isn't
 // tried again for ever.
 export type DayFit = { listed: number; lines: number; full?: boolean };
-export const WEEK_LINES_MOST = 5;
+export const WEEK_LINES_MOST = 8;
 
 // How the week is set to fit its box (#892). `dense` is the ordinary print
 // where the larger was on offer (a week with the stage to itself), `snug`

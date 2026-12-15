@@ -1,5 +1,5 @@
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type AppItem, type Audience, type Group } from "@/lib/schema";
-import { CHECK_TYPES, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
+import { CHECK_TYPES, WAITING_WORDS, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
 import { groupName } from "@/lib/groups";
 import { parseJsonQuery } from "@/lib/json-query";
 import { withHttpScheme } from "@/lib/urls";
@@ -183,6 +183,9 @@ export const isHttps = (url: string) => /^https:\/\//i.test(withHttpScheme(url))
 const applies = {
   port: (d: AppDraft) => d.checkType === "tcp" || d.checkType === "dns",
   certWarnDays: (d: AppDraft) => d.checkType === "tls" || (watchesCert(d.checkType) && isHttps(d.url)),
+  // A push check sends nothing, so it has nothing to time or retry, and its
+  // editor doesn't ask (#873).
+  attempts: (d: AppDraft) => d.checkType !== "push",
 };
 
 // What is sent to store the draft. Only the fields the chosen check method
@@ -219,8 +222,8 @@ export function appPayload(d: AppDraft, editing: boolean) {
     port: optional(d.port, applies.port(d)),
     certWarnDays: optional(d.certWarnDays, applies.certWarnDays(d)),
     interval: optional(d.interval),
-    timeout: optional(d.timeout),
-    retries: optional(d.retries),
+    timeout: optional(d.timeout, applies.attempts(d)),
+    retries: optional(d.retries, applies.attempts(d)),
     mac: d.mac.trim(),
     wakeAddress: d.wakeAddress.trim(),
   };
@@ -263,8 +266,8 @@ export function validateApp(d: AppDraft): string | null {
       (applies.port(d) ? numberProblem("Port", d.port, 1, 65535) : null) ??
       (applies.certWarnDays(d) ? numberProblem("The certificate warning", d.certWarnDays, 1, 365) : null) ??
       numberProblem("Interval", d.interval, 1, d.checkType === "push" ? PUSH_MAX_MINUTES : CHECK_MAX_MINUTES) ??
-      numberProblem("Timeout", d.timeout, 1, 60) ??
-      numberProblem("Retries", d.retries, 0, 5);
+      (applies.attempts(d) ? numberProblem("Timeout", d.timeout, 1, 60) : null) ??
+      (applies.attempts(d) ? numberProblem("Retries", d.retries, 0, 5) : null);
     if (problem) return problem;
   }
   if (d.mac.trim() && !isMac(normalizeMac(d.mac))) return "The MAC address is six pairs of hex digits, like aa:bb:cc:dd:ee:ff.";
@@ -283,9 +286,11 @@ export const host = (url: string): string => {
 export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)?.label ?? t;
 
 // A row's and the editor's one-word read of a live status. A push app has
-// none until its first ping (#766).
-export function stateWord(status: AppStatus | undefined, checkType?: string): string {
-  if (!status) return checkType === "push" ? "Waiting for the first ping" : "Waiting for a check";
+// none until its first ping (#766), and its waiting reads as every page
+// says it (#873). `loaded`: whether the statuses have come; until then an
+// app without one is being checked (#1074), as the status pages say.
+export function stateWord(status: AppStatus | undefined, loaded: boolean): string {
+  if (!status) return loaded ? WAITING_WORDS : "Checking";
   if (status.up) return status.warning ? "Warning" : "Up";
   return status.maintenance ? "Maintenance" : "Down";
 }
@@ -303,13 +308,13 @@ export function stateDetail(status: AppStatus | undefined): string {
 }
 
 // The line under each section's name: what it holds as it stands.
-export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined) {
+export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded = false) {
   const details = [d.subtitle.trim(), d.groupName.trim()].filter(Boolean).join(" · ") || host(d.url) || "Name and address";
   const monitoring = !d.monitor
     ? "Not checked"
     : !checksOn
       ? `${checkLabel(d.checkType)} · checks are off`
-      : `${checkLabel(d.checkType)} · ${stateWord(status).toLowerCase()}`;
+      : `${checkLabel(d.checkType)} · ${stateWord(status, loaded).toLowerCase()}`;
   const wake = d.mac.trim() ? normalizeMac(d.mac) : "Off";
   return { details, monitoring, wake };
 }

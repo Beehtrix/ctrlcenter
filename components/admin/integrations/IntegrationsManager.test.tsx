@@ -246,6 +246,22 @@ describe("Integrations: configuring (#586)", () => {
     expect(saves[1].upsert![0].apiKey).toBe(SECRET_PLACEHOLDER);
   });
 
+  // #916: renaming the first of two Audiobookshelfs made the second
+  // "Audiobookshelf", and a second rename meant for it hit the first.
+  it("keeps another's numbered name when a rename would shift it", async () => {
+    const user = userEvent.setup();
+    const abs = (id: string) => integrationSchema.parse({ id, type: "audiobookshelf", url: `http://${id}.lan`, apiKey: SECRET_PLACEHOLDER });
+    mount([abs("abs-a"), abs("abs-b")], <IntegrationsPage snapshot={[]} />);
+    expect(cards()).toEqual(["Audiobookshelf", "Audiobookshelf 2"]);
+    await user.click(screen.getByRole("button", { name: "Configure Audiobookshelf" }));
+    await user.type(within(editorOf("Configure Audiobookshelf")).getByLabelText("Name"), "Books");
+    await waitFor(() => expect(saves.length).toBeGreaterThan(0), { timeout: 2000 });
+    // Only the one renamed is sent: the server keeps the other's name from
+    // what it holds, not from this page's copy, which may be old.
+    expect(saves[0].upsert).toEqual([expect.objectContaining({ id: "abs-a", name: "Books" })]);
+    expect(cards()).toEqual(["Books", "Audiobookshelf 2"]);
+  });
+
   it("saves a change by itself, and doesn't send an address that isn't one", async () => {
     const user = userEvent.setup();
     mount();
@@ -438,6 +454,29 @@ describe("Integrations: connecting (#586)", () => {
     // Its id is its type's while that is free.
     expect(saves).toEqual([{ upsert: [expect.objectContaining({ id: "portainer", type: "portainer", url: "https://portainer.lan:9443", apiKey: "ptr_123" })] }]);
     expect(cards()).toEqual(["NAS", "Portainer", "Sonarr 4K"]);
+  });
+
+  // #881: Connect a service opened its form under every card, and closing it
+  // left the keyboard nowhere; Enter in its address didn't connect.
+  it("opens Connect a service's form under its button, adds on Enter, and gives the button back the keyboard", async () => {
+    const user = userEvent.setup();
+    mount();
+    const button = screen.getByRole("button", { name: "Connect a service" });
+    await user.click(button);
+    const editor = editorOf("Connect a service");
+    const firstCard = document.querySelector("[data-card]")!;
+    expect(editor.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Another service chosen, with nothing typed: Escape asks nothing.
+    await user.selectOptions(within(editor).getByLabelText<HTMLSelectElement>(/^Service/), "sonarr");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    await user.click(button);
+    const again = editorOf("Connect a service");
+    await user.type(within(again).getByLabelText("URL"), "https://sonarr.lan{Enter}");
+    // Enter tried to connect: the form says what it still needs, or it's added.
+    await waitFor(() => expect(saves.length > 0 || within(again).queryByText(/It needs/) !== null).toBe(true));
     expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
   });
 
@@ -481,6 +520,18 @@ describe("Integrations: connecting (#586)", () => {
     expect(sent.filter((s) => s.url === "/api/widgets" && s.method === "POST")).toHaveLength(1);
   });
 
+  // #916: a lighter one has no page, and Immich nothing to alert on, which
+  // nothing said.
+  it("names a lighter one's tab Tile, and says when it has no alerts to set", async () => {
+    const user = userEvent.setup();
+    mount([integrationSchema.parse({ id: "immich", type: "immich", url: "http://photos.lan" })], <IntegrationsPage snapshot={[]} />);
+    await user.click(screen.getByRole("button", { name: "Configure Immich" }));
+    const editor = editorOf("Configure Immich");
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Connectionphotos.lan", "AlertsNone to set", "TileOn no board"]);
+    await user.click(within(editor).getByRole("tab", { name: /^Alerts/ }));
+    expect(within(editor).getByText(/Immich reports nothing here to alert on/)).toBeTruthy();
+  });
+
   it("lists services by kind, downloads last, and opens on the first not connected (#876)", async () => {
     const user = userEvent.setup();
     mount([integrationSchema.parse({ id: "adguard", type: "adguard", url: "http://adguard.lan" })], <IntegrationsPage snapshot={[]} />);
@@ -496,7 +547,9 @@ describe("Integrations: connecting (#586)", () => {
     );
     // The row of the rest is in the same order.
     const listed = [...select.querySelectorAll("option")].map((o) => `+ ${o.textContent}`);
-    expect(rest.map((b) => b.textContent)).toEqual(listed.filter((l) => !l.includes("(another)")));
+    expect(rest.map((b) => b.textContent)).toEqual(listed.filter((l) => !l.includes("connected)")));
+    // One connected says how many are (#916).
+    expect([...select.querySelectorAll("option")].find((o) => o.value === "adguard")?.textContent).toBe("AdGuard Home (1 connected)");
   });
 
   it("gives a second one of a type an id of its own", async () => {

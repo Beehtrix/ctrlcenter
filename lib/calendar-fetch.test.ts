@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fetchCalendarRange } from "./calendar-fetch";
+import { fetchCalendarRange, readCalendar } from "./calendar-fetch";
 
 const ICS = [
   "BEGIN:VCALENDAR",
@@ -58,5 +58,16 @@ describe("calendar cache (#461)", () => {
     const again = await fetchCalendarRange(url, FROM, TO, auth);
     expect(again.map((e) => e.summary)).toEqual(["Private meeting"]);
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+});
+
+// #954: a calendar whose feed fails said "No upcoming events".
+describe("readCalendar", () => {
+  it("tells a calendar that can't be read from one with nothing in it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not found", { status: 404 })));
+    expect(await readCalendar("https://cal.test/broken.ics")).toBeNull();
+    expect(await readCalendar("not a url")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", { status: 200 })));
+    expect(await readCalendar("https://cal.test/quiet.ics")).toEqual([]);
   });
 });

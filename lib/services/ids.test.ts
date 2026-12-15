@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, type ServiceId } from "./ids";
+import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, keepNumberedNames, type ServiceId } from "./ids";
 
 // The catalog's own rules (#205, #540).
 const of = (id: string, type: ServiceId) => ({ id, type });
@@ -48,5 +48,22 @@ describe("how long a condition waits (#540)", () => {
           expect(c.after.min).toBeLessThanOrEqual(c.after.minutes);
           expect(c.after.minutes).toBeLessThanOrEqual(c.after.max);
         }
+  });
+});
+
+// #916: renaming the first of two unnamed ones made the second take its
+// name, so a second rename meant for it hit the other.
+describe("keepNumberedNames", () => {
+  const abs = (id: string, name = "") => ({ id, type: "audiobookshelf" as const, name });
+  it("gives one a rename would renumber the name it had", () => {
+    const before = [abs("a"), abs("b"), abs("c")];
+    expect(keepNumberedNames(before, [abs("a", "Books"), abs("b"), abs("c")]).map((i) => i.name)).toEqual(["Books", "Audiobookshelf 2", "Audiobookshelf 3"]);
+  });
+  it("leaves one given a name in the same change, and what no rename moved", () => {
+    const before = [abs("a"), abs("b")];
+    expect(keepNumberedNames(before, [abs("a", "Books"), abs("b", "Talks")]).map((i) => i.name)).toEqual(["Books", "Talks"]);
+    // A removal numbers as ever.
+    expect(keepNumberedNames(before, [abs("b")]).map((i) => i.name)).toEqual([""]);
+    expect(keepNumberedNames(before, before)).toEqual(before);
   });
 });

@@ -14,24 +14,32 @@ export function Accounts() {
           <strong>/login</strong>): the username <strong>admin</strong> and
           the password, or an account&apos;s own name.
         </P>
+        <P>
+          The <Code>ADMIN_PASSWORD</Code> from your <Code>.env</Code> file is
+          only a starting point. Set your own password under{" "}
+          <A href="/account?section=sign-in">My account → Sign-in</A>: it is
+          stored with the app and can be changed there without a restart,
+          and from then on <Code>ADMIN_PASSWORD</Code> no longer signs you in.
+        </P>
       </Part>
       <Part title="Accounts and groups">
         <P>
           <strong>Admin → Accounts &amp; groups</strong> adds more accounts: an{" "}
           <em>admin</em> runs this portal, a <em>member</em> signs in to see the boards, apps
-          and bookmarks shared with them. <strong>Add account</strong>{" "}
+          and bookmarks shared with them. <strong>New account</strong>{" "}
           makes an <strong>invite link</strong> by default: you pass it on,
           and the person chooses their own password from it. It works once,
           for 72 hours, and is shown once. (You can set a first password to
           hand over instead.) A new account&apos;s first sign-in leads it
           through a few quick steps: its own password, when you set the
           first one; a look; the apps it uses; and a passkey, where one can
-          work. A second factor you require comes before them. Press an
+          work. One you gave no display name is asked for one at the end,
+          for its greeting. A second factor you require comes before them. Press an
           account and it opens in place:{" "}
           <strong>Profile</strong> for its name, role and groups;{" "}
           <strong>What they see</strong> for the boards it can open and the
-          apps and bookmarks it gets under each heading, naming the ones
-          hidden from it;{" "}
+          apps and bookmarks it gets under each heading, naming the boards,
+          apps and bookmarks hidden from it and who each is for instead;{" "}
           <strong>Sign-in</strong> to send a reset link, require two-factor,
           turn off a lost authenticator or remove a lost passkey; and{" "}
           <strong>Sessions &amp; tokens</strong> to sign it out or revoke a
@@ -303,7 +311,10 @@ export function Backup() {
             <Code>docker.yaml</Code> with a <Code>host</Code> and{" "}
             <Code>port</Code> becomes a Docker integration; one reached
             through a <Code>socket</Code> on Homepage&apos;s machine stays
-            behind, since CtrlCenter&apos;s container can&apos;t reach it. A key written as{" "}
+            behind, since CtrlCenter&apos;s container can&apos;t reach it, and
+            so does one without its port, each with a link to connect it by
+            hand. One Homepage reached with TLS certificates comes unpicked:
+            CtrlCenter reads Docker without them. A key written as{" "}
             <Code>{"{{HOMEPAGE_VAR_NAME}}"}</Code> comes in as{" "}
             <Code>{"${HOMEPAGE_VAR_NAME}"}</Code>: give CtrlCenter&apos;s
             container the same variable. Homepage&apos;s information widgets
@@ -354,8 +365,10 @@ export function Backup() {
             exports. HTTP, keyword, JSON query, port, ping and DNS monitors
             become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
-            shown in the preview, in the group Kuma had them in (or{" "}
-            <em>Uptime Kuma</em>). They come in as checks alone, with{" "}
+            shown in the preview, which says where one can&apos;t come as it
+            was: a redirect Kuma followed counts as up, and an interval under
+            a minute is a minute. They come in the group Kuma had them in (or{" "}
+            <em>Uptime Kuma</em>), as checks alone, with{" "}
             <strong>On boards</strong> off, so a router&apos;s ping doesn&apos;t
             become a tile; turn it on for any you want on a board. A monitor
             for an app you already have, or one another file brings, by its

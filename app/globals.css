@@ -147,6 +147,15 @@
 [data-motion="calm"] {
   --motion-scale: 2.5;
 }
+/* Text set straight on the page, outside any card (#1028): a halo of the
+   page's own colour, so a scene's stripes, lines or glyphs behind it don't
+   run through the letters. On a plain page it can't be seen. */
+.on-page {
+  text-shadow:
+    0 0 2px var(--background),
+    0 0 6px var(--background),
+    0 0 12px var(--background);
+}
 /* Every scene's root layer (components/scenes); scenes that already gate on
    --glow-opacity fold --scene-opacity into that inline value instead. */
 .scene-root {
@@ -721,6 +730,15 @@ body {
     content: "";
     display: block;
     height: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Folded groups of apps on a phone (#642) read as a list (#900): between
+   two folded ones the board's row gap gives way to 12px, where each heading
+   stood about 85px below the last. --cell-bleed is the row gap, capped. */
+@media (width < 48rem) {
+  div:has(> section > [data-phone-fold="closed"]) + div:has(> section > [data-phone-fold="closed"]) {
+    margin-top: calc(0.75rem - var(--cell-bleed, 0px));
   }
 }
 

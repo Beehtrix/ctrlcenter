@@ -59,7 +59,10 @@ export function ChipGroup<T extends string | number>({
   capitalize?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
-  const chip = `inline-flex items-center justify-center gap-1.5 transition-colors ${
+  // 44px tall on a phone, a finger's target (#1042, #979); the focus ring
+  // drawn inside each chip, where the row's rounded clip can't cut it to a
+  // line (#1025).
+  const chip = `inline-flex min-h-11 items-center justify-center gap-1.5 -outline-offset-2 transition-colors md:min-h-0 ${
     CHIP_SIZE[size]
   }${equal ? " flex-1" : ""}${capitalize ? " capitalize" : ""}`;
   const isOff = !options.some((o) => o.value === value);
@@ -121,10 +124,18 @@ export function ChipToggles<T extends string>({
             onClick={() =>
               onChange(on ? selected.filter((v) => v !== o.value) : [...selected, o.value])
             }
-            className={`inline-flex items-center rounded-lg border border-fg/10 transition-colors ${CHIP_SIZE[size]} ${
-              on ? "bg-fg/15 text-fg" : "text-ink-50 hover:text-ink-80"
+            // A chip that's on is ticked and edged too, not only a shade
+            // darker, which in light mode was hard to tell from the rest
+            // (#958); 44px tall on a phone, as ChipGroup's are.
+            className={`inline-flex min-h-11 items-center gap-1 rounded-lg border transition-colors md:min-h-0 ${CHIP_SIZE[size]} ${
+              on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
             }`}
           >
+            {on && (
+              <svg aria-hidden viewBox="0 0 16 16" className="-ml-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3.5 8.5l3 3 6-7" />
+              </svg>
+            )}
             {o.label}
           </button>
         );

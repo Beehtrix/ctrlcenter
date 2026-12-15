@@ -504,7 +504,8 @@ describe("checkApp · push (#294)", () => {
     recordPush("job", Date.now() - 5 * 60_000);
     expect((await checkApp(push(), { intervalMinutes: 5 })).up).toBe(true);
     recordPush("job", Date.now() - 7 * 60_000);
-    expect((await checkApp(push(), { intervalMinutes: 5 })).up).toBe(false);
+    // Down, and why (#873).
+    expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "Ping overdue" });
     // The app's own interval wins.
     expect((await checkApp(push(10), { intervalMinutes: 5 })).up).toBe(true);
   });
@@ -515,6 +516,9 @@ describe("checkApp · push (#294)", () => {
     recordResults([{ id: "job", up: true, status: null, ms: 0, untimed: true }], Date.now() - 60 * 60_000);
     resetPushState(Date.now());
     expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: true, untimed: true });
+    // Its grace over with no ping since the restart, it says none came.
+    resetPushState(Date.now() - 7 * 60_000);
+    expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "No ping yet" });
   });
 
   // #766: a push app just added read Up at 0 ms when the server had started
@@ -530,7 +534,8 @@ describe("checkApp · push (#294)", () => {
       expect((await checkApp(fresh, { intervalMinutes: 5 })).pending).toBe(true);
       vi.setSystemTime(Date.now() + 2 * 60_000);
       const late = await checkApp(fresh, { intervalMinutes: 5 });
-      expect(late).toMatchObject({ up: false });
+      // Down, saying nothing has pinged it (#873).
+      expect(late).toMatchObject({ up: false, reason: "No ping yet" });
       expect(late.pending).toBeUndefined();
       // Its first ping, and it's up.
       recordPush("new-job", Date.now());

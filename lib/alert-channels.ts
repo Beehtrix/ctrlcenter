@@ -12,6 +12,14 @@ export const CHANNEL_LABELS: Record<ChannelType, string> = {
   apprise: "Apprise",
 };
 
+// What a channel is, as a person calls it: a webhook by the service its
+// format sends to (#965), so one brought in from Uptime Kuma as ntfy or
+// Discord isn't listed as a plain Webhook.
+const FORMAT_KINDS: Record<AlertChannel["format"], string | null> = { generic: null, discord: "Discord", slack: "Slack", ntfy: "ntfy" };
+export function channelKind(ch: Pick<AlertChannel, "type" | "format">): string {
+  return (ch.type === "webhook" && FORMAT_KINDS[ch.format]) || CHANNEL_LABELS[ch.type];
+}
+
 // The fields a channel can't send without, as short names for the form's hint.
 export function missingFields(ch: AlertChannel): string[] {
   const need = (ok: boolean, label: string) => (ok ? [] : [label]);
@@ -117,7 +125,7 @@ export function widgetAlertName(w: ApiWidget, labels: Record<string, string>): s
 }
 
 export function channelLabel(ch: AlertChannel): string {
-  return ch.name.trim() || CHANNEL_LABELS[ch.type];
+  return ch.name.trim() || channelKind(ch);
 }
 
 // Each channel's label told from its namesakes' (#434), keyed by id: two

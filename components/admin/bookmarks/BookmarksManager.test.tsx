@@ -107,7 +107,7 @@ describe("Bookmarks: editing in place (#585)", () => {
   it("opens the page's own Add at the end of the list, and won't add without a group", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add bookmark" }));
+    await user.click(screen.getByRole("button", { name: "New bookmark" }));
     const editor = screen.getByRole("region", { name: "New bookmark" });
     expect(screen.getByRole("region", { name: "Bookmarks" }).lastElementChild).toBe(editor);
     await user.type(within(editor).getByLabelText("Name"), "Hacker News");
@@ -217,12 +217,19 @@ describe("Bookmarks: Select mode (#594)", () => {
     const bar = screen.getByRole("region", { name: "Change the selected bookmarks" });
     await user.click(screen.getByRole("button", { name: "Select Amazon" }));
     await user.click(screen.getByRole("button", { name: "Select BBC" }));
+    // Cancel gives the focus back to the button that opened it (#934).
+    await user.click(within(bar).getByRole("button", { name: "Who sees them" }));
+    await user.click(within(bar).getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Who sees them" }));
     await user.click(within(bar).getByRole("button", { name: "Who sees them" }));
     within(bar).getByRole("group", { name: "Who sees them" });
     await user.click(within(bar).getByRole("radio", { name: /^Admins only/ }));
     await user.click(within(bar).getByRole("button", { name: "Apply to 2 bookmarks" }));
     expect(sent.at(-1)).toMatchObject({ body: { ids: ["amz", "bbc"], private: true, audience: null } });
     await screen.findByText("Changed who sees 2 bookmarks");
+    // Apply's panel closes, and the selection with it: the bar keeps the
+    // focus, where it fell to the page (#934).
+    await waitFor(() => expect(document.activeElement).toBe(bar));
 
     await user.click(screen.getByRole("button", { name: "Select Amazon" }));
     await user.click(within(bar).getByRole("button", { name: "Delete" }));

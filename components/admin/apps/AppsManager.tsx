@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import type { AppItem, Group, WidgetInstance } from "@/lib/schema";
+import { checkSignature } from "@/lib/status";
 import Icon from "@/components/Icon";
 import { StateDot } from "@/components/StatusTimeline";
 import { buttonClasses } from "@/lib/buttons";
@@ -19,7 +20,7 @@ import type { ItemsState } from "../useAdminData";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
-import { useAppStatuses } from "./useAppStatuses";
+import { useLiveAppStatuses } from "./useAppStatuses";
 import { BulkBar, useBulkSelect } from "../bulk";
 import { VisibilityFields } from "../editor/fields";
 import { visibilityOf, visibilitySummary } from "../editor/visibility";
@@ -78,7 +79,7 @@ export default function AppsManager({
   const confirm = useConfirm();
 
   // Each app's live state, for its row and its editor.
-  const statuses = useAppStatuses(statusChecksEnabled);
+  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // The app last opened or added stays in the list whatever the filter says
@@ -124,7 +125,11 @@ export default function AppsManager({
     validate: validateApp,
     save: async (id, d, opts) => {
       const saved = await send(`/api/apps/${id}`, "PUT", d, opts?.keepalive);
+      const before = apps.find((a) => a.id === id);
       setApps((prev) => prev.map((a) => (a.id === id ? saved : a)));
+      // A change to how it's checked: the state shown was the old check's
+      // (#895), so it waits for, and fetches, the new one's.
+      if (before && checkSignature(before) !== checkSignature(saved)) recheck(id);
     },
     add: async (d) => {
       const saved = await send("/api/apps", "POST", d);
@@ -298,7 +303,7 @@ export default function AppsManager({
             <>
               {statusChecksEnabled && draft.monitor && <StateDot status={statuses.get(target.id)} />}
               <span className="truncate">
-                {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id))} · ` : ""}
+                {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id), statusesLoaded)} · ` : ""}
                 {host(draft.url)}
               </span>
             </>
@@ -349,13 +354,14 @@ export default function AppsManager({
           {
             id: "monitoring",
             label: "Monitoring",
-            summary: appSummaries(draft, statusChecksEnabled, openId ? statuses.get(openId) : undefined).monitoring,
+            summary: appSummaries(draft, statusChecksEnabled, openId ? statuses.get(openId) : undefined, statusesLoaded).monitoring,
             content: (
               <AppMonitoring
                 d={draft}
                 set={set}
                 id={openId}
                 status={openId ? statuses.get(openId) : undefined}
+                statusLoaded={statusesLoaded}
                 pushToken={openApp?.pushToken ?? ""}
                 checksOn={statusChecksEnabled}
                 defaultInterval={statusInterval}
@@ -421,7 +427,7 @@ export default function AppsManager({
           Select
         </button>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-          Add app
+          New app
         </button>
       </div>
 
@@ -559,7 +565,13 @@ export default function AppsManager({
                         <PrivateChip />
                       </span>
                     )}
-                    {statusChecksEnabled && app.monitor === false && <UnmonitoredChip />}
+                    {/* Where the status column says "Not checked", the chip
+                        would say it twice (#934). */}
+                    {statusChecksEnabled && app.monitor === false && (
+                      <span className="@[30rem]:hidden">
+                        <UnmonitoredChip />
+                      </span>
+                    )}
                     {app.onBoards === false && <OffBoardsChip />}
                     {editor.flashId === app.id && (
                       <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
@@ -575,7 +587,8 @@ export default function AppsManager({
               </div>
               {usedGroups.length > 0 && (
                 <span className="hidden w-32 shrink-0 text-xs @[46rem]:block">
-                  {app.group ? <GroupChip group={group} name={groupName(groups, app.group)} /> : <span className="text-ink-45">None</span>}
+                  {/* As the filter's chip names it (#934). */}
+                  {app.group ? <GroupChip group={group} name={groupName(groups, app.group)} /> : <span className="text-ink-45">No group</span>}
                 </span>
               )}
               <span className="hidden w-36 shrink-0 truncate text-xs text-ink-70 @[46rem]:block">
@@ -588,8 +601,9 @@ export default function AppsManager({
                   ) : (
                     <>
                       <StateDot status={status} />
-                      <span className="hidden truncate @[30rem]:inline">{stateWord(status, app.checkType)}</span>
-                      <span className="sr-only @[30rem]:hidden">{stateWord(status, app.checkType)}</span>
+                      {/* Wraps: "Waiting for its first check" was cut short (#934). */}
+                      <span className="hidden min-w-0 leading-tight @[30rem]:inline">{stateWord(status, statusesLoaded)}</span>
+                      <span className="sr-only @[30rem]:hidden">{stateWord(status, statusesLoaded)}</span>
                     </>
                   )}
                 </span>

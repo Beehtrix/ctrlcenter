@@ -30,6 +30,7 @@ Cloud sessions reach GitHub through `gh api` (REST) only: `gh issue`,
 | Search issues | `gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue <words>'` (open and closed) |
 | A pull request | `gh api $R/pulls/N` (`head.sha`, `maintainer_can_modify`, `mergeable`), its files `gh api "$R/pulls/N/files?per_page=100"`, its diff `gh api $R/pulls/N -H 'Accept: application/vnd.github.v3.diff'` |
 | Start a newcomer's CI | `gh api -X POST $R/actions/runs/<id>/approve` |
+| Start the Assign workflow's pass | `gh api -X POST $R/actions/workflows/assign.yml/dispatches -f ref=develop` |
 
 A pull request's CI, by its head commit:
 
@@ -46,7 +47,8 @@ Someone outside the project is anyone whose `author_association` isn't
 `OWNER`, `MEMBER` or `COLLABORATOR`, and who isn't a bot. Look at three
 things, over the last three hours (the runs are two hours apart, so they
 overlap and nothing falls between them; what already has a reply is
-skipped, so nothing is answered twice):
+skipped, so nothing is answered twice), and at two of our own to tend,
+whatever their age (Ours to tend, below):
 
 ```sh
 R=repos/boostctrl/ctrlcenter
@@ -59,6 +61,11 @@ gh api "$R/pulls?state=open&per_page=100" --jq ".[] | $OUTSIDE | \"\(.number) \(
 # What outside people wrote on issues and pull requests, and in review threads.
 gh api "$R/issues/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.issue_url | split(\"/\") | last) \(.user.login) \(.created_at)\""
 gh api "$R/pulls/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.pull_request_url | split(\"/\") | last) \(.user.login) \(.created_at) \(.html_url)\""
+# Ours to tend: pull requests waiting their turn, and findings waiting a day for contributors.
+gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
+gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
+# Release and Docs runs that failed or were cancelled (keep those since the last triage run).
+gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "Release" or .name == "Docs") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name) \(.head_branch) \(.conclusion) \(.updated_at)"'
 ```
 
 - A comment that's only `/assign` or `/unassign` is answered by the Assign
@@ -108,6 +115,13 @@ page), a request for detail, or a contributor who's stuck on how to
 contribute (CONTRIBUTING.md says how; link the part). A contributor saying
 they're still on their claim needs no answer.
 
+Someone saying in words that they're taking an issue nobody has ("I'd like
+to pick this up") is claiming it, so assign them as `/assign` would, and
+say so in a line. GitHub allows it, since they've commented. If someone
+else's open pull request closes it already, say it's taken instead
+(CLAUDE.md, Outside contributors). If they already hold the most they
+may (Ours to tend, below), say that instead, as `/assign` would.
+
 When the answer needs the maintainer (a repository setting, a decision,
 anything under CLAUDE.md's "Asks first"), say in the comment that it's
 been passed on, label the issue `needs-maintainer`, and put the question
@@ -121,8 +135,14 @@ pull request GitHub refuses, is always this: it's a setting.
   If someone else claimed its issue first (`/assign`, a comment saying
   they're on it, or a pull request of theirs that closes it), the first
   claim's goes in (CLAUDE.md, Outside contributors): thank them, say so,
-  point them to the open `good first issue`s nobody has claimed, and close
-  it, without starting its CI. Otherwise:
+  point them to the
+  [open `good first issue`s nobody has claimed](https://github.com/boostctrl/ctrlcenter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr),
+  and close it, without starting its CI. If it's labelled `claim limit`,
+  its author holds the most issues they may (CLAUDE.md, How much one
+  person holds): thank them, say it waits its turn until one of theirs is
+  merged or closed, and that it isn't lost, and stop there. Its CI and the
+  rest of the first look come when the label is lifted (Ours to tend).
+  Otherwise:
   1. **Its CI.** GitHub holds a first-time contributor's CI until a
      maintainer starts it: its runs show the conclusion `action_required`.
      Read the whole diff at `head.sha`. Start the runs (Commands) only if
@@ -135,19 +155,65 @@ pull request GitHub refuses, is always this: it's a setting.
      the network. Otherwise don't start them: label the pull request
      `needs-maintainer` and say why. A starting is for that commit only:
      a later push needs its diff read again.
-  2. **Thank them** and check the template's checklist is filled in. Say
-     plainly anything missing that they'd want to know now.
+  2. **Thank them**, and say plainly anything missing that they'd want to
+     know now. Don't ask for the template's checklist: a pull request
+     opened through the API never shows it, and CI checks the changelog,
+     docs and closing-keyword rules anyway (#1016). Ask instead for what
+     CI can't see: that they ran the change, and screenshots of one people
+     see (light and dark, at a phone's width where phones open it). A
+     branch stacked on another of theirs carries commits that aren't its
+     own: say which, and ask them to start it from `develop`.
   3. **Edits by maintainers.** If `maintainer_can_modify` is false, ask
      them to tick **Allow edits by maintainers** on the pull request, so
      it can be kept up to date with `develop` while it waits.
   4. **What comes next**: the thorough review, the approval and the merge
-     come in the next daily run (CLAUDE.md, Outside contributors). Say so,
-     and offer to make the small fixes (a changelog entry, a closing
+     come in the daily review run, each afternoon in New York, the oldest
+     pull requests first, up to four a day (the contributions skill). Say
+     so, and offer to make the small fixes (a changelog entry, a closing
      keyword) ourselves.
 
   If it touches security, the workflows, the Dockerfile or the
   dependencies, label it `needs-maintainer` too. Triage never approves a
   pull request, merges or pushes.
+
+## Ours to tend
+
+- **Claims** (#1068): start the Assign workflow's pass (Commands), so an
+  outside pull request's claims and a closed one's frees land within the
+  two hours even when GitHub runs its schedule late, as it has.
+- **A pull request waiting its turn** (`claim limit`, #1015): count what
+  its author holds (below). While they hold fewer than their limit, take
+  the label off their oldest waiting pull request
+  (`gh api -X DELETE $R/issues/N/labels/claim%20limit`). If the issue it
+  closes is still free (nobody assigned, and no other open pull request
+  closes it but one waiting its turn too), assign them to it where GitHub
+  allows it, as the Assign workflow would, and give it its first look (A
+  pull request). If someone claimed the issue while it waited, theirs is
+  the first claim, since a pull request waiting its turn claims nothing:
+  thank them and close it, as for a later claim (A pull request). One at
+  a time, until they're at the limit again.
+- **A finding waiting for contributors** (`later: good first issue`):
+  once it was filed more than 24 hours ago, take that label off and put
+  `good first issue` on, unless today in New York is a release day (a
+  Sunday, or a day DIRECTION.md's weeks table names for a release). Then
+  it waits for the next run.
+- **A release or the site that failed** (#1012): a Release or Docs
+  workflow run that failed or was cancelled since the last triage run
+  (`gh api "$R/actions/workflows/release.yml/runs?per_page=5"`, the same
+  for `docs.yml`): send the maintainer a push notification with the
+  PushNotification tool, one line naming it and its version, and put it
+  first in the report. Twice is better than never: the runs overlap.
+- **What someone holds**: their open issues here
+  (`gh api "$R/issues?assignee=<login>&state=open&per_page=100" --jq '[.[] | select(.pull_request | not)] | length'`:
+  that list holds pull requests too, which don't count), and
+  the open issues their open pull requests close
+  (`gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open author:<login>'`,
+  then each one's closing keywords), leaving out pull requests labelled
+  `claim limit`. Their limit is ten if two of their pull requests were
+  merged before the latest release went out
+  (`gh api $R/releases/latest --jq .published_at`, then
+  `gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:merged author:<login> merged:<=<that date>' --jq .total_count`),
+  and five otherwise.
 
 ## Report
 

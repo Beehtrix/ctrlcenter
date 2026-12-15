@@ -46,13 +46,13 @@ export function isMember(viewer: Viewing | null): boolean {
 }
 
 // What an empty board says (#758): `add`, nothing yet and a link to add
-// some, for an admin, or a visitor when nothing exists (who may be the
-// admin); `signIn` for a visitor kept from apps or bookmarks that exist;
-// `members`, the same on a kiosk, which shows a visitor's view whoever
-// signs in; `plain` for a member, who can't add any.
+// some, for an admin; `signIn` for a visitor kept from apps or bookmarks
+// that exist; `members`, the same on a kiosk, which shows a visitor's view
+// whoever signs in; `plain` for a member or a visitor when nothing exists,
+// neither of whom can add any (#911). The admin signs in to add them.
 export type EmptyNote = "add" | "signIn" | "members" | "plain";
 
 export function emptyNote(viewer: Viewing | null, hidden: number, kiosk = false): EmptyNote {
-  if (!viewer) return hidden > 0 ? (kiosk ? "members" : "signIn") : "add";
+  if (!viewer) return hidden > 0 ? (kiosk ? "members" : "signIn") : "plain";
   return viewer.isAdmin ? "add" : "plain";
 }

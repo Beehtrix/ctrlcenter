@@ -317,7 +317,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
           </p>
         </div>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
-          Add announcement
+          New announcement
         </button>
       </div>
 

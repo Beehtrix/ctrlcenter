@@ -44,6 +44,12 @@ describe("WebhookUrlRow reveal", () => {
     ).toMatch(/\/api\/hooks\/sonarr\?token=tok-abc$/);
   });
 
+  // #928: on a phone one line showed only "http://…/api/hook".
+  it("wraps the URL onto as many lines as it takes", () => {
+    setup(new Response("{}"));
+    expect(screen.getByRole("textbox", { name: "Sonarr webhook URL" }).tagName).toBe("TEXTAREA");
+  });
+
   // #928: Reveal goes once the token shows, and the focus fell to the page.
   it("moves the focus to the URL's Copy once Reveal has gone", async () => {
     const user = setup(new Response(JSON.stringify({ token: "tok-abc" }), { status: 200 }));

@@ -2,7 +2,11 @@
 // it answered and turned down the key or password, or something else went
 // wrong. "Can't be reached" is true of the first alone. Plain strings, so a
 // client page can tell them apart; the service modules throw these same
-// messages for a failed connection.
+// messages for a failed connection, or, where it can tell why, an app
+// check's reason for one (lib/check-failure: "Connection refused", "Name not
+// found", #916), each of them a service that wasn't reached.
+import { isFailureReason } from "./check-failure";
+
 export const COULDNT_CONNECT = "Couldn't connect";
 export const TIMED_OUT = "Timed out";
 export const CONNECTION_CLOSED = "Connection closed";
@@ -18,7 +22,7 @@ const REFUSED = /^(Invalid API key|Invalid token|Login failed|NPM refused the si
 export type ServiceTrouble = "unreachable" | "refused" | "other";
 
 export function serviceTrouble(error: string): ServiceTrouble {
-  if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST)) return "unreachable";
+  if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST) || isFailureReason(error)) return "unreachable";
   if (REFUSED.test(error)) return "refused";
   return "other";
 }
@@ -35,8 +39,10 @@ export function troubleTitle(label: string, error: string): string {
 
 // The same as a line under the service's name, in the Integrations deck's
 // list of what's wrong: "Refused the sign-in: Invalid API key".
+// "Couldn't connect" says nothing "Can't reach it" doesn't: "Can't reach it:
+// Couldn't connect" said it twice (#916).
 export function troubleLine(error: string | null): string {
-  if (!error) return "Can't reach it";
+  if (!error || error === COULDNT_CONNECT) return "Can't reach it";
   const trouble = serviceTrouble(error);
   const lead = trouble === "unreachable" ? "Can't reach it" : trouble === "refused" ? "Refused the sign-in" : "Not working";
   return `${lead}: ${error}`;

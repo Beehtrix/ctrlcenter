@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startFakeServices, FAKE_KEY, FAKE_USER, FAKE_PASSWORD } from "../../scripts/fake-services.mjs";
-import { TORRENT_HASH_PATTERN, deleteTorrent, getQbittorrentDetail, pauseTorrent, resumeTorrent } from "./qbittorrent";
+import { TORRENT_HASH_PATTERN, deleteTorrent, getQbittorrentDetail, pauseTorrent, recheckTorrent, resumeTorrent } from "./qbittorrent";
 import { approveRequest, declineRequest, getSeerrDetail } from "./seerr";
 import { getArrDetail } from "./arr";
 
@@ -35,6 +35,15 @@ describe("the sample qBittorrent", () => {
     await deleteTorrent(cfg(), t.hash, false);
     expect((await getQbittorrentDetail(cfg())).torrents.some((x) => x.hash === t.hash)).toBe(false);
   });
+
+  // #869: neither a recheck nor a torrent whose files are missing could be
+  // tried against it.
+  it("holds a torrent whose files are missing, and rechecks it", async () => {
+    const missing = (await getQbittorrentDetail(cfg())).torrents.find((x) => x.missingFiles)!;
+    expect(missing.state).toBe("error");
+    await recheckTorrent(cfg(), missing.hash);
+    expect((await getQbittorrentDetail(cfg())).torrents.find((x) => x.hash === missing.hash)?.state).toBe("checking");
+  });
 });
 
 describe("the sample Seerr", () => {
@@ -51,6 +60,17 @@ describe("the sample Seerr", () => {
     expect(after.waiting.map((r) => r.id)).not.toContain(second.id);
     expect(after.pending).toBe(pending - 2);
   });
+
+  // #868: its Processing count stayed at 2 while the list said 3, and 5
+  // once two were approved.
+  it("counts as many processing as its list says", async () => {
+    const processing = (d: { requests: { status: string }[] }) => d.requests.filter((r) => r.status === "processing").length;
+    const before = await getSeerrDetail(cfg());
+    expect(before.processing).toBe(processing(before));
+    if (before.waiting[0]) await approveRequest(cfg(), before.waiting[0].id);
+    const after = await getSeerrDetail(cfg());
+    expect(after.processing).toBe(processing(after));
+  });
 });
 
 describe("the sample Sonarr and Radarr", () => {
@@ -58,6 +78,15 @@ describe("the sample Sonarr and Radarr", () => {
     const radarr = await getArrDetail("radarr", { url: `${server.base}/radarr`, apiKey: FAKE_KEY });
     expect(radarr.recent.length).toBeGreaterThan(0);
     for (const r of radarr.recent) expect(r.href, r.title).toMatch(/\/radarr\/movie\/\d+$/);
+  });
+
+  // #918: only Sonarr's "Import pending" could be seen; Radarr had nothing
+  // stuck.
+  it("have a stuck download each, Radarr's one that failed", async () => {
+    const radarr = await getArrDetail("radarr", { url: `${server.base}/radarr`, apiKey: FAKE_KEY });
+    expect(radarr.queue.find((q) => q.status === "failed")).toMatchObject({ title: "Past Lives", state: "Download failed", message: "qBittorrent is reporting an error" });
+    const sonarr = await getArrDetail("sonarr", { url: `${server.base}/sonarr`, apiKey: FAKE_KEY });
+    expect(sonarr.queue.find((q) => q.status === "warning")?.state).toBe("Import pending");
   });
 
   it("count as many missing in the list as in the library", async () => {

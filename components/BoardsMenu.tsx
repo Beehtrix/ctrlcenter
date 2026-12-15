@@ -12,6 +12,7 @@ import { slugId } from "@/lib/slug";
 import { saveBoards } from "./admin/settingsApi";
 import { useConfirm } from "./admin/Confirm";
 import { useFocusTrap } from "./admin/useFocusTrap";
+import { MaxLengthNote } from "./admin/ui";
 import { diffList } from "@/lib/list-patch";
 import { buttonClasses } from "@/lib/buttons";
 
@@ -267,6 +268,7 @@ export default function BoardsMenu({
                   id="editor-board-name"
                   value={rename}
                   maxLength={MAX_NAME}
+                  aria-describedby="editor-board-name-note"
                   onChange={(e) => setRename(e.target.value)}
                   className={field}
                 />
@@ -278,6 +280,7 @@ export default function BoardsMenu({
                   Rename
                 </button>
               </div>
+              <MaxLengthNote id="editor-board-name-note" value={rename} max={MAX_NAME} />
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -367,6 +370,7 @@ export default function BoardsMenu({
                     id="editor-new-board"
                     value={newName}
                     maxLength={MAX_NAME}
+                    aria-describedby="editor-new-board-note"
                     placeholder="Media, Infra…"
                     onChange={(e) => setNewName(e.target.value)}
                     className={field}
@@ -379,6 +383,7 @@ export default function BoardsMenu({
                     Create
                   </button>
                 </div>
+                <MaxLengthNote id="editor-new-board-note" value={newName} max={MAX_NAME} />
               </form>
             )}
             {boards.length > 1 && (

@@ -3,7 +3,7 @@
 // headings each followed by a <DL> list, links as <A HREF>. Each link comes
 // in under the folder it's in; the favicon a browser embeds is left behind
 // for the icon set's, matched by name and address.
-import { iconFor, webAddress, type ReadContext } from "./common";
+import { cutText, groupName, iconFor, webAddress, type ReadContext } from "./common";
 import { emptyItems, type ImportItems } from "./types";
 
 // More than this many is someone's whole browsing history: the rest stay.
@@ -45,7 +45,7 @@ export function readBookmarksHtml(raw: string, ctx: ReadContext): { as: string; 
   const token = /<H3\b[^>]*>([\s\S]*?)<\/H3>|<DL\b[^>]*>|<\/DL>|<A\b([^>]*)>([\s\S]*?)<\/A>/gi;
   for (const m of raw.matchAll(token)) {
     const tag = m[0].slice(0, 3).toUpperCase();
-    if (m[1] !== undefined) heading = decode(m[1]).slice(0, 60);
+    if (m[1] !== undefined) heading = decode(m[1]);
     else if (tag === "<DL") {
       folders.push(heading ?? "");
       heading = null;
@@ -61,12 +61,13 @@ export function readBookmarksHtml(raw: string, ctx: ReadContext): { as: string; 
         over++;
         continue;
       }
-      const name = decode(m[3]).slice(0, 80) || siteName(url);
-      const group = [...folders].reverse().find(Boolean) ?? "";
-      out.bookmarks.push({ ref: "", name, url, icon: iconFor("", [name, siteName(url)], ctx.icons), group: group || "Bookmarks" });
+      const name = cutText(decode(m[3]), 80) || siteName(url);
+      const folder = [...folders].reverse().find((f) => f.trim()) ?? "";
+      const group = folder ? groupName(folder, ctx) : "Bookmarks";
+      out.bookmarks.push({ ref: "", name, url, icon: iconFor("", [name, siteName(url)], ctx.icons), group });
     }
   }
   if (other > 0) out.skipped.push({ what: `${other} link${other === 1 ? "" : "s"}`, why: "Not web addresses: a bookmarklet, a browser page or a file." });
-  if (over > 0) out.skipped.push({ what: `${over} more bookmark${over === 1 ? "" : "s"}`, why: `One import brings in ${MAX_HTML_BOOKMARKS} at most.` });
+  if (over > 0) out.skipped.push({ what: `${over} more bookmark${over === 1 ? "" : "s"}`, why: `One import brings in ${MAX_HTML_BOOKMARKS.toLocaleString("en-US")} at most, the first in the file: to bring in the rest, export the others from your browser on their own.` });
   return { as: "Browser bookmarks", items: out };
 }

@@ -64,7 +64,10 @@ describe("readImport (#657)", () => {
     }));
     const p = readImport(files, { icons: null }, nothing);
     expect(p.bookmarks).toHaveLength(MAX_IMPORT_BOOKMARKS);
-    expect(p.skipped).toContainEqual({ what: "1000 more bookmarks", why: `One import brings in ${MAX_IMPORT_BOOKMARKS} at most.` });
+    expect(p.skipped).toContainEqual({
+      what: "1000 more bookmarks",
+      why: `One import brings in ${MAX_IMPORT_BOOKMARKS.toLocaleString("en-US")} at most, the first in the file: to bring in the rest, read them from a file of their own.`,
+    });
   });
 
   it("keeps the groups it adds within the config's, the rest under one, saying so", () => {
@@ -138,5 +141,49 @@ describe("readImport: what's here already", () => {
       "There's nothing in it to bring in: it's empty, or only comments.",
       "There's nothing in it to bring in: it's empty, or only comments.",
     ]);
+  });
+});
+
+// #900, #874: a file that breaks says where, rather than "not JSON, YAML or
+// a bookmark file".
+describe("readImport: a file that can't be read as it stands", () => {
+  const errorOf = (text: string) => readImport([{ name: "f", text }], { icons: null }, nothing).files[0].error;
+
+  it("says a JSON file that ends too soon may have been cut off", () => {
+    const full = kuma([]);
+    expect(errorOf(full.slice(0, full.length - 5))).toBe("It's JSON, but it ends too soon: it may have been cut off.");
+    expect(errorOf('{"monitorList": [{"name": "Pl')).toBe("It's JSON, but it ends too soon: it may have been cut off.");
+  });
+
+  it("says which line of a JSON file breaks, and how", () => {
+    expect(errorOf('{\n  "monitorList": [\n    {"id": 1} {"id": 2}\n  ]\n}')).toBe(
+      "It's JSON, but line 3 can't be read: expected ',' or ']' after array element."
+    );
+  });
+
+  // Only a file its name or look says is JSON or YAML is called broken
+  // JSON or YAML; anything else is neither.
+  it("calls a file that's neither neither", () => {
+    const errorOfFile = (name: string, text: string) => readImport([{ name, text }], { icons: null }, nothing).files[0].error;
+    const neither = "It isn't JSON, YAML or a bookmark file.";
+    expect(errorOfFile("manual.pdf", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    expect(errorOfFile("settings.ini", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "[general]\ntitle=Home\n")).toBe(neither);
+    expect(errorOfFile("Pasted text", "%PDF-1.7\n%âã\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")).toBe(neither);
+    // Two objects one after the other: the line from the message, and no
+    // position left in the sentence.
+    expect(errorOfFile("two.json", '{"a":1}\n{"b":2}\n')).toBe("It's JSON, but line 2 can't be read: unexpected non-whitespace character.");
+  });
+
+  it("counts lines as the file does, a blank first line too", () => {
+    expect(errorOf("\n\nkey: value\n  other: : x\n")).toMatch(/^It's YAML, but line 4 can't be read: /);
+  });
+});
+
+// #874: an empty backup said nothing but "Nothing picked".
+describe("readImport: a file with nothing in it to bring in", () => {
+  it("says so under the file", () => {
+    const p = readImport([{ name: "backup.json", text: kuma([]) }], { icons: null }, nothing);
+    expect(p.files).toEqual([{ name: "backup.json", as: "Uptime Kuma backup", notes: ["There's nothing in it to bring in."] }]);
   });
 });

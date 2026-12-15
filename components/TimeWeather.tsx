@@ -15,11 +15,15 @@ export default function TimeWeather({
   weatherEnabled,
   showClock = true,
   initial,
+  centered = false,
 }: {
   initialDate: string;
   weatherEnabled: boolean;
   showClock?: boolean;
   initial: CurrentWeather | null;
+  // In the header card (#1027): the row spans the card, its hover with it,
+  // and past 36rem its figures keep to the middle 33rem.
+  centered?: boolean;
 }) {
   const { timezone } = useLocalePrefs();
   const [now, setNow] = useState<Date | null>(null);
@@ -36,7 +40,10 @@ export default function TimeWeather({
   }, [showClock]);
 
   const { weather, location, units } = useLiveWeather(initial, weatherEnabled);
-  const time = now ? timeString(now, timezone) : " ";
+  // Before the clock's first tick, a space that keeps the line's height, so
+  // the card is its full height from the first paint and the board's
+  // layout doesn't move under it (#957).
+  const time = now ? timeString(now, timezone) : "\u00a0";
   const date = now ? shortDate(now, timezone) : initialDate;
   const showWeather = weatherEnabled && weather;
   // The weather's place, whole, as it was picked ("Chicago, Illinois, US"),
@@ -136,7 +143,7 @@ export default function TimeWeather({
     place ? "@min-[16rem]:gap-y-[13px]" : ""
   } @min-[16rem]:px-3 @min-[19rem]:gap-x-2.5 @min-[19rem]:px-4 @min-[20rem]:gap-x-3 @min-[22rem]:gap-x-4 @min-[22rem]:px-5 @sm:gap-x-5 @sm:px-6 ${
     paired ? "@min-[16rem]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]" : "@min-[16rem]:justify-items-center"
-  }`;
+  }${centered ? " @min-[36rem]:px-[calc(50%-16.5rem)]" : ""}`;
   return weatherEnabled ? (
     <SiteLink
       href="/weather"

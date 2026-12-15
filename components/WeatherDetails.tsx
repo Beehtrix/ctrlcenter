@@ -96,6 +96,15 @@ function WindArrow({ deg }: { deg: number }) {
   );
 }
 
+// How far the sun is along its arc, 0 at sunrise to 1 at sunset; null while
+// it's down, when the arc shows no sun rather than one sitting at sunrise
+// through the night (#959), or when a time is missing.
+export function sunAlong(sr: number | null, ss: number | null, nowMin: number | null): number | null {
+  if (sr == null || ss == null || nowMin == null || ss <= sr) return null;
+  if (nowMin < sr || nowMin > ss) return null;
+  return (nowMin - sr) / (ss - sr);
+}
+
 // Sunrise → sunset arc with the sun positioned by the location's current time.
 function SunArc({
   sunrise,
@@ -106,12 +115,7 @@ function SunArc({
   sunset: string;
   nowMin: number | null;
 }) {
-  const sr = minutesOfDay(sunrise);
-  const ss = minutesOfDay(sunset);
-  let frac: number | null = null;
-  if (sr != null && ss != null && nowMin != null && ss > sr) {
-    frac = Math.min(1, Math.max(0, (nowMin - sr) / (ss - sr)));
-  }
+  const frac = sunAlong(minutesOfDay(sunrise), minutesOfDay(sunset), nowMin);
   const angle = frac != null ? Math.PI * (1 - frac) : null;
   const sunX = angle != null ? 100 + 90 * Math.cos(angle) : null;
   const sunY = angle != null ? 80 - 70 * Math.sin(angle) : null;

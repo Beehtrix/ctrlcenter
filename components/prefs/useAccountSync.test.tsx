@@ -1,10 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, renderHook, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, renderHook } from "@testing-library/react";
 import { useAccountSync } from "./useAccountSync";
-import AccountPrefsChoice from "./AccountPrefsChoice";
-import { ACCOUNT_MARK_KEY, PENDING_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
-import { flushAccountPrefs } from "@/lib/account-prefs-client";
+import { ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
+import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs, sendPrefs } from "@/lib/account-prefs-client";
 
 // Sending a signed-in account's preferences back as they change (#637).
 let sent: { method: string; values: Record<string, string | null> }[];
@@ -80,67 +78,395 @@ describe("useAccountSync", () => {
   });
 });
 
-describe("the question on a browser with its own choices", () => {
-  function Harness() {
-    const { choice } = useAccountSync("sam");
-    return choice ? (
-      <AccountPrefsChoice choice={choice} packs={[]} appNames={{ nas: "NAS", plex: "Plex", wiki: "Wiki" }} />
-    ) : (
-      <p>answered</p>
-    );
-  }
+describe("a browser keeping its own look and settings (#1020)", () => {
+  let reload: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+  });
+  const pagehide = async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    await act(() => Promise.resolve());
+  };
 
-  it("keeps this browser's, everywhere", async () => {
-    const user = userEvent.setup();
-    localStorage.setItem("ctrlcenter:theme", "dark");
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
-    render(<Harness />);
-    const dialog = screen.getByRole("dialog", { name: "This browser has its own look" });
-    // Each side summed up; the account's chosen to start with.
-    const account = screen.getByRole("radio", { name: "Your account's" });
-    expect(document.activeElement).toBe(account);
-    expect(dialog.textContent).toContain("The site's theme, light");
-    expect(dialog.textContent).toContain("The site's theme, dark");
-    await user.click(screen.getByRole("radio", { name: "This browser's" }));
-    await user.click(screen.getByRole("button", { name: "Use this browser's everywhere" }));
-    expect(sent).toEqual([{ method: "PUT", values: { "ctrlcenter:theme": "dark" } }]);
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
-    screen.getByText("answered");
+  it("sends only the dashboard while it keeps its own", async () => {
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:density", "compact");
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    localStorage.setItem("ctrlcenter:dashboard", '{"hiddenApps":["nas"],"hiddenGroups":[]}');
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([
+      {
+        method: "PATCH",
+        values: { "ctrlcenter:favorites": '["plex","nas"]', "ctrlcenter:dashboard": '{"hiddenApps":["nas"],"hiddenGroups":[]}' },
+      },
+    ]);
   });
 
-  it("uses the account's, with this browser's favorites added, and loads again to show them", async () => {
-    const user = userEvent.setup();
+  it("sends what was changed here first, then brings back the browser's own, and none of them reach the account", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    localStorage.setItem("ctrlcenter:dashboard", '{"start":"media"}');
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
+    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]', "ctrlcenter:dashboard": '{"start":"media"}' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => result.current.changed());
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem("ctrlcenter:density")).toBeNull();
+    // The dashboard, favorites included, stays the account's.
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
+    // Kept for signing out: whose this is, and the browser's own dashboard.
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)!)["ctrlcenter:favorites"]).toBe('["nas"]');
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(keepsOwnPrefs("sam")).toBe(true);
+    expect(keepsOwnPrefs("ana")).toBe(false);
+    expect(reload).toHaveBeenCalled();
+
+    // The page on its way out, and a late change, send none of it: the
+    // try-out found the browser's look written over the account's.
+    await pagehide();
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("shows the site's look, not the account's, when the browser had none of its own", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:prefs", '{"greetingName":"Phone Pat"}');
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, "{}");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
+    expect(keepsOwnPrefs("sam")).toBe(true);
+
+    // Nor with no stash at all.
+    localStorage.clear();
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
+  });
+
+  it("changes nothing when the account can't be reached, so nothing made here is lost", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark" }));
+    boot({ values: { "ctrlcenter:theme": "light" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    status = 500;
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => result.current.changed());
+    expect(await keepOwnPrefsHere("sam")).toBe("failed");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:density")).toBe("compact");
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    expect(keepsOwnPrefs("sam")).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("follows the account again, keeping this browser's look as it is now for signing out", async () => {
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    act(() => result.current.changed());
+    expect(await followAccountPrefs()).toBe("ok");
+    // The dashboard change went first; the browser's look didn't.
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","nas"]' } }]);
+    expect(keepsOwnPrefs("sam")).toBe(false);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)!)).toEqual({ "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["nas"]' });
+    expect(reload).toHaveBeenCalled();
+    await pagehide();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("stops a page in another tab sending the look once this browser switches, but not the dashboard", async () => {
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:favorites", '["plex"]');
+    boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    act(() => result.current.changed());
+    await pagehide();
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([]);
+    // The dashboard follows the account either way.
+    localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
+    act(() => result.current.changed());
+    expect(await flushAccountPrefs()).toBe("ok");
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","nas"]' } }]);
+  });
+
+  it("leaves what's here when the account's copy wasn't brought, as it's this browser's own", async () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(keepsOwnPrefs("sam")).toBe(true);
+  });
+
+  it("keeps a dashboard change the account hasn't confirmed pending across the switch", async () => {
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem(VISITOR_KEY, "{}");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:dashboard", "ctrlcenter:theme"] }));
+    status = 413;
+    expect(await keepOwnPrefsHere("sam")).toBe("ok");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({ id: "sam", keys: ["ctrlcenter:dashboard"] });
+  });
+});
+
+describe("saying where its changes stand (#1022)", () => {
+  it("is saving while a change is on its way, saved once the account has it, and not when it couldn't be", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    expect(result.current.state).toBe("saved");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    expect(result.current.state).toBe("saving");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("saved");
+
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("unsent");
+    // Left open, it's tried again.
+    const tries = sent.length;
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(sent.length).toBe(tries + 1);
+    expect(result.current.state).toBe("unsent");
+    // Back online, it goes.
+    status = 200;
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(sent.at(-1)).toEqual({ method: "PATCH", values: { "ctrlcenter:theme": "dawn" } });
+    expect(result.current.state).toBe("saved");
+
+    status = 413;
+    localStorage.setItem("ctrlcenter:themes", "[]");
+    await act(() => flushAccountPrefs());
+    expect(result.current.state).toBe("too-large");
+  });
+
+  it("says it's signed out, and stops trying, when the session's over", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    status = 401;
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("signed-out");
+    const tries = sent.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(sent.length).toBe(tries);
+  });
+
+  // #1024: a page left open sent its waiting change over a newer one.
+  it("sends a change that waited with what it was changed from, and loads again when the account has a newer one", async () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
+    let answer: () => Response = () => Response.json({ error: "down" }, { status: 503 });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        sent.push({ method: init.method!, values: body.values, base: body.base } as (typeof sent)[number]);
+        return answer();
+      })
+    );
     localStorage.setItem("ctrlcenter:theme", "dark");
-    localStorage.setItem("ctrlcenter:favorites", '["nas","plex"]');
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex","wiki"]' } });
-    render(<Harness />);
-    await user.click(screen.getByRole("checkbox", { name: "Add this browser's favorites to mine (NAS)" }));
-    await user.click(screen.getByRole("checkbox", { name: /^Add this browser's favorites/ }));
-    await user.click(screen.getByRole("button", { name: "Keep my account's" }));
-    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:favorites": '["plex","wiki","nas"]' } }]);
-    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
-    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex","wiki","nas"]');
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    localStorage.setItem("ctrlcenter:font", "inter");
+    boot({ values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    // A fresh change goes as one: the latest made wins.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:font", "mono");
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(sent[0]).toMatchObject({ values: { "ctrlcenter:theme": "light", "ctrlcenter:font": "mono" } });
+    expect((sent[0] as { base?: unknown }).base).toBeUndefined();
+    expect(result.current.state).toBe("unsent");
+
+    // It failed, so it waited: tried again, it says what it was changed from.
+    answer = () => Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } });
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(sent[1]).toMatchObject({ base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
     expect(reload).toHaveBeenCalled();
+    // The newer one's key stays waiting, for the load to settle; the other was made.
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
   });
 
-  it("asks again next time when put off, and says when the account can't be reached", async () => {
-    const user = userEvent.setup();
-    status = 500;
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
+  it("doesn't load the page again under someone waiting on a send", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    let down = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        down ? Response.json({ error: "down" }, { status: 503 }) : Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } })
+      )
+    );
     localStorage.setItem("ctrlcenter:theme", "dark");
-    render(<Harness />);
-    // Only the account's side offers to add favorites; this browser has none to add.
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    await user.click(screen.getByRole("radio", { name: "This browser's" }));
-    await user.click(screen.getByRole("button", { name: "Use this browser's everywhere" }));
-    screen.getByRole("alert");
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    await user.keyboard("{Escape}");
-    screen.getByText("answered");
-    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    // Sign-out (or Save now) sends it, the account has a newer one: the
+    // page isn't loaded again under them; the next load settles it.
+    down = false;
+    expect(await act(() => flushAccountPrefs())).toBe("ok");
+    expect(reload).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
+  });
+
+  it("says a change made here was left for a newer one, after loading, until the next change", async () => {
+    vi.useFakeTimers();
+    boot({ values: {}, replaced: true });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(result.current.state).toBe("replaced");
+    // A send with nothing in it, as the page settles, doesn't end it.
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("replaced");
+    // A change does.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("saved");
+  });
+
+  // The try-out saw "Saved" when a sign-in proxy answered with its own page.
+  it("isn't saved when the answer isn't the account's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Sign in</html>", { status: 200, headers: { "Content-Type": "text/html" } })));
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    expect(await act(() => flushAccountPrefs())).toBe("failed");
+    expect(result.current.state).toBe("unsent");
+  });
+
+  // #1053: the refused value went again, and the message showed again, on every load.
+  it("remembers a value too big to keep, and doesn't send it or say so again until it changes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const values = JSON.parse(String(init.body)).values as Record<string, string | null>;
+        sent.push({ method: init.method!, values });
+        return "ctrlcenter:themes" in values ? Response.json({ error: "Your choices come to 400 KB." }, { status: 413 }) : Response.json({ ok: true });
+      })
+    );
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const first = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:themes", "x".repeat(1000));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => first.result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(first.result.current.showTooLarge).toBe(true);
+    expect(sent.at(-1)!.values).toEqual({ "ctrlcenter:theme": "light" });
+    first.unmount();
+
+    // The next page: as it was, so not sent, and not said again but on My account.
+    sent = [];
+    boot({ values: { "ctrlcenter:theme": "light" } });
+    const next = renderHook(() => useAccountSync("sam"));
+    await act(() => Promise.resolve());
+    expect(next.result.current.state).toBe("too-large");
+    expect(next.result.current.tooLarge).toBe("Your choices come to 400 KB.");
+    expect(next.result.current.showTooLarge).toBe(false);
+    localStorage.setItem("ctrlcenter:density", "compact");
+    act(() => next.result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:density": "compact" } }]);
+  });
+
+  // #1059: a screen reader heard "Saving…" and "Not saved…" twice a minute.
+  it("says nothing new while it tries again, until it goes", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ values: { "ctrlcenter:theme": "dark" } });
+    const seen: string[] = [];
+    const { result } = renderHook(() => {
+      const sync = useAccountSync("sam");
+      if (seen.at(-1) !== sync.state) seen.push(sync.state);
+      return sync;
+    });
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("unsent");
+    const before = seen.length;
+    await act(() => vi.advanceTimersByTimeAsync(65_000));
+    expect(seen.slice(before)).toEqual([]);
+    status = 200;
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(seen.slice(before)).toEqual(["saved"]);
+  });
+
+  // #1060: a proxy's own 413 read as the account being full.
+  it("tells a proxy's refusal as too big from the account's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>413 Request Entity Too Large</html>", { status: 413 })));
+    expect((await sendPrefs("PATCH", { "ctrlcenter:theme": "light" })).message).toMatch(/a proxy in front of CtrlCenter/);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Your choices come to 300 KB." }, { status: 413 })));
+    expect((await sendPrefs("PATCH", { "ctrlcenter:theme": "light" })).message).toBe("Your choices come to 300 KB.");
+  });
+
+  it("is off when the page didn't bring the account's copy", async () => {
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await vi.waitFor(() => expect(result.current.state).toBe("off"));
+  });
+
+  it("keeps a change made while the account takes this browser's choices", async () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ state: "upload" });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    localStorage.setItem("ctrlcenter:font", '{"dark":"mono"}');
+    act(() => result.current.changed());
+    await vi.waitFor(() => expect(sent[0]?.method).toBe("PUT"));
+    await act(() => Promise.resolve());
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:font"]);
+  });
+
+  it("isn't saved when the account couldn't take this browser's choices", async () => {
+    status = 500;
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    boot({ state: "upload" });
+    const { result } = renderHook(() => useAccountSync("sam"));
+    await vi.waitFor(() => expect(result.current.state).toBe("unsent"));
   });
 });
 
@@ -155,7 +481,8 @@ describe("in step with the account, whatever the page does (#654)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     // Before its send: a reload now keeps it.
-    expect(pending()).toEqual({ id: "sam", keys: ["ctrlcenter:theme"] });
+    // With what the account held when it was changed here (#1024).
+    expect(pending()).toEqual({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:theme": "light" } }]);
     expect(pending()).toBeNull();
@@ -247,12 +574,4 @@ describe("in step with the account, whatever the page does (#654)", () => {
     expect(await flushAccountPrefs()).toBe("inactive");
   });
 
-  it("asks its question with one object while it stands", () => {
-    localStorage.setItem("ctrlcenter:theme", "dark");
-    boot({ state: "ask", values: { "ctrlcenter:theme": "light" } });
-    const { result, rerender } = renderHook(() => useAccountSync("sam"));
-    const first = result.current.choice;
-    rerender();
-    expect(result.current.choice).toBe(first);
-  });
 });

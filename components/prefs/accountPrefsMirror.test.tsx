@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { accountPrefsScript, ACCOUNT_MARK_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefs } from "@/lib/account-prefs-keys";
+import { accountPrefsScript, ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefs } from "@/lib/account-prefs-keys";
 import { serializeForScript } from "@/lib/serialize";
 
 // The inline script that brings an account's preferences into the browser
@@ -50,16 +50,79 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(localStorage.getItem("ctrlcenter:theme")).toBeNull();
   });
 
-  it("asks when both have choices and they differ, showing this browser's meanwhile", () => {
+  it("puts the account's first without asking when both have choices (#1020), and the browser's back on sign-out", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ask", values: { "ctrlcenter:theme": "light" } });
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
+    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok", values: { "ctrlcenter:theme": "light" } });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBeNull();
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+    // Signed out, this browser's own come back.
+    load(null);
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+  });
+
+  it("leaves a browser that keeps its own look and settings for this account as they are, but for the dashboard (#1020)", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    const account = { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]', "ctrlcenter:dashboard": '{"start":"media"}' };
+    expect(load("sam", account)).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    // The dashboard, favorites included, follows the account: the server
+    // draws `/` and My board from the account's copy.
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"media"}');
+    expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBe("sam");
+
+    // A change made here stays; one the account has from elsewhere comes.
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    expect(load("sam", { ...account, "ctrlcenter:favorites": '["plex","nas"]' })).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex","nas"]');
+    // A dashboard change not yet sent isn't undone.
+    localStorage.setItem("ctrlcenter:dashboard", '{"start":"kitchen"}');
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:dashboard"] }));
+    load("sam", account);
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBe('{"start":"kitchen"}');
+
+    // Signed out: the look stays, changes and all, as this browser's own;
+    // its own favorites come back, and nothing of the account's is left.
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+    expect(localStorage.getItem("ctrlcenter:dashboard")).toBeNull();
     expect(localStorage.getItem(ACCOUNT_MARK_KEY)).toBeNull();
-    // Asked again on the next load, until answered.
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ask" });
-    // The same choices on both sides need no question.
-    localStorage.setItem("ctrlcenter:theme", "light");
-    expect(load("sam", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok" });
+    // It stays this browser's choice for the account.
+    expect(load("sam", account)).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    load(null);
+
+    // Another account signed in here follows its own account, as usual.
+    expect(load("kim", { "ctrlcenter:theme": "light" })).toMatchObject({ state: "ok" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    // Then this one, without signing out between: its browser's own look
+    // comes back, not Kim's.
+    expect(load("sam", account)).toMatchObject({ state: "own" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
+  });
+
+  it("keeps a browser's own look, changes and all, through another account signing in over it (#1020)", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:favorites", '["nas"]');
+    localStorage.setItem(OWN_PREFS_KEY, "sam");
+    load("sam", { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' });
+    localStorage.setItem("ctrlcenter:theme", "dawn");
+    // Kim signs in without Sam signing out first.
+    expect(load("kim", { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["kims"]' })).toMatchObject({ state: "ok" });
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["kims"]');
+    load(null);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["nas"]');
   });
 
   it("follows the account's copy on every later load, changes from other devices included", () => {
@@ -97,15 +160,81 @@ describe("bringing an account's preferences in (#637)", () => {
     expect(load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": '{"dark":"inter"}' })).toMatchObject({ state: "ok" });
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
     expect(localStorage.getItem("ctrlcenter:font")).toBe('{"dark":"inter"}');
-    // Another account's pending changes aren't this one's, and sign-out
-    // takes them with it.
+    // Another account's pending changes aren't this one's.
     localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "lee", keys: ["ctrlcenter:font"] }));
     load("sam", { "ctrlcenter:theme": "dark" });
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"] }));
+  });
+
+  // #1022: a session ended from elsewhere took the change it hadn't sent.
+  it("keeps a change the account never got through a sign-out, for when it signs in again", () => {
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" });
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } }));
     load(null);
+    // Signed out, the browser's own come back.
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({ id: "sam", values: { "ctrlcenter:theme": "light" } });
+    // Signing in again, it's put back, to be sent.
+    expect(load("sam", { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" })).toMatchObject({ state: "ok", replaced: false });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:font")).toBe("inter");
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } });
+
+    // Unless the account had a newer one meanwhile, which it keeps, and says.
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" } }));
+    load(null);
+    expect(load("sam", { "ctrlcenter:theme": "dawn" })).toMatchObject({ state: "ok", replaced: true });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+
+    // Another account signing in here doesn't get it.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dawn" } }));
+    load(null);
+    load("kim", { "ctrlcenter:theme": "kims" });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("kims");
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("lets the account's newer value win over a change here it never got (#1024)", () => {
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    localStorage.setItem("ctrlcenter:font", '{"dark":"mono"}');
+    // Both changed here from the account's "dark" and "inter", unsent.
+    localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme", "ctrlcenter:font"], base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": '{"dark":"inter"}' } })
+    );
+    // Since then, another device set the theme to "dawn"; the font is as it was.
+    load("sam", { "ctrlcenter:theme": "dawn", "ctrlcenter:font": '{"dark":"inter"}' });
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:font")).toBe('{"dark":"mono"}');
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ id: "sam", keys: ["ctrlcenter:font"], base: { "ctrlcenter:font": '{"dark":"inter"}' } });
+    // Removed elsewhere counts as changed.
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:font"], base: { "ctrlcenter:font": '{"dark":"inter"}' } }));
+    load("sam", { "ctrlcenter:theme": "dawn" });
+    expect(localStorage.getItem("ctrlcenter:font")).toBeNull();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("leaves an account's greeting name out of what it takes from a browser (#1029)", () => {
+    localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ greetingName: "Kitchen", units: "metric" }));
+    expect(load("tess", null)).toMatchObject({ state: "upload" });
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ units: "metric" });
+    // The browser's own, kept for signing out, keeps it.
+    load(null);
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ greetingName: "Kitchen", units: "metric" });
+    // A greeting name alone leaves nothing.
+    localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ greetingName: "Kitchen" }));
+    load("tess", {});
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    // One an account took before isn't brought back, so its next change
+    // leaves it out.
+    load("tess", { "ctrlcenter:prefs": JSON.stringify({ greetingName: "Kitchen", units: "imperial" }) });
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!)).toEqual({ units: "imperial" });
   });
 
   it("leaves the browser alone, and doesn't sync, when the account's copy couldn't be read (#654)", () => {

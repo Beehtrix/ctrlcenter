@@ -36,11 +36,22 @@ describe("what an account sees (#786)", () => {
         { id: "family", name: "family" },
       ],
       boardTotal: 3,
+      // Named, with who each is for (#958).
+      hiddenBoards: [{ name: "Infrastructure", why: "admins only" }],
       apps: {
         shown: 3,
         total: 5,
         groups: [
-          { id: "infra", name: "Infrastructure", shown: 0, total: 2, hidden: ["i3", "i4"] },
+          {
+            id: "infra",
+            name: "Infrastructure",
+            shown: 0,
+            total: 2,
+            hidden: [
+              { name: "i3", why: "admins only" },
+              { name: "i4", why: "admins only" },
+            ],
+          },
           { id: "media", name: "Media", shown: 2, total: 2, hidden: [] },
           { id: "gone", name: "gone", shown: 1, total: 1, hidden: [] },
         ],
@@ -49,7 +60,7 @@ describe("what an account sees (#786)", () => {
         shown: 1,
         total: 2,
         groups: [
-          { id: "infra", name: "Infrastructure", shown: 0, total: 1, hidden: ["i8"] },
+          { id: "infra", name: "Infrastructure", shown: 0, total: 1, hidden: [{ name: "i8", why: "for ops" }] },
           { id: "media", name: "Media", shown: 1, total: 1, hidden: [] },
         ],
       },
@@ -60,8 +71,19 @@ describe("what an account sees (#786)", () => {
     const seen = whatTheySee(source, { id: "sam", role: "member", groups: ["ops"] });
     if (seen.admin) throw new Error("not an admin");
     expect(seen.boards.map((b) => b.id)).toEqual(["home"]);
+    expect(seen.hiddenBoards).toEqual([
+      { name: "Infrastructure", why: "admins only" },
+      { name: "family", why: "for family" },
+    ]);
     expect(seen.apps.shown).toBe(2);
     expect(seen.bookmarks.shown).toBe(2);
+  });
+
+  // #958: their heading for items in no group is the boards' "Other".
+  it("heads items in no group as the boards do", () => {
+    const seen = whatTheySee({ ...source, apps: [{ name: "loose", group: "", private: true }] }, { id: "sam", role: "member", groups: [] });
+    if (seen.admin) throw new Error("not an admin");
+    expect(seen.apps.groups).toEqual([{ id: "", name: "Other", shown: 0, total: 1, hidden: [{ name: "loose", why: "admins only" }] }]);
   });
 
   it("says an admin sees everything", () => {

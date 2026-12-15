@@ -27,7 +27,8 @@ const LABEL: Record<SecurityEventKind, string> = {
   "session.moved": "Session used from a new address",
   "secret.revealed": "Revealed a stored secret",
   "export.secrets": "Exported with secrets",
-  "integration.changed": "Integration address or credentials changed",
+  // Adding one is logged so too (#916).
+  "integration.changed": "Integration connected, or its address or credentials changed",
   "channel.changed": "Alert channel address or credentials changed",
   "actions.enabled": "Dashboard actions turned on",
   action: "Dashboard action",

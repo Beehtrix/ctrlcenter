@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
+import { inPlainWords, isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
@@ -68,30 +68,27 @@ export function useStatuses(): Map<string, AppStatus> | null {
   return useContext(StatusContext);
 }
 
-// Renders a small online/offline dot for an app. Renders nothing when status
-// checks are disabled (no provider) or before the first poll resolves.
+// Renders a small up/down dot for an app. Renders nothing when status
+// checks are disabled (no provider) or before the first poll resolves. It
+// says the state in the status page's words (#917), where it said "Online"
+// and "Offline".
 export function StatusDot({ id }: { id: string }) {
   const statuses = useContext(StatusContext);
   const status = statuses?.get(id);
   if (!status) return null;
 
+  const words = inPlainWords(status);
   const title = status.up
     ? status.warning
-      ? `Online · ${status.warning}`
-      : `Online${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
+      ? `${words} · ${status.warning}`
+      : `${words}${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
     : status.maintenance
-      ? "Under maintenance"
-      : `Offline${status.status ? ` · HTTP ${status.status}` : status.reason ? ` · ${status.reason}` : ""}`;
+      ? words
+      : `${words}${status.status ? ` · HTTP ${status.status}` : status.reason ? ` · ${status.reason}` : ""}`;
   // Up with a warning (a certificate near expiry, #294) shows amber; down for
   // maintenance (#293) a sky ring.
   const warn = status.up && Boolean(status.warning);
-  const label = status.up
-    ? warn
-      ? `Online, ${status.warning}`
-      : "Online"
-    : status.maintenance
-      ? "Under maintenance"
-      : "Offline";
+  const label = warn ? `${words}, ${status.warning}` : words;
 
   return (
     <span
@@ -130,7 +127,9 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   // weather and clock at the right edge (TimeWeather), this follows them
   // there: the same padding, so the right edges meet, and as a line of
   // text, so the dot stays with the words when they wrap.
-  row: "group flex items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right",
+  // It spans the card, its line with it, keeping its words to the middle
+  // 33rem past 36rem, under the weather and clock (#1027).
+  row: "group flex items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
   card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg sm:w-auto",
 };
 
@@ -143,7 +142,15 @@ export function StatusSummary({
 }) {
   const statuses = useContext(StatusContext);
   const incidents = useActiveIncidents();
-  if (!statuses || statuses.size === 0) return null;
+  // Until the first poll, its room, with nothing said in it: the card is its
+  // full height from the first paint, so the board's layout doesn't move
+  // when the words come (#957).
+  if (!statuses || statuses.size === 0)
+    return apps.length > 0 ? (
+      <div aria-hidden className={SUMMARY_VARIANTS[variant]}>
+        <span className="invisible">{"\u00a0"}</span>
+      </div>
+    ) : null;
   const monitored = apps.filter((a) => statuses.has(a.id));
   if (monitored.length === 0) return null;
   const downNames = monitored

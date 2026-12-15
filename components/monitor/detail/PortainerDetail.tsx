@@ -5,8 +5,8 @@ import type { PortainerContainer, PortainerDetail as PortainerDetailData, Portai
 import { formatBytes } from "@/lib/format";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dialog, Donut, Dot, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, UsageBar, type Tone } from "../kit";
+import { BUSY, fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
+import { Dialog, Donut, Dot, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
@@ -92,11 +92,14 @@ function Tallies({ endpoint }: { endpoint: PortainerEndpoint }) {
 function ContainerRow({
   container,
   busy,
+  error,
   onAction,
   onLogs,
 }: {
   container: PortainerContainer;
   busy: boolean;
+  // What its last action didn't do, said in its row (#869).
+  error: string | null;
   onAction: (action: "start" | "stop" | "restart", c: PortainerContainer) => void;
   onLogs: (c: PortainerContainer) => void;
 }) {
@@ -117,7 +120,8 @@ function ContainerRow({
               aria-label={`Restart ${container.name}`}
               variant="ghost"
               size="sm"
-              disabled={busy}
+              className={BUSY}
+              aria-disabled={busy || undefined}
               onClick={() => onAction("restart", container)}
             >
               Restart
@@ -126,7 +130,8 @@ function ContainerRow({
               aria-label={`Stop ${container.name}`}
               variant="danger"
               size="sm"
-              disabled={busy}
+              className={BUSY}
+              aria-disabled={busy || undefined}
               onClick={() => onAction("stop", container)}
             >
               Stop
@@ -137,7 +142,8 @@ function ContainerRow({
             aria-label={`Start ${container.name}`}
             variant="ghost"
             size="sm"
-            disabled={busy}
+            className={BUSY}
+            aria-disabled={busy || undefined}
             onClick={() => onAction("start", container)}
           >
             Start
@@ -147,6 +153,11 @@ function ContainerRow({
           Logs
         </Button>
       </span>
+      {error && (
+        <p role="alert" className="basis-full pl-5 text-xs text-status-down">
+          {error}
+        </p>
+      )}
     </li>
   );
 }
@@ -161,7 +172,7 @@ export default function PortainerDetail({
   onActed?: () => void;
 }) {
   const confirm = useConfirm();
-  const { busy, error, run } = useMonitorAction(onActed);
+  const { busy, error, failed, run } = useMonitorAction(onActed);
   const integration = useMonitorIntegration();
 
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -230,6 +241,7 @@ export default function PortainerDetail({
   };
 
   const onAction = async (endpointId: number, action: "start" | "stop" | "restart", c: PortainerContainer) => {
+    if (busy === c.id) return;
     if (action !== "start") {
       const ok = await confirm({
         title: `${action === "stop" ? "Stop" : "Restart"} container`,
@@ -239,7 +251,7 @@ export default function PortainerDetail({
       });
       if (!ok) return;
     }
-    const done = await run(c.id, { service: "portainer", action, endpoint: endpointId, container: c.id });
+    const done = await run(c.id, { service: "portainer", action, endpoint: endpointId, container: c.id }, `${action} ${c.name}`);
     // The open list shows the new state; the snapshot refetch (onActed)
     // updates the environment tallies.
     if (done) loadContainers(endpointId);
@@ -259,6 +271,9 @@ export default function PortainerDetail({
   };
 
   const t = data.totals;
+  // Whether the container an action failed on has its row on screen, to say
+  // it there. `containers` keeps the last list after its environment closes.
+  const failedShown = expanded !== null && !loadingList && !listError && containers.some((c) => c.id === failed);
   const noSnapshot = data.endpoints.filter((e) => !e.hasSnapshot).length;
   const resourcesOf = (id: number) => data.resources.find((r) => r.endpointId === id);
   const images = data.resources.reduce((sum, r) => sum + r.images, 0);
@@ -294,9 +309,10 @@ export default function PortainerDetail({
           {
             title: "Containers",
             metrics: [
-              { key: "running", label: "Running", color: 3 },
-              { key: "unhealthy", label: "Unhealthy", color: "down" },
-              { key: "stopped", label: "Stopped", color: "muted" },
+              // The cards' figures, which change with an action (#868).
+              { key: "running", label: "Running", color: 3, now: t.running },
+              { key: "unhealthy", label: "Unhealthy", color: "down", now: t.unhealthy },
+              { key: "stopped", label: "Stopped", color: "muted", now: t.stopped },
             ],
             format: count,
           },
@@ -346,12 +362,17 @@ export default function PortainerDetail({
         title="Environments"
         count={data.endpoints.length}
         description={
-          error ? (
-            <span className="text-status-down">{error}</span>
+          // Said in the container's row (#869), or here when it isn't on
+          // show: its environment closed, or its list loading or failed.
+          error && !failedShown ? (
+            <span role="alert" className="text-status-down">
+              {error}
+            </span>
           ) : actionsAllowed ? (
             "Open an environment to see its containers."
           ) : (
-            "Turn on actions for Portainer in Settings to see each environment's containers and start, stop or restart them."
+            // The switch is in its settings, at Page and tile (#988).
+            <TurnOnActions>to see each environment&apos;s containers and start, stop or restart them.</TurnOnActions>
           )
         }
         flush
@@ -406,6 +427,7 @@ export default function PortainerDetail({
                               key={c.id}
                               container={c}
                               busy={busy === c.id}
+                              error={c.id === failed ? error : null}
                               onAction={(action, cc) => onAction(e.id, action, cc)}
                               onLogs={(cc) => openLogs(e.id, cc)}
                             />

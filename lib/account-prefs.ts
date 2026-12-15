@@ -107,9 +107,10 @@ function queue<T>(id: string, task: () => Promise<T>): Promise<T> {
 }
 
 async function store(id: string, values: AccountPrefs): Promise<void> {
-  if (prefsSize(values) > MAX_ACCOUNT_PREFS_BYTES) {
+  const size = prefsSize(values);
+  if (size > MAX_ACCOUNT_PREFS_BYTES) {
     throw new PrefsTooLargeError(
-      `Your choices come to more than ${MAX_ACCOUNT_PREFS_BYTES / 1024} KB, more than an account keeps. Delete a saved theme or two to keep them everywhere.`
+      `Your choices come to ${Math.ceil(size / 1024)} KB, more than the ${MAX_ACCOUNT_PREFS_BYTES / 1024} KB an account keeps. Delete some saved themes to keep them everywhere.`
     );
   }
   await fs.mkdir(prefsDir(), { recursive: true, mode: 0o700 });
@@ -131,16 +132,33 @@ export function replaceAccountPrefs(id: string, values: AccountPrefs): Promise<A
 
 // Change some keys (null removes one), leaving the rest as they are, so two
 // devices changing different things don't undo each other.
-export function patchAccountPrefs(id: string, changes: Record<string, string | null>): Promise<AccountPrefs> {
+export async function patchAccountPrefs(id: string, changes: Record<string, string | null>): Promise<AccountPrefs> {
+  return (await patchAccountPrefsFrom(id, changes, {})).values;
+}
+
+// The same, for a browser that says what it changed each key from (#1024):
+// a key the account holds something else for by now was changed since, on
+// another device, so it's newer, and this change to it isn't made. Those
+// come back as conflicts, with what the account holds.
+export function patchAccountPrefsFrom(
+  id: string,
+  changes: Record<string, string | null>,
+  base: Record<string, string | null>
+): Promise<{ values: AccountPrefs; conflicts: Record<string, string | null> }> {
   return queue(id, async () => {
     const next: AccountPrefs = { ...((await load(id)) ?? {}) };
+    const conflicts: Record<string, string | null> = {};
     for (const [k, v] of Object.entries(changes)) {
       if (!isAccountPrefKey(k)) continue;
+      if (k in base && (next[k] ?? null) !== base[k] && (next[k] ?? null) !== v) {
+        conflicts[k] = next[k] ?? null;
+        continue;
+      }
       if (typeof v === "string") next[k] = v;
       else delete next[k];
     }
     await store(id, next);
-    return next;
+    return { values: next, conflicts };
   });
 }
 

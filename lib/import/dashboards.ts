@@ -2,7 +2,7 @@
 // sections' groups, their links bookmarks, and Homer's smart cards for a
 // service CtrlCenter connects to integrations.
 import { SERVICE_META, type ServiceId } from "../services/ids";
-import { HTTP_CHECK, UNCHECKED, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
+import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 type Read = { as: string; items: ImportItems };
@@ -28,11 +28,11 @@ export function readDashy(doc: unknown, ctx: ReadContext): Read | null {
   const checkAll = appConfig.statusCheck === true;
   for (const section of doc.sections) {
     if (!isObject(section)) continue;
-    const group = text(section.name, 60);
+    const group = groupName(section.name, ctx);
     const items = Array.isArray(section.items) ? section.items : [];
     for (const item of items.flatMap((i) => (isObject(i) && Array.isArray(i.subItems) ? [i, ...i.subItems] : [i]))) {
       if (!isObject(item)) continue;
-      const name = text(item.title, 80);
+      const name = cutText(item.title, 80);
       const url = webAddress(item.url);
       if (!name) continue;
       if (!url) {
@@ -85,10 +85,10 @@ export function readHomer(doc: unknown, ctx: ReadContext): Read | null {
   const out = emptyItems();
   for (const group of doc.services) {
     if (!isObject(group)) continue;
-    const groupName = text(group.name, 60);
+    const inGroup = groupName(group.name, ctx);
     for (const item of Array.isArray(group.items) ? group.items : []) {
       if (!isObject(item)) continue;
-      const name = text(item.name, 80);
+      const name = cutText(item.name, 80);
       if (!name) continue;
       const url = webAddress(item.url);
       const card = text(item.type, 40);
@@ -109,7 +109,7 @@ export function readHomer(doc: unknown, ctx: ReadContext): Read | null {
         subtitle: text(item.subtitle, 120),
         url,
         icon: dashboardIcon(item.logo || item.icon, [name], ctx),
-        group: groupName,
+        group: inGroup,
         // Homer's Ping asks from the browser, which follows redirects.
         check: ping ? { ...HTTP_CHECK, ...(codes ? { expectStatus: withRedirects(codes) } : {}) } : UNCHECKED,
       });
@@ -117,7 +117,7 @@ export function readHomer(doc: unknown, ctx: ReadContext): Read | null {
   }
   for (const link of Array.isArray(doc.links) ? doc.links : []) {
     if (!isObject(link)) continue;
-    const name = text(link.name, 80);
+    const name = cutText(link.name, 80);
     const url = webAddress(link.url);
     if (name && url) out.bookmarks.push({ ref: "", name, url, icon: dashboardIcon(link.icon, [name], ctx), group: "Links" });
   }
@@ -140,7 +140,7 @@ function homerCard(service: string, card: string, item: Record<string, unknown>,
   out.integrations.push({
     ref: "",
     type: known.type,
-    name: service.toLowerCase() === label.toLowerCase() ? "" : service.slice(0, 60),
+    name: service.toLowerCase() === label.toLowerCase() ? "" : cutText(service, 60),
     url,
     username: "",
     password: "",
@@ -158,21 +158,21 @@ export function readHeimdall(doc: unknown, ctx: ReadContext): Read | null {
   if (!doc.every((i) => isObject(i) && "title" in i && "url" in i && ("colour" in i || "appid" in i))) return null;
   const out = emptyItems();
   for (const item of doc as Record<string, unknown>[]) {
-    const name = text(item.title, 80);
+    const name = cutText(item.title, 80);
     if (!name) continue;
     const url = webAddress(item.url);
     if (!url) {
       out.skipped.push({ what: name, why: "Its address isn't a web address." });
       continue;
     }
-    const tags = Array.isArray(item.tags) ? item.tags.map((t) => text(t, 60)).filter(Boolean) : [];
+    const tags = Array.isArray(item.tags) ? item.tags.map((t) => text(t, Infinity)).filter(Boolean) : [];
     out.apps.push({
       ref: "",
       name,
       subtitle: text(item.description, 120).replace(/<[^>]*>/g, ""),
       url,
       icon: iconFor("", [name, text(item.appdescription, 80)], ctx.icons),
-      group: tags[0] ?? "",
+      group: tags[0] ? groupName(tags[0], ctx) : "",
       check: UNCHECKED,
     });
   }

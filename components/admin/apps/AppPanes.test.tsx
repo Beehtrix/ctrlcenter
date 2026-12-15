@@ -15,6 +15,7 @@ const mount = (status: { up: boolean; status: number | null; ms: number }, expec
       set={() => {}}
       id={null}
       status={status}
+      statusLoaded
       pushToken=""
       checksOn
       defaultInterval={5}
@@ -50,6 +51,7 @@ describe("the app editor's check, on a name not found", () => {
         set={() => {}}
         id="plex"
         status={status}
+        statusLoaded
         pushToken=""
         checksOn
         defaultInterval={5}
@@ -73,5 +75,73 @@ describe("the app editor's check, on a name not found", () => {
   it("leaves it out for a refused connection", () => {
     open("http", { ...down, reason: "Connection refused" });
     expect(screen.queryByRole("link", { name: "The documentation" })).toBeNull();
+  });
+});
+
+// #873: a push check's interval, before the app is saved and under Advanced.
+describe("the app editor's push check", () => {
+  const push = (pushToken: string) =>
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Backups", url: "https://nas.lan", monitor: true, checkType: "push" }}
+        set={() => {}}
+        id={null}
+        status={undefined}
+        statusLoaded
+        pushToken={pushToken}
+        checksOn
+        defaultInterval={5}
+        advancedOpen
+        onAdvancedOpen={() => {}}
+      />
+    );
+
+  it("says how to set the interval while the app is being added", () => {
+    push("");
+    expect(screen.queryByLabelText("Push URL")).toBeNull();
+    screen.getByText(/Add the app to get its push URL.*Set the interval under Advanced to how often it runs.*1440 for once a day/);
+  });
+
+  it("asks only for the interval under Advanced, and says what it means for a job", () => {
+    push("tok123");
+    screen.getByText(/Have your job call it each time it runs.*and set the interval under Advanced/);
+    screen.getByLabelText("Interval (min)");
+    expect(screen.queryByLabelText("Timeout (s)")).toBeNull();
+    expect(screen.queryByLabelText("Retries")).toBeNull();
+    screen.getByText(/^How often your job runs, in minutes/);
+    expect(screen.queryByText(/How often this app is checked/)).toBeNull();
+  });
+});
+
+// #875: a ping's reason came with no next step.
+describe("the app editor's ping check, when it fails", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({}))));
+  afterEach(() => vi.unstubAllGlobals());
+  const ping = (reason: string) =>
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Router", url: "http://192.168.1.1", monitor: true, checkType: "icmp" }}
+        set={() => {}}
+        id="router"
+        status={{ up: false, status: null, ms: 5, reason }}
+        statusLoaded
+        pushToken=""
+        checksOn
+        defaultInterval={5}
+        advancedOpen={false}
+        onAdvancedOpen={() => {}}
+      />
+    );
+
+  it.each([
+    ["No ping command here", /install your system's ping, or use a TCP check/],
+    ["Ping isn't allowed here (NET_RAW)", /add NET_RAW to its cap_add/],
+    ["No reply in 5s", /set not to answer pings/],
+  ])("says what to do about %s", (reason, step) => {
+    ping(reason);
+    screen.getByText(step);
+    expect(screen.getByRole("link", { name: "The documentation" }).getAttribute("href")).toBe(
+      "https://boostctrl.github.io/ctrlcenter/start/troubleshooting/#a-ping-check-is-down"
+    );
   });
 });

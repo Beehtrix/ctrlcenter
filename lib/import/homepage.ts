@@ -6,7 +6,22 @@
 // bookmarks.
 import { SERVICE_META, type ServiceId } from "../services/ids";
 import { LITE_CATALOG } from "../services/catalog";
-import { HTTP_CHECK, UNCHECKED, hasPlaceholder, hostOf, iconFor, isObject, secretValue, text, webAddress, type ReadContext } from "./common";
+import {
+  HTTP_CHECK,
+  UNCHECKED,
+  cutText,
+  groupName,
+  hasPlaceholder,
+  hostOf,
+  iconFor,
+  isObject,
+  secretValue,
+  text,
+  webAddress,
+  wholeEnd,
+  wholeStart,
+  type ReadContext,
+} from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 // Homepage's service widgets CtrlCenter has an integration for.
@@ -68,8 +83,11 @@ export function homepageKind(doc: unknown): "services" | "bookmarks" | "widgets"
   if (entries.some((e) => e === null)) return null;
   const values = (entries as Entry[]).map(([, v]) => v);
   if (values.every((v) => isObject(v) || v === null)) return "widgets";
-  if (!values.every(Array.isArray)) return null;
-  const items = (values as unknown[][]).flat().map(entryOf);
+  // A group with nothing under it (`- Empty group:`) has nothing to bring
+  // in, and leaves the rest to come in (#900).
+  const lists = values.filter((v) => v !== null);
+  if (!lists.every(Array.isArray)) return null;
+  const items = (lists as unknown[][]).flat().map(entryOf);
   if (items.length === 0 || items.some((e) => e === null)) return null;
   return (items as Entry[]).every(([, v]) => isBookmark(v)) ? "bookmarks" : "services";
 }
@@ -84,7 +102,7 @@ export function readHomepage(doc: unknown, ctx: ReadContext): { as: string; item
     return { as: "Homepage widgets", items: out };
   }
   const budget = { left: MAX_ENTRIES };
-  for (const [group, list] of entries) walk(text(group, 60), list as unknown[], out, ctx, 0, budget);
+  for (const [group, list] of entries) if (Array.isArray(list)) walk(groupName(group, ctx), list, out, ctx, 0, budget);
   return { as: kind === "services" ? "Homepage services" : "Homepage bookmarks", items: out };
 }
 
@@ -95,18 +113,22 @@ const MAX_DEPTH = 8;
 const MAX_ENTRIES = 5000;
 
 // A group's entries: services, bookmarks, or groups inside it, whose own
-// names are used (CtrlCenter's groups don't nest).
+// names are used (CtrlCenter's groups don't nest). The groups inside come
+// after the group's own entries, so the groups come in the order the file
+// names them, the outer first (#900).
 function walk(group: string, list: unknown[], out: ImportItems, ctx: ReadContext, depth: number, budget: { left: number }) {
   if (depth > MAX_DEPTH) return;
+  const inner: [unknown, unknown[]][] = [];
   for (const item of list) {
-    if (budget.left-- <= 0) return;
+    if (budget.left-- <= 0) break;
     const e = entryOf(item);
     if (!e) continue;
-    const [name, v] = [text(e[0], 80), e[1]];
+    const [name, v] = [cutText(e[0], 80), e[1]];
     if (isBookmark(v)) bookmark(name, group, (v as Record<string, unknown>[])[0], out, ctx);
-    else if (Array.isArray(v)) walk(name, v, out, ctx, depth + 1, budget);
+    else if (Array.isArray(v)) inner.push([e[0], v]);
     else if (isObject(v)) service(name, group, v, out, ctx);
   }
+  for (const [name, v] of inner) walk(groupName(name, ctx), v, out, ctx, depth + 1, budget);
 }
 
 function bookmark(name: string, group: string, b: Record<string, unknown>, out: ImportItems, ctx: ReadContext) {
@@ -218,7 +240,7 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
   out.integrations.push({
     ref: "",
     type,
-    name: service.toLowerCase() === label.toLowerCase() ? "" : service.slice(0, 60),
+    name: service.toLowerCase() === label.toLowerCase() ? "" : cutText(service, 60),
     url,
     username: byKey ? "" : user.value,
     password: byKey ? "" : pass.value,
@@ -230,37 +252,40 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
 // docker.yaml (#750): Homepage's Docker hosts, a map of a name to where it
 // reaches one: `host` and `port` (a socket proxy, or Docker over TCP), or
 // `socket`, a socket on Homepage's own machine. Null when the file isn't
-// one: every entry has to be one of the two.
-export function readHomepageDocker(doc: unknown): { as: string; items: ImportItems } | null {
+// one: every entry has to name a host or a socket. One that can't come in
+// (a socket, a host without its port) is left behind with why (#914), and
+// the way to connect it by hand.
+export function readHomepageDocker(doc: unknown): { as: string; items: ImportItems; notes?: string[] } | null {
   if (!isObject(doc)) return null;
   const entries = Object.entries(doc);
-  const isHost = (v: unknown) => isObject(v) && (("host" in v && "port" in v) || "socket" in v);
+  const isHost = (v: unknown) => isObject(v) && ("host" in v || "socket" in v);
   if (entries.length === 0 || !entries.every(([, v]) => isHost(v))) return null;
   const out = emptyItems();
+  const names = new Set<string>();
+  const leave = (name: string, why: string) => out.skipped.push({ what: `The Docker host ${name}`, why, page: "integrations" });
   for (const [key, raw] of entries.slice(0, MAX_ENTRIES)) {
     const v = raw as Record<string, unknown>;
-    const name = text(key, 60);
+    const name = dockerName(key, names);
     if ("socket" in v && !("host" in v)) {
-      out.skipped.push({
-        what: `The Docker host ${name}`,
-        why: "It's a socket on Homepage's machine, which CtrlCenter's container can't reach. Run a Docker socket proxy there and connect it as a Docker integration.",
-      });
+      leave(name, "It's a socket on Homepage's machine, which CtrlCenter's container can't reach. Run a Docker socket proxy there and connect it as a Docker integration.");
       continue;
     }
     const host = text(v.host, 253);
-    const port = Number(v.port);
     if (hasPlaceholder(v.host) || hasPlaceholder(v.port)) {
-      out.skipped.push({ what: `The Docker host ${name}`, why: "Its address comes from one of Homepage's variables: connect it as a Docker integration by hand." });
+      leave(name, "Its address comes from one of Homepage's variables: connect it as a Docker integration by hand.");
       continue;
     }
+    if (v.port === undefined || v.port === null || v.port === "") {
+      leave(name, "It names no port: connect it as a Docker integration by hand, at the port Docker or its socket proxy listens on.");
+      continue;
+    }
+    const port = Number(v.port);
     if (!/^[A-Za-z0-9.:\[\]_-]+$/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) {
-      out.skipped.push({ what: `The Docker host ${name}`, why: "Its host or port isn't one CtrlCenter can read." });
+      leave(name, "Its host or port isn't one CtrlCenter can read.");
       continue;
     }
-    const notes = [
-      "CtrlCenter reads Docker through a socket proxy that allows CONTAINERS=1, as Homepage does.",
-      ...("tls" in v ? ["Homepage reached it with TLS certificates, which CtrlCenter's Docker integration doesn't use: point it at a socket proxy instead."] : []),
-    ];
+    // One reached with TLS won't answer as it comes, so it starts unpicked.
+    const tls = "tls" in v;
     out.integrations.push({
       ref: "",
       type: "docker",
@@ -269,8 +294,34 @@ export function readHomepageDocker(doc: unknown): { as: string; items: ImportIte
       username: "",
       password: "",
       apiKey: "",
-      note: notes.join(" "),
+      ...(tls
+        ? {
+            held: true,
+            note: "Homepage reached it with TLS certificates, which CtrlCenter's Docker integration doesn't use: point it at a socket proxy there instead, then tick it.",
+          }
+        : {}),
     });
   }
-  return { as: "Homepage Docker hosts", items: out };
+  // Said once, not on every row; Homepage may read Docker's own port rather
+  // than a socket proxy (#914).
+  const notes =
+    out.integrations.length > 0
+      ? ["Each host is read where Homepage read it, at its host and port: Docker's own API there, or a socket proxy that allows CONTAINERS=1."]
+      : [];
+  return { as: "Homepage Docker hosts", items: out, notes };
+}
+
+// A Docker host's name, Homepage's key for it, within an integration's 60
+// characters (#914): cut in the middle, as long names often differ only at
+// the end ("…-host-01", "…-host-02"), and numbered if it would still read the
+// same as another.
+function dockerName(key: string, taken: Set<string>): string {
+  const max = 60;
+  const full = text(key, Infinity);
+  // Each cut keeps a character written as two (an emoji) whole.
+  const base = full.length <= max ? full : `${wholeEnd(full.slice(0, 39)).trimEnd()}…${wholeStart(full.slice(-(max - 40))).trimStart()}`;
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${wholeEnd(base.slice(0, max - String(n).length - 1))} ${n}`;
+  taken.add(name.toLowerCase());
+  return name;
 }

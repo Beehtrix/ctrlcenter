@@ -28,12 +28,17 @@ export type EditorState = {
   pending: Leave | null;
   // A leave waiting for an answer: the draft can't be saved, and why.
   asking: { leave: Leave; reason: string } | null;
+  // A new item's Add was pressed: from then on, what it still needs is
+  // said, and not before, while it's being filled in (#969).
+  tried: boolean;
 };
 
 export type EditorEvent =
   | { type: "leave"; leave: Leave }
   // The draft changed (or was checked again).
   | { type: "edited"; dirty: boolean; invalid: string | null }
+  // A new item's Add, refused for what it still needs.
+  | { type: "addRefused"; invalid: string }
   | { type: "saveStarted" }
   // `dirty` is whether the draft moved on while the save was out.
   | { type: "saveSucceeded"; dirty: boolean }
@@ -59,6 +64,7 @@ export const CLOSED: EditorState = {
   changed: false,
   pending: null,
   asking: null,
+  tried: false,
 };
 
 const opened = (target: Target): EditorState => ({ ...CLOSED, open: target });
@@ -114,6 +120,8 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
         [],
       ];
     }
+    case "addRefused":
+      return state.open ? [{ ...state, dirty: true, invalid: event.invalid, tried: true }, []] : [state, []];
     case "saveStarted":
       return state.open ? [{ ...state, save: "saving", error: null }, []] : [state, []];
     case "saveSucceeded": {
@@ -146,7 +154,7 @@ export function saveLine(state: EditorState): { text: string; tone: "quiet" | "o
   if (state.open?.kind === "new") {
     if (state.save === "saving") return { text: "Adding…", tone: "quiet" };
     if (state.save === "error") return { text: `Couldn't add: ${state.error ?? "try again"}`, tone: "down" };
-    return state.invalid && state.dirty ? { text: state.invalid, tone: "warn" } : { text: "", tone: "quiet" };
+    return state.invalid && state.tried ? { text: state.invalid, tone: "warn" } : { text: "", tone: "quiet" };
   }
   if (state.save === "saving") return { text: "Saving…", tone: "quiet" };
   if (state.dirty && state.invalid) return { text: `Not saved: ${state.invalid}`, tone: "warn" };

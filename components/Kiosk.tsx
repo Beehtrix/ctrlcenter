@@ -234,9 +234,10 @@ function Corner({ place, exit, pointerHeld }: { place: Place; exit: string; poin
         {/* The ring a keyboard rests on is all there is to say where it is,
             so it's drawn to be seen (#905: a faint grey circle; #947: a
             thin one, still easy to miss), in the text's own colour, whole
-            and thick, on a disc of the page's; under a finger, which knows
-            where it is, it stays a faint track. */}
-        <circle cx="22" cy="22" r="20" className="fill-transparent group-focus-visible:fill-[var(--background)]" />
+            and thick, on a disc of the page's. So is one being held, by a
+            mouse too, which doesn't cover it as a finger does (#922: a
+            faint track over the clock's first digit). */}
+        <circle cx="22" cy="22" r="20" className={`group-focus-visible:fill-[var(--background)] ${holding ? "fill-[var(--background)]" : "fill-transparent"}`} />
         <circle
           cx="22"
           cy="22"
@@ -245,7 +246,7 @@ function Corner({ place, exit, pointerHeld }: { place: Place; exit: string; poin
           stroke="currentColor"
           strokeOpacity="0.25"
           strokeWidth="4"
-          className="group-focus-visible:[stroke-opacity:1] group-focus-visible:[stroke-width:5.5]"
+          className={`group-focus-visible:[stroke-opacity:1] group-focus-visible:[stroke-width:5.5] ${holding ? "[stroke-opacity:1] [stroke-width:5.5]" : ""}`}
         />
         <circle
           cx="22"

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import Icon from "../Icon";
 import { useFavorites } from "../PrefsProvider";
 import { useStatuses } from "../StatusProvider";
 import { evenPages } from "@/lib/ambient";
 import { boardApps, type AppItem } from "@/lib/schema";
-import { Dots, Hold, useReady, useTicked, useTicks, useTurning, whenFontsIn } from "./turns";
+import { Dots, HOLD_MS, Hold, useReady, useTicked, useTicks, useTurning, whenFontsIn } from "./turns";
 
 // The foot of the ambient view (#847): the favorites pinned on this tablet,
 // large, to open from the wall, with the Hold button at their end. They
@@ -156,23 +156,38 @@ export default function Foot({
   // on when the focus reaches it: every favorite can be tabbed to. The
   // keyboard's only: a favorite that's tapped keeps the focus after it has
   // opened its app, and that isn't to stop the rows for good. Nor is one
-  // opened with a key: back from the app, they turn again.
+  // opened with a key: back from the app, they turn again. Nor is a
+  // keyboard left alone: it holds its row as long as the Hold button
+  // holds, from its last key (#903: the rows stopped until the focus left).
+  // A key there brings the row it's on back.
   const [tick, setTick] = useState(0);
   const focused = useRef(false);
+  const since = useRef(0);
   const tapped = useRef(false);
+  // The row the focus brought on, at once: faded in, it stood over the
+  // last one's ghost as the focus reached it (#947).
+  const [jumped, setJumped] = useState(false);
   useTicks("favorites", rows.length > 1, () => {
-    if (!focused.current) setTick((was) => was + 1);
+    if (focused.current && Date.now() - since.current >= HOLD_MS) focused.current = false;
+    if (!focused.current) {
+      setTick((was) => was + 1);
+      setJumped(false);
+    }
   });
   const on = Math.floor(tick / ROW_TICKS) % rows.length;
   const press = () => {
     tapped.current = true;
     focused.current = false;
   };
-  const focus = (e: FocusEvent<HTMLElement>) => {
+  const hold = (e: FocusEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
     if (tapped.current) return;
     focused.current = true;
+    since.current = Date.now();
     const row = Number((e.target as HTMLElement).closest("[data-row]")?.getAttribute("data-row") ?? -1);
-    if (row >= 0 && row !== on) setTick(row * ROW_TICKS);
+    if (row >= 0 && row !== on) {
+      setTick(row * ROW_TICKS);
+      setJumped(true);
+    }
   };
   const blur = (e: FocusEvent<HTMLElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget)) focused.current = false;
@@ -237,7 +252,7 @@ export default function Foot({
           </div>
         )}
         {some && (
-          <nav aria-label="Favorites" onPointerDown={press} onFocus={focus} onBlur={blur} className="relative min-w-0">
+          <nav aria-label="Favorites" onPointerDown={press} onFocus={hold} onKeyDown={hold} onBlur={blur} className="relative min-w-0">
             {/* On a wall the rows lie over each other, so the foot is as tall
                 as its tallest and nothing moves as they turn. */}
             <div className="wall:grid wall:grid-cols-[minmax(0,1fr)]">
@@ -249,6 +264,7 @@ export default function Foot({
                   className={`ambient-turn flex flex-wrap justify-center gap-x-[var(--amb-fav-gap)] gap-y-[2vmin] wall:col-start-1 wall:row-start-1 wall:flex-nowrap ${
                     k === on ? "" : "wall:pointer-events-none wall:opacity-0"
                   }`}
+                  style={jumped ? { transition: "none" } : undefined}
                 >
                   {pinned.slice(from, to).map((app) => {
                     const status = marks ? statuses?.get(app.id) : undefined;
@@ -288,8 +304,13 @@ export default function Foot({
                 </ul>
               ))}
             </div>
-            {/* In the page's margin under them, so they take no room. */}
-            <span className="absolute top-full left-1/2 mt-[calc((3vmin-var(--amb-dot))/2)] hidden -translate-x-1/2 wall:flex">
+            {/* In the page's margin under them, so they take no room: in the
+                middle of it, or nearer the row, as far as right under it,
+                so the kiosk's drift (6px, lib/kiosk.ts) leaves them 7px
+                from the screen's edge where the margin has room for that
+                (#947: in its middle they were 4px from the edge of a
+                1024×600 tablet, which the drift took them over). */}
+            <span className="absolute top-full left-1/2 mt-[clamp(0px,calc(3vmin-var(--amb-dot)-13px),calc((3vmin-var(--amb-dot))/2))] hidden -translate-x-1/2 wall:flex">
               <Dots count={rows.length} at={on} of="favorites" />
             </span>
           </nav>

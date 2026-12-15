@@ -23,6 +23,7 @@ export default function TestConnectionButton<T>({
   disabled = false,
   renderResult,
   renderExtra,
+  onDone,
 }: {
   endpoint: string;
   // Omit for a bodyless POST (the alert test fires through the saved config).
@@ -35,12 +36,16 @@ export default function TestConnectionButton<T>({
   disabled?: boolean;
   renderResult: (data: T) => ReactNode;
   renderExtra?: (data: T) => ReactNode;
+  // After each try, whatever came of it: for a page whose own view the
+  // probe changes (a channel's Recent deliveries, #875).
+  onDone?: () => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function run() {
+    if (loading) return;
     setLoading(true);
     setResult(null);
     setError(null);
@@ -68,6 +73,7 @@ export default function TestConnectionButton<T>({
       setError("Request failed");
     } finally {
       setLoading(false);
+      onDone?.();
     }
   }
 
@@ -76,12 +82,16 @@ export default function TestConnectionButton<T>({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
+        {/* Busy, it's aria-disabled rather than disabled: a disabled
+            button drops the focus to the page (#875), where it stayed once
+            the test was done. */}
         <button
           type="button"
           onClick={run}
-          disabled={loading || disabled}
+          disabled={disabled}
+          aria-disabled={loading || undefined}
           aria-label={ariaLabel}
-          className={buttonClasses("ghost", "sm")}
+          className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-wait aria-disabled:opacity-50`}
         >
           {loading ? pendingLabel : label}
         </button>

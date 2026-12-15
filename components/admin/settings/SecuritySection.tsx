@@ -59,7 +59,18 @@ export default function SecuritySection({ me }: { me: { twoFactor: boolean; pass
   const credentials = (
     <Card
       title="Stored credentials"
-      intro="The passwords, keys and tokens the portal keeps for integrations, alert channels, inbound webhooks, API widgets and calendars, and each account's two-factor secret, encrypted in config.yaml so a copy of the file on its own gives none of them away. The key here is CtrlCenter's own: a service's API key is changed on its integration."
+      intro={
+        <>
+          The passwords, keys and tokens the portal keeps for integrations, alert channels, inbound webhooks, API widgets and
+          calendars, and each account&apos;s two-factor secret, encrypted in config.yaml so a copy of the file on its own gives
+          none of them away. The key here is CtrlCenter&apos;s own: a service&apos;s API key is changed on{" "}
+          {/* A way there (#875): it was plain text. */}
+          <Link href="/admin/integrations" className="underline underline-offset-2 hover:text-fg">
+            its integration
+          </Link>
+          .
+        </>
+      }
     >
       <StoredCredentials onChange={() => setVersion((v) => v + 1)} />
     </Card>

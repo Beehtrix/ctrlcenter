@@ -69,18 +69,29 @@ export const VISITOR_KEY = "ctrlcenter:visitor";
 // this browser has them, and the page sends them again, so a change made
 // just before a reload, or sent out of order, isn't undone.
 export const PENDING_KEY = "ctrlcenter:prefs-pending";
+// The account, by id, for which this browser keeps its own look and
+// settings instead of following the account's (#1020): the same ones it
+// shows signed out, changed here only and never sent. Chosen under My
+// account, Preferences, per browser.
+export const OWN_PREFS_KEY = "ctrlcenter:prefs-own";
+// Your dashboard (#643): favorites, what's hidden, the start board and My
+// board. It follows the account even in a browser that keeps its own look
+// and settings: the server draws `/` and My board from the account's copy.
+export const DASHBOARD_KEYS: readonly AccountPrefKey[] = [FAVORITES_KEY, DASHBOARD_KEY];
 
 // The most one account keeps, measured as the stored values' JSON: room for
-// a hundred or so saved themes. Past it, a change stays in the browser it
+// hundreds of saved themes. Past it, a change stays in the browser it
 // was made in, and the page says so.
 export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 
 // What the inline script leaves for the client (window.__ccAccountPrefs):
 // whose copy this is, what the server held, and what's left to do —
 // "ok" (in step), "upload" (the account had nothing stored, so this
-// browser's choices become its), or "ask" (both have choices, and they
-// differ: the person picks, and until then the browser's stay on show).
-export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "ask" };
+// browser's choices become its), or "own" (this browser keeps its own look
+// and settings for this account, so only the dashboard is synced, #1020).
+// `replaced`: a change made here was left for a newer one the account had
+// from another device (#1024), so the page can say so.
+export type AccountPrefsBoot = { id: string; values: AccountPrefs | null; state: "ok" | "upload" | "own"; replaced?: boolean };
 
 // The script that runs before the theme script on every page load, with
 // the account's stored values (or { id: null } for a visitor), so the first
@@ -92,7 +103,10 @@ export function mirrorAccountPrefs(
   keys: readonly string[],
   markKey: string,
   visitorKey: string,
-  pendingKey: string
+  pendingKey: string,
+  ownKey: string,
+  dashboardKeys: readonly string[],
+  prefsKey: string
 ): void {
   // The account's copy couldn't be read (#654): this page neither brings it
   // nor syncs, and the browser keeps what it has.
@@ -130,31 +144,111 @@ export function mirrorAccountPrefs(
       else store.removeItem(k);
     }
   };
-  const same = (a: Record<string, string> | null, b: Record<string, string> | null) =>
-    keys.every((k) => (a && a[k] !== undefined ? a[k] : null) === (b && b[k] !== undefined ? b[k] : null));
   try {
     const mark = store.getItem(markKey);
+    // Set the dashboard's keys from `o`, leaving the rest as they are.
+    const writeDashboard = (o: Record<string, string> | null, skip: string[]) => {
+      for (const k of dashboardKeys) {
+        if (skip.indexOf(k) >= 0) continue;
+        if (o && typeof o[k] === "string") store.setItem(k, o[k]);
+        else store.removeItem(k);
+      }
+    };
     if (!data.id) {
-      // Signed out: put the visitor's own choices back.
+      // Signed out: put the visitor's own choices back. A browser that kept
+      // its own look and settings for the account keeps them, changes and
+      // all; only its own dashboard comes back (#1020).
       if (mark !== null) {
-        write(parse(store.getItem(visitorKey)));
+        // A change the account never got, its session ended from
+        // elsewhere (#1022), is kept for when it signs in here again.
+        const was = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown } | null;
+        if (was && was.id === mark && Array.isArray(was.keys) && was.keys.length) {
+          const values: Record<string, string | null> = {};
+          for (const k of was.keys as string[]) values[k] = store.getItem(k);
+          store.setItem(pendingKey, JSON.stringify({ id: mark, keys: was.keys, base: was.base || {}, values }));
+        } else store.removeItem(pendingKey);
+        const visitor = parse(store.getItem(visitorKey));
+        if (store.getItem(ownKey) === mark) writeDashboard(visitor, []);
+        else write(visitor);
         store.removeItem(visitorKey);
         store.removeItem(markKey);
-        store.removeItem(pendingKey);
       }
       return;
     }
+    // An account taking this browser's choices leaves out its greeting
+    // name (#1029): signed in, the greeting is the account's display name,
+    // and a name typed on a shared browser is someone else's.
+    const withoutGreetingName = () => {
+      const prefs = parse(store.getItem(prefsKey)) as Record<string, unknown> | null;
+      if (!prefs || !("greetingName" in prefs)) return;
+      delete prefs.greetingName;
+      if (Object.keys(prefs).length) store.setItem(prefsKey, JSON.stringify(prefs));
+      else store.removeItem(prefsKey);
+    };
+    let replaced = false;
     const boot = (state: AccountPrefsBoot["state"]) => {
       (window as unknown as { __ccAccountPrefs: AccountPrefsBoot }).__ccAccountPrefs = {
         id: data.id as string,
         values: data.values,
         state,
+        replaced,
       };
     };
     // What this account changed here that its copy may not have yet.
-    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown } | null;
-    const unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
+    const pending = parse(store.getItem(pendingKey)) as { id?: unknown; keys?: unknown; base?: unknown; values?: unknown } | null;
+    let unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
     if (pending && pending.id !== data.id) store.removeItem(pendingKey);
+    // A change whose key the account has changed since, from elsewhere, is
+    // older than what the account holds: the account's wins, and it isn't
+    // sent (#1024). Known by what the account held when it was made here.
+    const base = pending && pending.base && typeof pending.base === "object" ? (pending.base as Record<string, unknown>) : null;
+    if (base && unsent.length && data.values) {
+      const held = (k: string) => {
+        const v = data.values ? data.values[k as keyof AccountPrefs] : undefined;
+        return typeof v === "string" ? v : null;
+      };
+      const fresh = unsent.filter((k) => !(k in base) || base[k] === held(k));
+      if (fresh.length < unsent.length) {
+        const keptBase: Record<string, unknown> = {};
+        for (const k of fresh) if (k in base) keptBase[k] = base[k];
+        if (fresh.length) store.setItem(pendingKey, JSON.stringify({ id: data.id, keys: fresh, base: keptBase, values: pending && pending.values }));
+        else store.removeItem(pendingKey);
+        unsent = fresh;
+        replaced = true;
+      }
+    }
+    // Changes kept from before this account was signed out here (#1022):
+    // put back once its copy is in, and sent.
+    const held = pending && pending.id === data.id && pending.values && typeof pending.values === "object" ? (pending.values as Record<string, unknown>) : null;
+    const putBack = () => {
+      if (!held) return;
+      for (const k of unsent) {
+        const v = held[k];
+        if (typeof v === "string") store.setItem(k, v);
+        else if (v === null) store.removeItem(k);
+      }
+      const now = parse(store.getItem(pendingKey)) as Record<string, unknown> | null;
+      if (now) {
+        delete now.values;
+        store.setItem(pendingKey, JSON.stringify(now));
+      }
+    };
+    // This browser keeps its own look and settings for this account
+    // (#1020): they stay as they are, and only the dashboard comes from the
+    // account. Signing in, the browser's own dashboard is kept aside for
+    // signing out, and after another account's, its look comes back.
+    if (store.getItem(ownKey) === data.id) {
+      if (mark !== data.id) {
+        const visitor = mark === null ? read() : parse(store.getItem(visitorKey));
+        if (mark === null) store.setItem(visitorKey, JSON.stringify(visitor || {}));
+        else write(visitor);
+        store.setItem(markKey, data.id);
+      }
+      if (data.values) writeDashboard(data.values as Record<string, string>, unsent);
+      putBack();
+      boot("own");
+      return;
+    }
     if (mark === data.id) {
       const values = data.values;
       if (values) {
@@ -164,25 +258,37 @@ export function mirrorAccountPrefs(
           else store.removeItem(k);
         }
       }
+      // Signed in, never a greeting name: one an account took from a
+      // browser before (#1029) leaves its copy with the next change.
+      withoutGreetingName();
       boot(values ? "ok" : "upload");
       return;
     }
     // This account's first load in this browser (or after another
     // account's): the browser's own choices are what's here now, or the
     // visitor's kept from before the other account signed in.
-    const own = mark === null ? read() : parse(store.getItem(visitorKey));
-    if (mark === null) store.setItem(visitorKey, JSON.stringify(own || {}));
-    // An empty copy (everything reset) is no choice to weigh against this
-    // browser's; once this browser follows the account, it's applied above.
-    const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
-    if (!kept || !own || same(own, kept)) {
-      write(kept || own);
-      store.setItem(markKey, data.id);
-      boot(kept ? "ok" : "upload");
-      return;
+    let own = mark === null ? read() : parse(store.getItem(visitorKey));
+    // After an account this browser kept its own look for (#1020), that
+    // look is what's here now, changes and all; only its dashboard is the
+    // one kept aside.
+    if (mark !== null && store.getItem(ownKey) === mark) {
+      const here = read() || {};
+      for (const k of dashboardKeys) {
+        if (own && typeof own[k] === "string") here[k] = own[k];
+        else delete here[k];
+      }
+      own = here;
     }
-    write(own);
-    boot("ask");
+    if (mark === null || store.getItem(ownKey) === mark) store.setItem(visitorKey, JSON.stringify(own || {}));
+    // The account's copy comes first, without asking (#1020); one with
+    // nothing kept (or everything reset) takes this browser's. The
+    // browser's own are kept aside above, for when this account signs out.
+    const kept = data.values && Object.keys(data.values).length > 0 ? data.values : null;
+    write(kept || own);
+    putBack();
+    store.setItem(markKey, data.id);
+    withoutGreetingName();
+    boot(kept ? "ok" : "upload");
   } catch {
     // Storage refused: the page shows the site's defaults, as for a visitor.
   }
@@ -191,5 +297,5 @@ export function mirrorAccountPrefs(
 export function accountPrefsScript(serializedData: string): string {
   return `(${mirrorAccountPrefs.toString()})(${serializedData},${JSON.stringify(ACCOUNT_PREF_KEYS)},${JSON.stringify(
     ACCOUNT_MARK_KEY
-  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)})`;
+  )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEYS)},${JSON.stringify(PREFS_KEY)})`;
 }

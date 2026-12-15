@@ -3,6 +3,7 @@
 // dashboard health pill, and the /status page all consume it.
 
 import { formatInZone, formatRangeInZone, withZone } from "./datetime";
+import type { AppItem } from "./schema";
 
 // One app's reachability: `up` is false only on a network error or timeout (a
 // reachable host that answers 401/403/5xx still counts as up). `status` is the
@@ -30,6 +31,27 @@ export type AppStatus = {
   // show it as waiting for its first check.
   pending?: boolean;
 };
+
+// What a check depends on, as a string: equal signatures mean a stored result
+// still describes the app as configured now (#278). Here, not beside the
+// checks, so the admin's pages can tell a saved change to how an app is
+// checked from one that leaves it be (#895).
+export function checkSignature(
+  app: Pick<AppItem, "url" | "expectStatus" | "checkType" | "port" | "keyword"> &
+    Partial<Pick<AppItem, "jsonQuery" | "dnsName" | "certWarnDays">>
+): string {
+  return JSON.stringify([
+    app.url,
+    app.expectStatus,
+    app.checkType,
+    app.port,
+    app.keyword,
+    app.jsonQuery,
+    // Only when set, so a stored result from before #780 still matches.
+    ...(app.dnsName?.trim() ? [app.dnsName.trim()] : []),
+    app.certWarnDays,
+  ]);
+}
 
 // A real outage: down and not under maintenance.
 export function isOutage(s: Pick<AppStatus, "up" | "maintenance">): boolean {
@@ -302,15 +324,27 @@ export function formatBarLabel(
   const day = new Date(`${at}T00:00:00Z`);
   const dateOpts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   const days = spanMs && spanMs > 0 ? Math.round(spanMs / STATUS_RANGE_MS.d1) : 1;
-  if (days > 1) {
-    return formatRangeInZone(
-      day,
-      new Date(day.getTime() + (days - 1) * STATUS_RANGE_MS.d1),
-      "UTC",
-      dateOpts
-    );
+  let first = day.getTime();
+  let last = first + (days - 1) * STATUS_RANGE_MS.d1;
+  // A bar of several days narrowed to the days there's data for (#875): a
+  // 90d bar for a check added today said "Dec 6 – 8".
+  if (within?.from != null) {
+    const from = calendarDay(within.from, timeZone);
+    if (from > first && from <= last) first = from;
   }
-  return formatInZone(day, "UTC", dateOpts);
+  if (within?.to != null) {
+    const to = calendarDay(within.to, timeZone);
+    if (to < last && to >= first) last = to;
+  }
+  if (last > first) return formatRangeInZone(new Date(first), new Date(last), "UTC", dateOpts);
+  return formatInZone(new Date(first), "UTC", dateOpts);
+}
+
+// An instant's calendar day in a zone, as a UTC midnight, to compare with a
+// daily bar's date.
+function calendarDay(ms: number, timeZone: string): number {
+  const [m, d, y] = formatInZone(new Date(ms), timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).split("/");
+  return Date.UTC(Number(y), Number(m) - 1, Number(d));
 }
 
 // Build the timeline strip's screen-reader summary from its bars, so the whole
@@ -438,8 +472,16 @@ export type OutageEntry = {
 export type AppDetail = AppHistory & { outages: OutageEntry[] };
 export type StatusDetailResponse = { generatedAt: number; app: AppDetail };
 
-// The summary line for the status banner / dashboard pill. Names the single down
-// service; collapses to "Multiple services down" beyond one. An incident
+// Names in a line (#917): "Plex", "Plex and Old NAS", "Plex, Old NAS and
+// Grafana", and past three "Plex, Old NAS and 2 more".
+export function listNames(names: string[]): string {
+  if (names.length > 3) return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+// The summary line for the status banner / dashboard pill. Names what's
+// down, the first few of several (#917: "Multiple services down" named
+// none), and what's under maintenance the same way. An incident
 // announcement in force (#767) is the headline while nothing shown is
 // down: it told of an outage under "All systems operational".
 export function statusMessage(
@@ -453,12 +495,17 @@ export function statusMessage(
     if (incidents.length === 1) return incidents[0] || "Incident in progress";
     if (incidents.length > 1) return "Incidents in progress";
     if (maintenanceNames.length === 1) return `${maintenanceNames[0]} is under maintenance`;
-    if (maintenanceNames.length > 1) return "Maintenance in progress";
+    if (maintenanceNames.length > 1) return `${listNames(maintenanceNames)} are under maintenance`;
     return "All systems operational";
   }
   if (downNames.length === 1) return `${downNames[0]} is down`;
-  return "Multiple services down";
+  return `${listNames(downNames)} are down`;
 }
+
+// The one name for an app with no reading yet (#873, #917): a push app
+// waiting for its first ping, which /api/status answers nothing for, and a
+// check that hasn't run. Every page says it the same way.
+export const WAITING_WORDS = "Waiting for its first check";
 
 // A sign-in page's answer: the service is there, behind its login.
 const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
@@ -470,7 +517,7 @@ const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
 // for a sign-in" in red when the check was set to count it as down.
 export function inPlainWords(s: AppStatus | undefined): string {
   if (!s) return "Checking";
-  if (s.pending) return "Waiting for its first check";
+  if (s.pending) return WAITING_WORDS;
   if (s.maintenance) return "Under maintenance";
   if (s.up) return s.status != null && SIGN_IN_CODES.has(s.status) ? "Working, behind a sign-in" : "Working";
   if (s.status != null) return SIGN_IN_CODES.has(s.status) ? "Asks for a sign-in" : "Not working";

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import StatusDetail from "./StatusDetail";
 
 vi.mock("./PrefsProvider", () => ({
@@ -20,10 +20,103 @@ describe("status detail check configuration (#898)", () => {
   });
 });
 
+describe("status detail check configuration for every kind (#902)", () => {
+  const show = (check: { type: "icmp" | "json" | "tls" | "push" | "dns"; port?: number | null; expectStatus?: string; dnsName?: string }, url = "http://127.0.0.1:81") =>
+    render(<StatusDetail app={{ id: "x", name: "X", icon: "", subtitle: "", url }} check={{ port: null, expectStatus: "", ...check }} defaultRange="d1" isAdmin />);
+  const row = (term: string) => screen.getByText(term).nextElementSibling?.textContent;
+
+  it("gives ping no port", () => {
+    show({ type: "icmp" });
+    expect(row("Target")).toBe("127.0.0.1");
+  });
+  it("gives a JSON check its whole address and its expected status", () => {
+    show({ type: "json", expectStatus: "200" }, "http://nas:81/api/health");
+    expect(row("Target")).toBe("http://nas:81/api/health");
+    expect(row("Expected status")).toBe("200");
+  });
+  it("gives TLS its port", () => {
+    show({ type: "tls", port: 5001 }, "https://nas.lan");
+    expect(row("Target")).toBe("nas.lan:5001");
+    expect(row("Port")).toBe("5001");
+  });
+  it("says a push check contacts nothing", () => {
+    show({ type: "push" }, "http://nas.lan");
+    expect(row("Target")).toBe("None: it waits to be pinged");
+  });
+  it("says what a DNS check looks up", () => {
+    show({ type: "dns", dnsName: "home.lan" });
+    expect(row("Looks up")).toBe("home.lan");
+    cleanup();
+    show({ type: "dns" });
+    expect(row("Looks up")).toBe("example.com, to see that the server answers");
+  });
+});
+
 describe("status detail for the household (#803)", () => {
   it("leaves the check's configuration to an admin", () => {
     render(<StatusDetail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "200-399" }} defaultRange="d1" isAdmin={false} />);
     expect(screen.queryByText("Check configuration")).toBeNull();
     expect(screen.queryByText("200-399")).toBeNull();
+  });
+});
+
+// #873, #917: a push app with no reading reads as every page says it, once
+// the statuses have come, and "Checking…" until then.
+describe("status detail for an app waiting for its first check", () => {
+  it("says so once /api/status has answered without it", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history") ? new Response(null, { status: 404 }) : Response.json({ checkedAt: Date.now(), results: [] })
+      )
+    );
+    try {
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "job", name: "Backups", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "push", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+      await screen.findByText("Waiting for its first check");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// #983: each range's uptime showed twice, in its tile and again in the
+// graph's heading (and the latency in the response-time heading).
+describe("status detail's figures", () => {
+  it("are said once, in the ranges' tiles", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const w = (v: number) => ({ h1: v, d1: v, d30: v, d90: v });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history")
+          ? Response.json({
+              generatedAt: Date.now(),
+              app: {
+                id: "nas",
+                uptime: { h1: 100, d1: 99.5, d30: 98.25, d90: 97.5 },
+                latency: { ...w(0), h1: { avg: 12, max: 40 }, d1: { avg: 15, max: 60 }, d30: { avg: 18, max: 90 }, d90: { avg: 21, max: 120 } },
+                series: { h1: [], d1: [{ at: "2026-12-14T10", uptime: 99.5, ms: 15 }], d30: [], d90: [] },
+                since: 0,
+                downSince: null,
+                outages: [],
+              },
+            })
+          : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: true, status: 200, ms: 9 }] })
+      )
+    );
+    try {
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin={false} />);
+      await screen.findByText("Uptime over 24h");
+      expect(screen.getAllByText("99.5%")).toHaveLength(1);
+      expect(screen.getAllByText(/avg 15\s*ms · max 60\s*ms/)).toHaveLength(1);
+      expect(screen.getByText("Response time over 24h").textContent).toBe("Response time over 24h");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

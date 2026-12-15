@@ -64,15 +64,27 @@ const writes = globalSingleton<ConfigWrites>("__ctrlcenterConfigWrites", () => (
 async function ensureConfigExists(): Promise<void> {
   try {
     await fs.access(CONFIG_PATH);
+    return;
   } catch {
-    await fs.mkdir(path.dirname(CONFIG_PATH), { recursive: true });
-    // 0600 like every config write (#386; lib/config/files.ts). Not through
-    // writeFileAtomic: this runs outside the write queue, where concurrent
-    // first reads would share its temp file.
-    await fs.writeFile(CONFIG_PATH, dump(configSchema.parse({})), {
-      encoding: "utf8",
-      mode: 0o600,
-    });
+    // None yet: write the defaults.
+  }
+  await fs.mkdir(path.dirname(CONFIG_PATH), { recursive: true });
+  // Written whole under a name of its own, then linked into place, so a
+  // first read elsewhere never meets it half-written: a build's prerender
+  // workers are processes of their own, and one read `enabled: f`, cut
+  // short, as a string (#923). A link that finds a file there already
+  // leaves that one. Not through writeFileAtomic: this runs outside the
+  // write queue, where concurrent first reads would share its temp file.
+  // 0600 like every config write (#386; lib/config/files.ts).
+  const fresh = `${CONFIG_PATH}.${process.pid}.${Math.random().toString(36).slice(2)}.new`;
+  await fs.writeFile(fresh, dump(configSchema.parse({})), { encoding: "utf8", mode: 0o600 });
+  try {
+    await fs.link(fresh, CONFIG_PATH);
+  } catch (e) {
+    // No hard links on this filesystem: a rename is whole too.
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") await fs.rename(fresh, CONFIG_PATH);
+  } finally {
+    await fs.rm(fresh, { force: true });
   }
 }
 

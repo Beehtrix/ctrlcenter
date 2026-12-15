@@ -12,6 +12,8 @@ vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push, refresh: () => {}, replace: () => {} }),
 }));
+const signOut = vi.fn(async () => {});
+vi.mock("@/lib/sign-out", () => ({ signOut: () => signOut() }));
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
   useLookPrefs: () => ({ surfaceIsLight: false }),
@@ -78,7 +80,8 @@ describe("the bottom bar (#641)", () => {
     await user.click(boards);
     expect(boards.getAttribute("aria-expanded")).toBe("true");
     const sheet = screen.getByRole("dialog", { name: "Menu" });
-    expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Media", "Status", "Help"]);
+    // Not Home and Status again, which the tabs beside it are (#940).
+    expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Media", "Help"]);
     expect(within(sheet).getByRole("link", { name: "Media" }).getAttribute("aria-current")).toBe("page");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
@@ -87,7 +90,7 @@ describe("the bottom bar (#641)", () => {
 
   // #793: Enter opened the sheet with focus left on Menu, 31 Tabs from the
   // sheet's first link, and Sign in and the portal sat below the boards.
-  it("takes the focus into the sheet and keeps it there, with Sign in first", async () => {
+  it("takes the focus into the sheet and keeps it there, with a visitor's settings first", async () => {
     const user = userEvent.setup();
     render(<SiteBarClient {...props} you={null} />);
     const menu = within(bar()).getByRole("button", { name: "Menu" });
@@ -95,7 +98,7 @@ describe("the bottom bar (#641)", () => {
     await user.keyboard("{Enter}");
     const sheet = screen.getByRole("dialog", { name: "Menu" });
     const links = within(sheet).getAllByRole("link");
-    expect(links[0].textContent).toBe("Sign in");
+    expect(links[0].textContent).toBe("Settings");
     expect(document.activeElement).toBe(links[0]);
     // Tab from the last item comes round to the first, not out to the page.
     const items = within(sheet).getAllByRole("link");
@@ -106,17 +109,61 @@ describe("the bottom bar (#641)", () => {
     expect(document.activeElement).toBe(menu);
   });
 
-  // #701: signed out on a phone, Sign in was only behind Settings.
-  it("offers Sign in in the sheet while signed out, back to this page, as the larger screens' menu does", async () => {
+  // #701: signed out on a phone, Sign in was only behind Settings; then
+  // only under Menu, beside a tab that read Settings (#940).
+  it("makes the account tab Sign in while signed out, back to this page, with Settings under Menu", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<SiteBarClient {...props} you={null} />);
+    expect(within(bar()).getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?next=%2Fb%2Fmedia");
     await user.click(within(bar()).getByRole("button", { name: "Menu" }));
     const sheet = screen.getByRole("dialog", { name: "Menu" });
-    expect(within(sheet).getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?next=%2Fb%2Fmedia");
+    expect(within(sheet).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/account");
+    expect(within(sheet).queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Sign out" })).toBeNull();
     unmount();
     render(<SiteBarClient {...props} />);
+    expect(within(bar()).queryByRole("link", { name: "Sign in" })).toBeNull();
+  });
+
+  // #940: a visitor's Settings moved into the sheet, so on that page Menu
+  // is where they are.
+  it("marks Menu where a visitor is on their Settings", () => {
+    render(<SiteBarClient {...props} you={null} current="account" boards={props.boards.map((b) => ({ ...b, current: false }))} />);
+    const menu = within(bar()).getByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-current")).toBe("page");
+    expect(menu.className).toContain("text-fg");
+  });
+
+  // #940: a member's sheet had no account entry; signing out was on their
+  // account page alone.
+  it("offers Sign out in the sheet, under their name", async () => {
+    const user = userEvent.setup();
+    render(<SiteBarClient {...props} />);
     await user.click(within(bar()).getByRole("button", { name: "Menu" }));
-    expect(within(screen.getByRole("dialog", { name: "Menu" })).queryByRole("link", { name: "Sign in" })).toBeNull();
+    const sheet = screen.getByRole("dialog", { name: "Menu" });
+    within(sheet).getByText("Kim Lee");
+    await user.click(within(sheet).getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  // #940: with the sheet open, Home and Menu were both lit.
+  it("lights Menu alone while its sheet is open, keeping where you are", async () => {
+    const user = userEvent.setup();
+    render(<SiteBarClient {...props} current="board:home" boards={props.boards.map((b) => ({ ...b, current: b.id === "home" }))} />);
+    const home = within(bar()).getByRole("link", { name: "Home" });
+    expect(home.className).toContain("text-fg");
+    await user.click(within(bar()).getByRole("button", { name: "Menu" }));
+    expect(home.className).not.toContain("text-fg");
+    expect(home.getAttribute("aria-current")).toBe("page");
+    expect(within(bar()).getByRole("button", { name: "Menu" }).className).toContain("text-fg");
+  });
+
+  // #940: a home board of another name is named nowhere else.
+  it("keeps a home board with a name of its own in the sheet", async () => {
+    const user = userEvent.setup();
+    render(<SiteBarClient {...props} boards={[{ ...props.boards[0], name: "Family" }, props.boards[1]]} />);
+    await user.click(within(bar()).getByRole("button", { name: "Menu" }));
+    expect(within(screen.getByRole("dialog", { name: "Menu" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Family", "Media", "Help"]);
   });
 
   it("leaves the layout editor off a board that can't be edited, as My board (#643)", async () => {
@@ -188,9 +235,9 @@ describe("the bottom bar (#641)", () => {
     expect(document.activeElement).toBe(searchTab);
   });
 
-  it("gives a visitor Settings, and leaves out what the site has off", () => {
+  it("gives a visitor Sign in, and leaves out what the site has off", () => {
     render(<SiteBarClient {...props} you={null} searchField={false} pages={[{ id: "help", name: "Help", href: "/help", glyph: "help", current: false }]} />);
-    expect(tabs()).toEqual(["Home", "Menu", "Settings"]);
+    expect(tabs()).toEqual(["Home", "Menu", "Sign in"]);
   });
 });
 
@@ -241,6 +288,16 @@ describe("the bottom bar under View as (#953)", () => {
     const sheet = screen.getByRole("dialog", { name: "Menu" });
     expect(within(sheet).queryByText("Sign in")).toBeNull();
     expect(within(sheet).getByRole("link", { name: "Media" }).getAttribute("href")).toBe("/admin/view-as/kim/b/media");
+  });
+
+  // #958: on a desktop it took the whole screen, where theirs drops under
+  // its field: a panel now, which a press on the page around it puts away.
+  it("puts their search away at a press around it", async () => {
+    render(<BottomBar props={theirs} viewAs="Kim" />);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const search = screen.getByRole("dialog", { name: "Search" });
+    await userEvent.pointer({ keys: "[MouseLeft]", target: search.parentElement! });
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   });
 
   it("finds their boards at View as's addresses, opened by Ctrl K or the bar's Search", async () => {

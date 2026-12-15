@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { greetingFor, hourIn } from "@/lib/datetime";
+import { useViewerZone } from "../PrefsProvider";
 import type { Mode } from "../prefs/themeApply";
 
 // A miniature of the dashboard for the mode being edited (#328): the greeting
@@ -12,6 +15,7 @@ import type { Mode } from "../prefs/themeApply";
 // beside the tabs on wide screens and above them on a phone, where the live
 // page is off-screen while editing.
 export function PreviewCard({ mode }: { mode: Mode }) {
+  const greeting = useGreeting();
   return (
     <div
       aria-label={`Preview of the ${mode} theme`}
@@ -25,7 +29,8 @@ export function PreviewCard({ mode }: { mode: Mode }) {
         <span className="text-[10px] text-ink-40">live</span>
       </div>
       <p className="mt-2 text-xl leading-tight font-bold tracking-tight text-fg">
-        Good evening<span className="gradient-text">!</span>
+        <span suppressHydrationWarning>{greeting}</span>
+        <span className="gradient-text">!</span>
       </p>
       <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] uppercase">
         Applications
@@ -62,4 +67,22 @@ export function PreviewCard({ mode }: { mode: Mode }) {
       </p>
     </div>
   );
+}
+
+// The greeting the home page gives at this hour in the viewer's zone (#911),
+// where the preview said "Good evening" at any hour. Set after mount, as the
+// home's own is, so the server's hour doesn't stay.
+function useGreeting(): string {
+  const { timezone } = useViewerZone();
+  const [hour, setHour] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setHour(hourIn(new Date(), timezone));
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [timezone]);
+  return hour === null ? "Hello" : greetingFor(hour);
 }

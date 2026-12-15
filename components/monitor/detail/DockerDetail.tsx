@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import type { DockerContainer, DockerDetail as DockerDetailData } from "@/lib/services/docker";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { fetchDockerLogs, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dot, EmptyRow, Section, Stat, StatGrid, UsageBar, type Tone } from "../kit";
+import { BUSY, fetchDockerLogs, useMonitorAction, useMonitorIntegration } from "../actions";
+import { Dot, EmptyRow, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
 import { containerTone, LogModal } from "./PortainerDetail";
 
@@ -52,15 +52,15 @@ function ContainerRow({
         <span className="ml-auto flex shrink-0 gap-2">
           {running ? (
             <>
-              <Button aria-label={`Restart ${c.name}`} variant="ghost" size="sm" disabled={busy} onClick={() => onAction("restart", c)}>
+              <Button aria-label={`Restart ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("restart", c)}>
                 Restart
               </Button>
-              <Button aria-label={`Stop ${c.name}`} variant="danger" size="sm" disabled={busy} onClick={() => onAction("stop", c)}>
+              <Button aria-label={`Stop ${c.name}`} variant="danger" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("stop", c)}>
                 Stop
               </Button>
             </>
           ) : (
-            <Button aria-label={`Start ${c.name}`} variant="ghost" size="sm" disabled={busy} onClick={() => onAction("start", c)}>
+            <Button aria-label={`Start ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("start", c)}>
               Start
             </Button>
           )}
@@ -88,10 +88,8 @@ export default function DockerDetail({
   onActed?: () => void;
 }) {
   const confirm = useConfirm();
-  const { busy, error, run } = useMonitorAction(onActed);
+  const { busy, error, failed, run } = useMonitorAction(onActed);
   const integration = useMonitorIntegration();
-  // The container last acted on, whose row shows the action's error.
-  const [acted, setActed] = useState<string | null>(null);
   const [logTarget, setLogTarget] = useState<DockerContainer | null>(null);
   const [logs, setLogs] = useState("");
   const [logLoading, setLogLoading] = useState(false);
@@ -100,6 +98,7 @@ export default function DockerDetail({
   const logSeq = useRef(0);
 
   const onAction = async (action: "start" | "stop" | "restart", c: DockerContainer) => {
+    if (busy === c.id) return;
     if (action !== "start") {
       const verb = action === "stop" ? "Stop" : "Restart";
       const ok = await confirm({
@@ -110,8 +109,7 @@ export default function DockerDetail({
       });
       if (!ok) return;
     }
-    setActed(c.id);
-    await run(c.id, { service: "docker", action, container: c.id });
+    await run(c.id, { service: "docker", action, container: c.id }, `${action} ${c.name}`);
   };
 
   const openLogs = async (c: DockerContainer) => {
@@ -155,9 +153,10 @@ export default function DockerDetail({
           {
             title: "Containers",
             metrics: [
-              { key: "running", label: "Running", color: 3 },
-              { key: "unhealthy", label: "Unhealthy", color: "down" },
-              { key: "stopped", label: "Stopped", color: "muted" },
+              // The cards' figures, which change with an action (#868).
+              { key: "running", label: "Running", color: 3, now: t.running },
+              { key: "unhealthy", label: "Unhealthy", color: "down", now: t.unhealthy },
+              { key: "stopped", label: "Stopped", color: "muted", now: t.stopped },
             ],
             format: count,
           },
@@ -168,9 +167,12 @@ export default function DockerDetail({
         title="Containers"
         count={t.total}
         description={
-          actionsAllowed
-            ? "Start, stop or restart a container, or read its logs."
-            : "Turn on actions for this integration in Settings to start, stop and restart containers and read their logs."
+          actionsAllowed ? (
+            "Start, stop or restart a container, or read its logs."
+          ) : (
+            // The switch is in its settings, at Page and tile (#988).
+            <TurnOnActions>to start, stop and restart containers and read their logs.</TurnOnActions>
+          )
         }
         flush
       >
@@ -183,7 +185,7 @@ export default function DockerDetail({
                   container={c}
                   actionsAllowed={actionsAllowed}
                   busy={busy === c.id}
-                  error={acted === c.id && busy !== c.id ? error : null}
+                  error={failed === c.id ? error : null}
                   onAction={onAction}
                   onLogs={openLogs}
                 />

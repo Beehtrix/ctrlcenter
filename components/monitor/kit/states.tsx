@@ -2,7 +2,10 @@
 // (#508): it can't be reached, or it answered with data from before a
 // failed refresh. Each fills the page as a designed state, not a stray line.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
+import { useMonitorIntegration } from "../actions";
 import { Glyph } from "./glyphs";
 import { STATE_DOT, type ServiceState } from "../state";
 import { serviceTrouble } from "@/lib/service-errors";
@@ -64,17 +67,41 @@ export function StaleNotice({ error, since }: { error: string | null; since: str
   );
 }
 
+// Where an integration's actions are turned on (#988): its settings, at
+// Page and tile, where "Allow actions from the dashboard" is.
+export const actionsHref = (integration: string) =>
+  `${INTEGRATIONS_PATH}?edit=${encodeURIComponent(integration)}&section=dashboard`;
+
+// What a read-only page says it would do with its actions on, linking to
+// the switch by its name: "Turn on Allow actions from the dashboard to …".
+export function TurnOnActions({ children }: { children: ReactNode }) {
+  const integration = useMonitorIntegration();
+  return (
+    <>
+      Turn on{" "}
+      <Link href={actionsHref(integration)} className="underline underline-offset-2 hover:text-fg">
+        Allow actions from the dashboard
+      </Link>{" "}
+      {children}
+    </>
+  );
+}
+
 // The status dot, pulsing while data is flowing so the page reads as live
 // (stilled with the rest of the app's motion).
-// `warn`: live, but worth a look (#804): amber, and still.
-export function LiveDot({ state, warn = false }: { state: ServiceState; warn?: boolean }) {
-  const amber = warn && state === "live";
+// `warn`: live, but worth a look (#804): amber, and still. `alert`: live,
+// but with something that needs fixing (#936): red, and still.
+export function LiveDot({ state, warn = false, alert = false }: { state: ServiceState; warn?: boolean; alert?: boolean }) {
+  const red = alert && state === "live";
+  const amber = warn && !red && state === "live";
   return (
     <span aria-hidden className="relative flex h-2 w-2">
-      {state === "live" && !amber && (
+      {state === "live" && !amber && !red && (
         <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 motion-safe:animate-ping ${STATE_DOT[state]}`} />
       )}
-      <span className={`relative inline-flex h-2 w-2 rounded-full ${amber ? "bg-status-warning-mark" : STATE_DOT[state]}`} />
+      <span
+        className={`relative inline-flex h-2 w-2 rounded-full ${red ? "bg-status-down" : amber ? "bg-status-warning-mark" : STATE_DOT[state]}`}
+      />
     </span>
   );
 }

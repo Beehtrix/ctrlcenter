@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import type { AccountView } from "./AccountPage";
+import { readLocalPrefs } from "@/lib/account-prefs-client";
 
 // Your own settings in one place (#638), with the account page's tests
 // (#423, #449, #578, #581) carried over.
@@ -50,7 +51,10 @@ beforeEach(() => {
   window.matchMedia = ((query: string) =>
     ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.__ccAccountPrefs;
+});
 
 const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Options = {}) => {
   sent = [];
@@ -86,6 +90,9 @@ const mount = ({ passkeys = [], section, visitor, tokenList = [], ...over }: Opt
     provider: null,
     ...over,
   };
+  // The page-load script's word that this browser holds the account's
+  // copy (#637), so the page syncs.
+  if (!visitor) window.__ccAccountPrefs = { id: account.id, values: readLocalPrefs(), state: "ok" };
   return render(
     <PrefsProvider
       defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
@@ -141,7 +148,7 @@ describe("My account: one page for your own settings (#638)", () => {
     await waitFor(() => expect(tab(/^Sessions/).textContent).toBe("Sessions1 signed in"));
     expect(tab(/^Profile/).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("heading", { name: "Sam", level: 1 })).toBeDefined();
-    screen.getByText("Synced to your account");
+    screen.getByText("Saved to your account");
 
     await user.click(tab(/^Preferences/));
     expect(panel("Preferences").hidden).toBe(false);
@@ -206,14 +213,159 @@ describe("My account: one page for your own settings (#638)", () => {
   // #727: the browser's zone was shown in the field as if it had been typed.
   it("keeps only a chosen time zone in the field", async () => {
     const user = userEvent.setup();
+    // A browser in another zone than the site's (UTC).
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: "Europe/Berlin" };
+    });
     mount({ section: "preferences" });
     const field = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
     expect(field.value).toBe("");
     await waitFor(() => expect(field.placeholder).not.toBe(""));
+    // The browser's own zone, offered by name (#1020: "Keep this browser's"
+    // read as the choice of what this browser keeps).
+    const own = "Use Europe/Berlin";
+    await waitFor(() => within(panel("Preferences")).getByRole("button", { name: own }));
     await user.type(field, "Asia/Tokyo");
     expect(field.value).toBe("Asia/Tokyo");
     expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Asia/Tokyo");
-    expect(within(panel("Preferences")).queryByRole("button", { name: "Keep this browser's" })).toBeNull();
+    expect(within(panel("Preferences")).queryByRole("button", { name: own })).toBeNull();
+    zone.mockRestore();
+  });
+
+  // #1038: "Berlin", typed and not picked, showed in the summary as chosen.
+  it("keeps a time zone typed but not picked as a draft, and says which it may mean", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    const field = prefs.getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
+    await user.type(field, "Berlin");
+    expect(field.value).toBe("Berlin");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => prefs.getByText(/"Berlin" isn't a time zone yet: pick one from the list, such as Europe\/Berlin\. Until then, UTC is used\./));
+    expect(localStorage.getItem("ctrlcenter:prefs")).toBeNull();
+    expect(tab(/^Preferences/).textContent).not.toContain("Berlin");
+    // A whole zone is chosen.
+    await user.clear(field);
+    await user.type(field, "Europe/Berlin");
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Europe/Berlin");
+    expect(prefs.queryByText(/isn't a time zone yet/)).toBeNull();
+  });
+
+  it("doesn't offer the browser's zone when it's the site's", async () => {
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await waitFor(() => prefs.getByText(/None chosen, so the site's, UTC, is used/));
+    expect(prefs.queryByRole("button", { name: /^Use UTC/ })).toBeNull();
+  });
+
+  // #1020: signed in, an account's look and settings follow it to this
+  // browser, unless this browser keeps its own.
+  it("lets this browser keep its own settings instead of the account's, and follow it again", async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    localStorage.setItem("ctrlcenter:account", "sam");
+    localStorage.setItem("ctrlcenter:visitor", JSON.stringify({ "ctrlcenter:theme": "light" }));
+    const { unmount } = mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    expect(prefs.getByRole("button", { name: "Follow my account" }).getAttribute("aria-pressed")).toBe("true");
+    prefs.getByText(/as on every device you sign in on/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved to your account · follows you to every device");
+    screen.getByText("Saved to your account");
+
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use this browser's own" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBe("sam");
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(localStorage.getItem("ctrlcenter:account")).toBe("sam");
+
+    // After the reload: this browser keeps its own, and says so.
+    unmount();
+    reload.mockClear();
+    mount({ section: "preferences" });
+    const own = within(panel("Preferences"));
+    await waitFor(() => expect(own.getByRole("button", { name: "Use this browser's own" }).getAttribute("aria-pressed")).toBe("true"));
+    // Focus comes back to the choice, not the top of the page.
+    await waitFor(() => expect(document.activeElement).toBe(own.getByRole("button", { name: "Use this browser's own" })));
+    own.getByText(/What you change here stays here/);
+    within(document.getElementById("you-panel-preferences")!).getByText("Saved in this browser only · it keeps its own settings");
+    screen.getByText("This browser's own settings");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    expect(own.queryByRole("button", { name: "Save now" })).toBeNull();
+    // The dashboard still follows the account.
+    within(document.getElementById("you-panel-dashboard")!).getByText("Saved to your account · follows you to every device");
+    await user.click(own.getByRole("button", { name: "Follow my account" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Follow my account" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+  });
+
+  // #1031: an account held to Sign-in opened there after the switch, where
+  // the choice wasn't shown, and focus started at the top of the page.
+  it("opens on the choice after a switch, though the account would open on Sign-in", async () => {
+    sessionStorage.setItem("ctrlcenter:switched-here", "account");
+    mount({ section: "preferences", mustChangePassword: true });
+    await waitFor(() => expect(panel("Preferences").hidden).toBe(false));
+    expect(panel("Sign-in").hidden).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(within(panel("Preferences")).getByRole("button", { name: "Follow my account" })));
+    expect(sessionStorage.getItem("ctrlcenter:switched-here")).toBeNull();
+  });
+
+  it("opens on Sign-in for an account held there, without a switch", () => {
+    mount({ section: "preferences", mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+  });
+
+  // The switch loads the page again; offline, that was the browser's error page.
+  it("leaves this browser as it is when switching offline", async () => {
+    const user = userEvent.setup();
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    localStorage.setItem("ctrlcenter:account", "sam");
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    await user.click(prefs.getByRole("button", { name: "Use this browser's own" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    prefs.getByText(/so nothing changed/);
+    expect(localStorage.getItem("ctrlcenter:prefs-own")).toBeNull();
+    onLine.mockRestore();
+  });
+
+  // #1022: it said "Saved to your account" whatever happened.
+  it("says when a change couldn't be saved to the account", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const bar = within(document.getElementById("you-panel-preferences")!);
+    bar.getByText("Saved to your account · follows you to every device");
+    screen.getByText("Saved to your account");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    // On its way, the badge says so too.
+    await waitFor(() => screen.getByText("Saving…"));
+    await waitFor(() => bar.getByText(/Not saved to your account yet: kept in this browser/), { timeout: 3000 });
+    screen.getByText("Not saved to your account yet");
+    // Offline, that's said plainly, not as a fault.
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
+    await user.clear(zone);
+    await user.type(zone, "Europe/Berlin");
+    await waitFor(() => bar.getByText("You're offline: kept in this browser, and sent when you're back"), { timeout: 3000 });
+    screen.getByText("Offline · kept here for now");
+    onLine.mockRestore();
+  });
+
+  it("says it's signed out when the session ended elsewhere, not that it'll send", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const bar = within(document.getElementById("you-panel-preferences")!);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Unauthorized" }, { status: 401 })));
+    await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
+    await waitFor(() => expect(bar.getByRole("status").textContent).toBe("Not saved: you've been signed out here. Sign in again, and it's sent"), {
+      timeout: 3000,
+    });
+    expect(bar.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe("/login");
+    screen.getByText("Signed out");
   });
 
   it("orders, unpins and adds favorites", async () => {
@@ -306,7 +458,26 @@ describe("My account: one page for your own settings (#638)", () => {
     vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "down" }, { status: 503 }));
     await user.selectOptions(dash.getByRole("combobox", { name: "Widget to add to My board" }), "Media");
     await user.click(dash.getAllByRole("button", { name: "Add" }).at(-1)!);
-    expect(dash.getByRole("alert").textContent).toBe("Couldn't save that to your account. Try again in a moment.");
+    // It's sent again with the rest, as the save line says (#1058)…
+    expect(dash.getByRole("alert").textContent).toBe("Not saved to your account yet: it's kept here and sent when it can be.");
+    // …and the note goes once the account has it.
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true }));
+    const saveNow = within(document.getElementById("you-panel-dashboard")!).getByRole("button", { name: "Save now" });
+    // Offered while a change waits, and held once it's sent (#1049).
+    expect(saveNow.getAttribute("aria-disabled")).toBe("false");
+    await user.click(saveNow);
+    await waitFor(() => expect(dash.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(saveNow.getAttribute("aria-disabled")).toBe("true"));
+  });
+
+  it("gives a favorite's description two lines on a phone (#984)", () => {
+    // 44px buttons take the row's width; a one-line cut left "Movies and s…".
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    mount({ section: "preferences" });
+    const favorites = within(panel("Favorites"));
+    const subtitle = favorites.getByText("Movies");
+    expect(subtitle.className).toContain("line-clamp-2");
+    expect(subtitle.className).not.toContain("truncate");
   });
 
   it("offers a visitor no My board, start board or hidden list", () => {
@@ -381,6 +552,23 @@ describe("My account: sign-in (#449, #578)", () => {
     expect(screen.getByText("ADMIN_PASSWORD")).toBeDefined();
   });
 
+  // #909: after "Password changed" the section still spoke of
+  // ADMIN_PASSWORD, or of a password set for you, until a reload.
+  it("updates in place once a password is set", async () => {
+    const user = userEvent.setup();
+    mount({ section: "sign-in", envPassword: true, mustChangePassword: true });
+    const signIn = within(panel("Sign-in"));
+    signIn.getByText(/was set for you/);
+    await user.click(signIn.getByRole("button", { name: "Set a password" }));
+    await user.type(screen.getByLabelText("Current password"), "from-the-env-file");
+    await user.type(screen.getByLabelText("New password (min 12 characters)"), "my-own-password-1");
+    await user.type(screen.getByLabelText("Confirm new password"), "my-own-password-1");
+    await user.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(signIn.queryByText(/environment variable for now/)).toBeNull());
+    expect(signIn.queryByText(/was set for you/)).toBeNull();
+    signIn.getByRole("button", { name: "Change password" });
+  });
+
   it("welcomes someone who just chose a password from an invite, and nudges them to a second factor (#579)", () => {
     const { unmount } = mount({ welcome: true });
     expect(screen.getByText(/Your password is set, and you're signed in\. Add an authenticator app below/)).toBeDefined();
@@ -410,7 +598,8 @@ describe("My account: the profile (#581)", () => {
     await user.clear(name);
     await user.type(name, "Sam Patel");
     await waitFor(() => expect(sent.at(-1)).toEqual({ url: "/api/account", method: "PATCH", body: { name: "Sam Patel" } }), { timeout: 2000 });
-    await profile.findByText("Saved");
+    // In the words the other sections use (#1052).
+    await profile.findByText("Saved to your account · follows you to every device");
   });
 
   it("saves at once with Save now", async () => {
@@ -424,5 +613,67 @@ describe("My account: the profile (#581)", () => {
     await waitFor(() => expect(sent.filter((s) => s.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam!" } }]), {
       timeout: 300,
     });
+  });
+});
+
+// #1052: offline, the name said "Couldn't save — Failed to fetch" beside a
+// badge saying "Saved to your account", and was never sent.
+describe("My account: a display name that can't reach the account", () => {
+  const online = (on: boolean) => Object.defineProperty(window.navigator, "onLine", { value: on, configurable: true });
+  afterEach(() => online(true));
+
+  // The page's fetch, with /api/account out of reach while `down`.
+  const cutOff = () => {
+    const state = { down: true };
+    const pageFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/account" && state.down) throw new TypeError("Failed to fetch");
+        return pageFetch(url, init);
+      })
+    );
+    return state;
+  };
+
+  it("says it's offline in plain words, keeps the name, and sends it once back", async () => {
+    const user = userEvent.setup();
+    mount({ name: "Sam" });
+    const net = cutOff();
+    online(false);
+    const profile = within(panel("Profile"));
+    await user.type(profile.getByRole("textbox", { name: /^Display name/ }), " P");
+    await profile.findByText("You're offline: kept in this browser, and sent when you're back", undefined, { timeout: 2000 });
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    // The badge by the name says so too, where it said "Saved to your account".
+    await screen.findByText("Offline · kept here for now");
+    expect(screen.queryByText("Saved to your account")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:pending-name:sam")!)).toEqual({ name: "Sam P", from: "Sam" });
+
+    net.down = false;
+    online(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account").at(-1)?.body).toEqual({ name: "Sam P" }));
+    await profile.findByText("Saved to your account · follows you to every device");
+    await screen.findByText("Saved to your account");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+  });
+
+  it("sends a name left unsent when the page opens again", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Sam" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Sam P");
+    await waitFor(() => expect(sent.filter((r) => r.url === "/api/account")).toEqual([{ url: "/api/account", method: "PATCH", body: { name: "Sam P" } }]), {
+      timeout: 2000,
+    });
+  });
+
+  it("drops a name left unsent once the account's name has changed since", async () => {
+    localStorage.setItem("ctrlcenter:pending-name:sam", JSON.stringify({ name: "Sam P", from: "Sam" }));
+    mount({ name: "Samantha" });
+    expect((within(panel("Profile")).getByRole("textbox", { name: /^Display name/ }) as HTMLInputElement).value).toBe("Samantha");
+    expect(localStorage.getItem("ctrlcenter:pending-name:sam")).toBeNull();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sent.filter((r) => r.url === "/api/account")).toEqual([]);
   });
 });

@@ -14,7 +14,7 @@ export default function SearchSettings({ d }: { d: SettingsDraft }) {
   return (
     <Card
       title="Search"
-      intro="The field in the site bar, on every page: it finds apps, bookmarks, boards and pages as you type, and searches the web on Enter. Ctrl K or / opens it from anywhere. Where it sits in the bar is on Site look."
+      intro="The field in the site bar, on every page: it finds apps, bookmarks, boards and pages as you type (and, for an admin, the admin's pages and settings), and searches the web on Enter. Ctrl K or / opens it from anywhere. Where it sits in the bar is on Site look."
       toggle={{
         checked: settings.search.field,
         onChange: (field) => setSettings({ ...settings, search: { ...settings.search, field } }),

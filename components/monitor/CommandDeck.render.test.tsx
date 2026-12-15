@@ -48,3 +48,39 @@ describe("the deck's ring", () => {
   });
 });
 
+
+// #878, #936: Library's "grabbed or imported this week" was cut short at a
+// desktop's width, four totals across.
+describe("the deck's totals", () => {
+  it("let a total's second line run to two lines at any width", () => {
+    const sonarr = { ...offline(1), id: "sonarr", label: "Sonarr", error: null, data: { upcoming: [], recent: [], health: [] } } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[sonarr]} now={0} />);
+    const sub = screen.getByText("grabbed or imported this week");
+    expect(sub.className).toContain("line-clamp-2");
+    expect(sub.className).not.toMatch(/\btruncate\b/);
+  });
+});
+
+// #936: "2 alerts · 11 problems" didn't say whose the alerts were.
+describe("the deck's verdict", () => {
+  it("says whose its alerts are", () => {
+    const truenas = {
+      ...offline(1),
+      id: "truenas",
+      type: "truenas",
+      label: "NAS",
+      error: null,
+      data: {
+        pools: [],
+        apps: [],
+        system: null,
+        alerts: [
+          { level: "critical", message: "Pool tank is DEGRADED" },
+          { level: "critical", message: "Disk sdb has failed" },
+        ],
+      },
+    } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[truenas]} now={0} />);
+    expect(screen.getByText("2 TrueNAS alerts")).toBeTruthy();
+  });
+});

@@ -11,10 +11,12 @@ import { SERVICE_IDS, SERVICE_META } from "./services/ids";
 export const SETUP_STEPS = ["Location and time", "Your first apps", "Status and alerts", "Protect the portal", "A theme"] as const;
 
 // Where an unfinished setup would resume (#789), for the home page's line
-// to an admin: its step, counted from 1, or null when it isn't waiting.
-export function setupWaiting(config: Pick<Config, "settings" | "apps" | "bookmarks">): { step: number; of: number } | null {
+// to an admin: its step, counted from 1, and whether it got past the first
+// (#910), or null when it isn't waiting.
+export function setupWaiting(config: Pick<Config, "settings" | "apps" | "bookmarks">): { step: number; of: number; started: boolean } | null {
   if (!needsSetup(config)) return null;
-  return { step: Math.min(config.settings.setupStep ?? 0, SETUP_STEPS.length - 1) + 1, of: SETUP_STEPS.length };
+  const at = Math.min(config.settings.setupStep ?? 0, SETUP_STEPS.length - 1);
+  return { step: at + 1, of: SETUP_STEPS.length, started: at > 0 };
 }
 
 export function needsSetup(config: Pick<Config, "settings" | "apps" | "bookmarks">): boolean {
@@ -69,37 +71,57 @@ export function appNameFromUrl(url: string): string {
   }
 }
 
-// The URLs in pasted text: one per line (or comma-separated), http(s) only,
-// duplicates dropped. A bare host is given http:// when it looks like one (a
-// dot, a port, or localhost); anything else is skipped, and said to be
-// (#685). A line may start with the app's name ("AdGuard Home
-// http://192.168.1.2", #788), kept in `names` by its URL.
-export function parsePasted(text: string): { urls: string[]; skipped: string[]; names: Record<string, string> } {
+// The URLs in pasted text: one per line (or comma-separated), http(s) only.
+// A bare host is given http:// when it looks like one (a dot, a port, or
+// localhost); anything else is skipped, and said to be (#685). A line may
+// name its app before the address ("AdGuard Home http://192.168.1.2", #788)
+// or after it ("http://10.0.0.7 NAS", #871), kept in `names` by its URL. An
+// address given twice is added once, and said to be (`repeated`, #871).
+export function parsePasted(text: string): { urls: string[]; skipped: string[]; names: Record<string, string>; repeated: string[] } {
   const urls: string[] = [];
   const skipped: string[] = [];
+  const repeated: string[] = [];
   const names: Record<string, string> = {};
-  // A line of addresses alone is each of them, not a name and an address.
+  // A line of addresses alone is each of them, not a name and an address:
+  // all written with a scheme, or all without. One with and one without
+  // ("http://10.0.0.7 my.nas") is an address and its name.
+  const schemed = (w: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(w);
   const lines = text
     .split(/[\n,]+/)
     .flatMap((raw) => {
       const words = raw.trim().split(/\s+/);
-      return words.length > 1 && words.every((w) => pastedUrl(w) !== null) ? words : [raw];
+      const alike = words.every((w) => schemed(w)) || words.every((w) => !schemed(w));
+      return words.length > 1 && alike && words.every((w) => pastedUrl(w) !== null) ? words : [raw];
     });
   for (const raw of lines) {
     const t = raw.trim();
     if (!t) continue;
-    const at = t.search(/\S+$/);
-    const name = t.slice(0, at).trim();
-    const href = pastedUrl(t.slice(at));
+    const { href, name } = addressAndName(t);
     if (href === null) skipped.push(t);
-    else if (!urls.includes(href)) {
+    else if (urls.includes(href)) {
+      if (!repeated.includes(href)) repeated.push(href);
+    } else {
       urls.push(href);
-      // "Router: http://…" and "NAS - http://…" name it without the mark.
-      const named = name.replace(/\s*[:\-–—|]+$/, "").trim();
+      // "Router: http://…", "NAS - http://…" and "http://… - NAS" name it
+      // without the mark.
+      const named = name.replace(/^[:\-–—|]+\s*/, "").replace(/\s*[:\-–—|]+$/, "").trim();
       if (named) names[href] = named.slice(0, 80);
     }
   }
-  return { urls, skipped, names };
+  return { urls, skipped, names, repeated };
+}
+
+// A line's address, at its end or else at its start, and the rest of it.
+// One written out with its scheme comes first: in "http://10.0.0.7 my.nas"
+// the name only looks like a host.
+function addressAndName(t: string): { href: string | null; name: string } {
+  const first = t.match(/^\S+/)?.[0] ?? "";
+  const lead = first.length < t.length ? pastedUrl(first) : null;
+  const last = t.search(/\S+$/);
+  const href = pastedUrl(t.slice(last));
+  const schemed = (w: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(w);
+  if (href !== null && !(lead !== null && schemed(first) && !schemed(t.slice(last)))) return { href, name: t.slice(0, last).trim() };
+  return lead !== null ? { href: lead, name: t.slice(first.length).trim() } : { href: null, name: "" };
 }
 
 function pastedUrl(t: string): string | null {

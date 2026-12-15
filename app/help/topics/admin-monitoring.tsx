@@ -48,7 +48,15 @@ export function Checks() {
           </li>
           <li>
             <strong>Ping.</strong> An ICMP echo (the container must be
-            allowed to ping).
+            allowed to ping). A down one says why:{" "}
+            <strong>Ping isn&apos;t allowed here (NET_RAW)</strong> when
+            Docker doesn&apos;t let the container ping (add{" "}
+            <Code>NET_RAW</Code> to its <Code>cap_add</Code>),{" "}
+            <strong>No ping command here</strong> when CtrlCenter runs
+            somewhere without one (its image has one: install your
+            system&apos;s, or use a TCP check), <strong>Name not found</strong>{" "}
+            as below, and <strong>No reply</strong> when the host is off or
+            set not to answer pings, as many firewalls and Windows are.
           </li>
           <li>
             <strong>JSON query.</strong> Fetches a JSON endpoint and checks
@@ -62,8 +70,11 @@ export function Checks() {
             (<code>curl -fsS</code> is enough), and it counts as down when a
             run is missed. Set its interval to how often the job runs, up to
             a week: 1440 minutes for a nightly backup. A new
-            one is <em>Waiting for the first ping</em> until its job first
-            calls, and down if a whole interval passes without it.
+            one is <em>Waiting for its first check</em> until its job first
+            calls, and down if a whole interval passes without it. A down
+            one says why: <strong>No ping yet</strong> when none has come
+            since CtrlCenter started, <strong>Ping overdue</strong> when the
+            last one is older than its interval and a minute.
           </li>
           <li>
             <strong>TLS certificate.</strong> Reads the site&apos;s
@@ -163,7 +174,8 @@ export function Integrations() {
           drag one by the grip at the bottom left of its card to put it
           anywhere, or use <strong>Move earlier</strong> and{" "}
           <strong>Move later</strong> in its settings&apos;{" "}
-          <strong>Page and tile</strong> section.
+          <strong>Page and tile</strong> section (<strong>Tile</strong> for a
+          lighter one, which has no page).
           Services you haven&apos;t connected wait in one row below the cards.
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
@@ -332,9 +344,11 @@ export function Integrations() {
           Connections are read-only by default. For{" "}
           <strong>Portainer</strong>, <strong>Docker</strong>,{" "}
           <strong>Seerr</strong> and <strong>qBittorrent</strong> you can turn on{" "}
-          <strong>Allow actions from the dashboard</strong> per integration
+          <strong>Allow actions from the dashboard</strong> per integration,
+          in its settings under <strong>Page and tile</strong> (its page links
+          there while they&apos;re off),
           to control them from the page — start, stop, or restart containers and
-          read their logs; approve or deny requests; pause, resume, recheck or
+          read their logs; approve or decline requests; pause, resume, recheck or
           delete torrents. Actions stay off until you enable them, need
           two-factor sign-in turned on, ask before anything destructive, and
           are logged on the server. Leave the switch off and the dashboard
@@ -411,8 +425,9 @@ export function Alerts() {
           listed on the Overview under <strong>Needs attention</strong>, and
           Alerts carries a count in the sidebar, until a delivery gets
           through: once it&apos;s fixed, <strong>Send test</strong> clears
-          it. So is a channel that&apos;s switched on but missing what it
-          needs to send, such as a chat ID.
+          it, and a test that gets through sends what was waiting for the
+          channel within a minute. So is a channel that&apos;s switched on
+          but missing what it needs to send, such as a chat ID.
         </P>
       </Part>
       <Part title="Quiet hours">
@@ -765,7 +780,7 @@ export function Announcements() {
           Tell your household about maintenance and upcoming changes right on
           the <A href="/status">status page</A>, separate from the site-wide
           banner. On <strong>Admin → Announcements</strong>,{" "}
-          <strong>Add announcement</strong> starts
+          <strong>New announcement</strong> starts
           an entry with a kind (maintenance, incident, or notice — it
           tints the card), a title, and a message in the same inline markdown
           subset. An optional start and end schedule it: an entry with a

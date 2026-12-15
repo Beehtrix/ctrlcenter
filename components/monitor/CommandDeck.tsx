@@ -484,7 +484,9 @@ export default function CommandDeck({
     ? [
         offline ? `${offline} offline` : null,
         counts.guard ? "VPN guard" : null,
-        counts.alert ? `${counts.alert} alert${counts.alert === 1 ? "" : "s"}` : null,
+        // TrueNAS's own alerts, the only ones counted here, said as whose
+        // they are: "2 alerts" didn't say (#936).
+        counts.alert ? `${counts.alert} TrueNAS alert${counts.alert === 1 ? "" : "s"}` : null,
         // A red tile for another reason (#743).
         counts.tile ? `${counts.tile} ${counts.tile === 1 ? "problem" : "problems"}` : null,
       ]
@@ -565,10 +567,11 @@ export default function CommandDeck({
                     <span className="mt-0.5 block text-lg font-semibold tracking-tight tabular-nums text-ink-90 max-sm:line-clamp-2 sm:truncate">
                       {v.value}
                     </span>
+                    {/* Two lines at any width: Library's "grabbed or
+                        imported this week" was cut short on a desktop's
+                        four across (#878, #936). */}
                     {v.sub && (
-                      <span
-                        className={`block text-xs max-sm:line-clamp-2 sm:truncate ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}
-                      >
+                      <span className={`line-clamp-2 text-xs ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}
@@ -591,7 +594,7 @@ export default function CommandDeck({
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block text-sm text-ink-85" title={p.message}>
+                  <span className="line-clamp-2 text-sm text-ink-85" title={p.message}>
                     {/* The icon's color says how bad; a screen reader hears it (#518). */}
                     <span className="sr-only">{p.tone === "down" ? "Critical: " : "Warning: "}</span>
                     {p.message}

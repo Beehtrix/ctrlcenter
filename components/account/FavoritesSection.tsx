@@ -19,7 +19,8 @@ export function Glyph({ d }: { d: string }) {
   );
 }
 
-// Your favorites (#638): the apps you pinned, shown first on every board,
+// Your favorites (#638): the apps you pinned, shown in each board's
+// Favorites card, wherever the board has it (#1041),
 // in this order. Pin one from its card on the dashboard, or add it here.
 export default function FavoritesSection({ apps }: { apps: AccountApp[] }) {
   const { favorites, toggleFavorite, orderFavorites } = useFavorites();
@@ -39,7 +40,7 @@ export default function FavoritesSection({ apps }: { apps: AccountApp[] }) {
 
   return (
     <>
-      <Row label="Favorites" hint="Shown first on every board, in this order. Pin one from its card on your dashboard, or add it here." stacked>
+      <Row label="Favorites" hint="Shown in this order in each board's Favorites card. Pin one from its card on your dashboard, or add it here." stacked>
         {pinned.length === 0 ? (
           <p className="text-sm text-ink-60">Nothing pinned yet.</p>
         ) : (
@@ -50,8 +51,11 @@ export default function FavoritesSection({ apps }: { apps: AccountApp[] }) {
                 <li key={id} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
                   <Icon icon={app.icon} name={app.name} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{app.name}</span>
-                    {app.subtitle && <span className="block truncate text-xs text-ink-55">{app.subtitle}</span>}
+                    {/* Two lines each beside the buttons, a long word broken (#984, #1065). */}
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{app.name}</span>
+                    {app.subtitle && (
+                      <span className="line-clamp-2 text-xs text-ink-55 [overflow-wrap:anywhere]">{app.subtitle}</span>
+                    )}
                   </span>
                   <button type="button" aria-label={`Move ${app.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className={ICON_BUTTON}>
                     <Glyph d="M12 19V5M5 12l7-7 7 7" />

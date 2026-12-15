@@ -42,6 +42,26 @@ describe("LineChart", () => {
   });
 });
 
+// #868: Seerr's legend read "Waiting 3" beside a card saying 2, the last
+// reading recorded lagging an approval.
+describe("LineChart's legend", () => {
+  it("says the page's own figure where it has one", () => {
+    render(
+      <LineChart
+        label="Requests"
+        at={at}
+        format={String}
+        series={[
+          { label: "Waiting", color: 4, values: [3, 3, 3, 3], now: 2 },
+          { label: "Processing", color: 1, values: [2, 2, 2, 2] },
+        ]}
+      />
+    );
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Waiting2", "Processing2"]);
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Requests: Waiting now 2, peak 3; Processing now 2, peak 2");
+  });
+});
+
 // #752: the axis and the readout were in the browser's zone.
 describe("LineChart's times", () => {
   it("are in the viewer's zone, named once on the axis and on the readout", () => {

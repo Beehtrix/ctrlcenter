@@ -99,6 +99,14 @@ describe("Checks: every app's check (#589)", () => {
     screen.getByText("4 apps · 3 checked · 1 down");
   });
 
+  // #1074: before /api/status answers, every app read as never checked.
+  it("says each app is being checked until the statuses come", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url === "/api/status" ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ ok: true })))));
+    mount();
+    await waitFor(() => expect(row("plex").textContent).toContain("Checking"));
+    expect(screen.queryByText("Waiting for its first check")).toBeNull();
+  });
+
   it("leads from each row to that app's editor, on Monitoring", () => {
     mount();
     expect(screen.getByRole("link", { name: "NAS" }).getAttribute("href")).toBe("/admin/apps?edit=nas&section=monitoring");
@@ -130,6 +138,28 @@ describe("Checks: every app's check (#589)", () => {
   });
 });
 
+// #896: a phone or a tablet gets the table's narrow form.
+describe("Checks: the narrow rows", () => {
+  it("keeps the rule whole and says why an app is down", () => {
+    const apps = configSchema.parse({
+      apps: [
+        { id: "pihole", name: "Pi-hole", url: "http://127.0.0.1", checkType: "dns", dnsName: "nas.home.lan" },
+        { id: "job", name: "Quick job", url: "https://backup.lan", checkType: "push" },
+      ],
+    }).apps;
+    const down = { up: false, status: null, ms: 3, reason: "The server refused the lookup" };
+    render(<ChecksTable apps={apps} statuses={new Map([["pihole", down]])} loaded checksOn siteInterval={5} />);
+    // Under the name, the rule isn't cut short.
+    const rule = within(row("pihole")).getByText("DNS · 127.0.0.1 resolves nas.home.lan · every 5 min");
+    expect(rule.className).not.toContain("truncate");
+    // The reason, at every width.
+    const reason = within(row("pihole")).getByText("The server refused the lookup");
+    expect(reason.className).not.toMatch(/(^| )hidden/);
+    // A long word wraps in its column rather than running past the card.
+    expect(row("job").querySelector("td:last-child")!.className).not.toContain("whitespace-nowrap");
+  });
+});
+
 // #667: beside the "Any response" rule that lets a proxy's error pass.
 describe("Checks: a proxy's error passing as up", () => {
   it("says so beside the rule, only for any response", () => {
@@ -140,7 +170,7 @@ describe("Checks: a proxy's error passing as up", () => {
       ],
     }).apps;
     const gateway = { up: true, status: 502, ms: 9, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" };
-    render(<ChecksTable apps={apps} statuses={new Map([["sonarr", gateway], ["radarr", gateway]])} checksOn siteInterval={5} />);
+    render(<ChecksTable apps={apps} statuses={new Map([["sonarr", gateway], ["radarr", gateway]])} loaded checksOn siteInterval={5} />);
     expect(within(row("sonarr")).getAllByText("Passing on its proxy's 502")).not.toHaveLength(0);
     expect(within(row("radarr")).queryByText("Passing on its proxy's 502")).toBeNull();
   });

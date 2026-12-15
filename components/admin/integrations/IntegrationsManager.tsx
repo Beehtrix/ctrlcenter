@@ -10,6 +10,7 @@ import {
   alertAfterMinutes,
   guardedBy,
   integrationLabels,
+  keepNumberedNames,
   servicesByGroup,
   type ServiceId,
 } from "@/lib/services/ids";
@@ -206,11 +207,16 @@ export default function IntegrationsManager({
       return integrations.find((i) => i.id === target.id) ?? null;
     },
     stored: integrationPayload,
+    // Another service chosen, with nothing typed: still a blank form.
+    untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
     save: async (id, d, opts) => {
       const next = integrationPayload(d);
       await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
-      adoptIntegrations((list) => list.map((i) => (i.id === id ? asStored(next) : i)));
+      // Another of its type named for it ("Audiobookshelf 2") keeps that
+      // name when this rename would renumber it (#916). The server stores
+      // it so, from what it holds; this copy follows suit.
+      adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(next) : i))));
       void refresh();
     },
     add: async (d) => {
@@ -443,12 +449,17 @@ export default function IntegrationsManager({
               >
                 {servicesByGroup().map(({ group, types }) => (
                   <optgroup key={group} label={group}>
-                    {types.map((t) => (
-                      <option key={t} value={t}>
-                        {SERVICE_META[t].label}
-                        {integrations.some((i) => i.type === t) ? " (another)" : ""}
-                      </option>
-                    ))}
+                    {types.map((t) => {
+                      // How many are connected already: "(another)" on
+                      // each, with every one connected, said nothing (#916).
+                      const n = integrations.filter((i) => i.type === t).length;
+                      return (
+                        <option key={t} value={t}>
+                          {SERVICE_META[t].label}
+                          {n > 0 ? ` (${n} connected)` : ""}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 ))}
               </SelectField>
@@ -596,8 +607,9 @@ export default function IntegrationsManager({
               <Hint>
                 A {meta.credentials === "apiKey" && !/password/i.test(meta.keyLabel ?? "") ? "key" : "password"} is stored
                 encrypted and never shown again{isNew ? "" : "; leave the field blank to keep the one saved"}. Any field can name an environment variable instead: write{" "}
-                <code>{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that variable for the
-                container.
+                {/* A long name breaks where it must: on a phone it ran off the editor's edge (#916). */}
+                <code className="[overflow-wrap:anywhere]">{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that
+                variable for the container.
                 {legacy && <> The {legacy} variable, if set, wins over this field.</>}
               </Hint>
             )}
@@ -605,7 +617,24 @@ export default function IntegrationsManager({
         ),
       },
     ];
-    if (meta.alertConditions) {
+    if (!meta.alertConditions) {
+      // Nothing of its own to alert on: an Alerts tab that says so, where
+      // there was none and nothing said why (#916).
+      sections.push({
+        id: "alerts",
+        label: "Alerts",
+        summary: "None to set",
+        content: (
+          <Hint>
+            {meta.label} reports nothing here to alert on. To hear when it can&apos;t be reached, give it an{" "}
+            <Link href="/admin/apps" className="underline underline-offset-2 hover:text-ink-80">
+              app
+            </Link>{" "}
+            whose uptime check watches the same address.
+          </Hint>
+        ),
+      });
+    } else {
       sections.push({
         id: "alerts",
         label: "Alerts",
@@ -665,7 +694,8 @@ export default function IntegrationsManager({
     }
     sections.push({
       id: "dashboard",
-      label: "Page and tile",
+      // A lighter integration has no page, only a tile (#916).
+      label: meta.lite ? "Tile" : "Page and tile",
       summary: summaries.dashboard,
       content: (
         <>
@@ -764,6 +794,8 @@ export default function IntegrationsManager({
                 <LiveDot
                   state={content.state === "stale" ? "stale" : content.state === "live" ? "live" : "unreachable"}
                   warn={!!entry && worthALook(entry, now)}
+                  // Red as its card's dot is (#936).
+                  alert={content.alert === true}
                 />
               )}
               <span className="truncate">
@@ -834,6 +866,12 @@ export default function IntegrationsManager({
           Connect a service
         </button>
       </div>
+
+      {/* A new one's form under the button that opened it: Connect a
+          service's here, not under every card, some 2,500px down on a full
+          page (#881); a suggestion's (+ Portainer) under the cards, where
+          it was pressed. */}
+      {target?.kind === "new" && !target.at && editorNode}
 
       <div data-steps-aside>
         <CommandDeck snapshot={live} now={now} onShowProblems={showProblems} />
@@ -930,8 +968,9 @@ export default function IntegrationsManager({
               </Fragment>
             );
           })}
-          {/* A new service's editor opens at the end, where its card will be. */}
-          {target?.kind === "new" && <div className="col-span-full">{editorNode}</div>}
+          {/* A suggestion's new service opens at the end, where its card
+              will be, near the suggestion pressed. */}
+          {target?.kind === "new" && target.at && <div className="col-span-full">{editorNode}</div>}
         </div>
         {drag && dragged && (
           <DragGhost

@@ -83,6 +83,10 @@ describe("the Overview (#591)", () => {
     // #666: and why it got no answer, when the check knows.
     const named = buildOverview(facts({ apps: [{ app: app("nas", "NAS"), status: { up: false, status: null, ms: 0, reason: "Name not found" } }] }));
     expect(named.attention[0].detail).toBe("Its last check got no answer: name not found.");
+    // #873: a push check's reason alone, since it asks nothing.
+    const job = { ...app("job", "Backups"), checkType: "push" as const };
+    const late = buildOverview(facts({ apps: [{ app: job, status: { up: false, status: null, ms: 0, untimed: true, reason: "Ping overdue" } }] }));
+    expect(late.attention[0].detail).toBe("Ping overdue.");
   });
 
   it("leaves out an app that is down for maintenance, one never checked, and every app while checks are off", () => {

@@ -206,7 +206,7 @@ describe("Alerts: a channel's editor (#589)", () => {
   it("adds a new channel at the end, once it has its address", async () => {
     const user = userEvent.setup();
     mount(CHANNELS);
-    await user.click(screen.getByRole("button", { name: "Add channel" }));
+    await user.click(screen.getByRole("button", { name: "New channel" }));
     const editor = editorOf("New channel");
     // Nothing to test before it exists.
     expect(within(editor).queryByRole("button", { name: /^Send test/ })).toBeNull();
@@ -237,6 +237,35 @@ describe("Alerts: the page's own settings (#589)", () => {
     // At once: well inside the pause the autosave would have waited out.
     await waitFor(() => expect(saves.at(-1)?.alerts?.confirmations).toBe(4), { timeout: 300 });
     await waitFor(() => expect((saveNow as HTMLButtonElement).disabled).toBe(true));
+  });
+});
+
+// #875: after Send test, Recent deliveries kept "Trying again since…" until
+// a reload, and the focus fell to the page.
+describe("Alerts: a channel's Send test", () => {
+  it("reads the channel's deliveries again once it's sent, and keeps the focus on the button", async () => {
+    const at = Date.parse("2026-12-02T16:07:00Z");
+    const retrying = { at, what: "🔴 Plex is down", outcome: "retrying", detail: "HTTP 403; trying again for up to an hour" };
+    deliveries = { channels: { chat: { recent: [retrying], skipped: [] } } };
+    const fetchMock = vi.mocked(fetch);
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === "/api/alerts/test") {
+        deliveries = { channels: { chat: { recent: [{ at: at + 60_000, what: "Test alert", outcome: "sent", detail: "HTTP 204" }, retrying], skipped: [] } } };
+        return Response.json({ results: [{ id: "chat", label: "Chat", ok: true, detail: "HTTP 204" }] });
+      }
+      return base(url, init);
+    });
+    const user = userEvent.setup();
+    mount(CHANNELS, "chat");
+    const editor = editorOf("Edit Chat");
+    const tab = await within(editor).findByRole("tab", { name: /^Recent deliveries/ });
+    await waitFor(() => expect(tab.textContent).toMatch(/Trying again since/));
+    const button = within(editor).getByRole("button", { name: "Send test from Chat" });
+    await user.click(button);
+    await within(editor).findByText(/✓ Sent/);
+    await waitFor(() => expect(tab.textContent).toMatch(/Last sent/));
+    expect(document.activeElement).toBe(button);
   });
 });
 

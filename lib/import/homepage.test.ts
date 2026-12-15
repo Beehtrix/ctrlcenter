@@ -253,12 +253,73 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
-  it("says when a file can't be read at all", () => {
+  // #900: a broken line said "not JSON, YAML or a bookmark file", though
+  // it was YAML.
+  it("says which line of a YAML file can't be read", () => {
     expect(read([{ name: "x.yaml", text: "a: [unclosed" }]).files[0]).toEqual({
       name: "x.yaml",
       as: null,
-      error: "It isn't JSON, YAML or a bookmark file.",
+      error: "It's YAML, but line 1 can't be read: unexpected end of the stream within a flow collection.",
     });
+    const broken = "\n- Media:\n    - Plex:\n        href: http://plex.lan\n        description: Movies: and shows\n    - Sonarr:\n        href: http://sonarr.lan\n";
+    expect(read([{ name: "services.yaml", text: broken }]).files[0].error).toBe(
+      "It's YAML, but line 5 can't be read: bad indentation of a mapping entry."
+    );
+  });
+
+  // #900: an empty group refused the whole file.
+  it("skips a group with nothing in it, and brings the rest", () => {
+    const yaml = "- Empty group:\n- Media:\n    - Plex:\n        href: http://plex.lan\n    - Nothing here:\n";
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.files).toEqual([{ name: "services.yaml", as: "Homepage services" }]);
+    expect(p.apps.map((a) => [a.name, a.group])).toEqual([["Plex", "Media"]]);
+  });
+
+  // #900: the inner group came in ahead of its parent.
+  it("brings nested groups in the file's order, the outer first", () => {
+    const yaml = `
+- Nested:
+    - Inner group:
+        - Sonarr:
+            href: http://sonarr.lan
+    - Plex:
+        href: http://plex.lan
+- Last:
+    - Radarr:
+        href: http://radarr.lan
+    - Second inner:
+        - Lidarr:
+            href: http://lidarr.lan
+`;
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.apps.map((a) => [a.name, a.group])).toEqual([
+      ["Plex", "Nested"],
+      ["Sonarr", "Inner group"],
+      ["Radarr", "Last"],
+      ["Lidarr", "Second inner"],
+    ]);
+    expect(p.layoutGroups).toEqual(["Nested", "Inner group", "Last", "Second inner"]);
+  });
+
+  // #900: a long group name was cut mid-phrase, an open bracket kept, and
+  // nothing said.
+  it("cuts a long group's name at a word, and says so", () => {
+    const yaml = `
+- Things we run in the basement rack behind the water heater (garage, left side):
+    - Plex:
+        href: http://plex.lan
+    - A group inside with a name well past what CtrlCenter keeps for one:
+        - Sonarr:
+            href: http://sonarr.lan
+`;
+    const p = read([{ name: "services.yaml", text: yaml }]);
+    expect(p.apps.map((a) => a.group)).toEqual([
+      "Things we run in the basement rack behind the water heater…",
+      "A group inside with a name well past what CtrlCenter keeps…",
+    ]);
+    expect(p.files[0].notes).toEqual([
+      "A group's name is 60 characters at most, so 2 are cut short: “Things we run in the basement rack behind the water heater…”, “A group inside with a name well past what CtrlCenter keeps…”.",
+    ]);
   });
 });
 
@@ -280,13 +341,61 @@ secret:
 
   it("makes a Docker integration of each host and port, and says why a socket stays behind", () => {
     const p = read([{ name: "docker.yaml", text: DOCKER }]);
-    expect(p.files).toEqual([{ name: "docker.yaml", as: "Homepage Docker hosts" }]);
+    expect(p.files.map((f) => f.as)).toEqual(["Homepage Docker hosts"]);
     expect(p.integrations.map((i) => [i.type, i.name, i.url])).toEqual([
       ["docker", "my-docker", "http://dockerproxy:2375"],
       ["docker", "nas", "http://192.168.1.20:2375"],
     ]);
     expect(p.skipped.map((s) => s.what)).toEqual(["The Docker host local", "The Docker host secret"]);
     expect(p.skipped[0].why).toContain("socket proxy");
+    // With the way to connect one by hand (#914).
+    expect(p.skipped.map((s) => s.page)).toEqual(["integrations", "integrations"]);
+    // What every host needs is said once, under the file, and not that
+    // Homepage read it through a socket proxy (#914).
+    expect(p.integrations.map((i) => i.note)).toEqual([undefined, undefined]);
+    expect(p.files[0].notes).toEqual([
+      "Each host is read where Homepage read it, at its host and port: Docker's own API there, or a socket proxy that allows CONTAINERS=1.",
+    ]);
+  });
+
+  // #914: one without a port refused the whole file.
+  it("leaves a host without a port behind, saying why, and brings the rest", () => {
+    const p = read([{ name: "docker.yaml", text: "nas:\n  host: 192.168.1.20\nmy-docker:\n  host: dockerproxy\n  port: 2375\n" }]);
+    expect(p.files[0].as).toBe("Homepage Docker hosts");
+    expect(p.integrations.map((i) => i.name)).toEqual(["my-docker"]);
+    expect(p.skipped).toEqual([
+      {
+        what: "The Docker host nas",
+        why: "It names no port: connect it as a Docker integration by hand, at the port Docker or its socket proxy listens on.",
+        page: "integrations",
+      },
+    ]);
+  });
+
+  // #914: a host with TLS was ticked though its row said it wouldn't work.
+  it("holds a host reached with TLS, saying why", () => {
+    const p = read([{ name: "docker.yaml", text: "secure:\n  host: 10.0.0.2\n  port: 2376\n  tls:\n    caFile: ca.pem\n" }]);
+    expect(p.integrations).toEqual([expect.objectContaining({ name: "secure", held: true, note: expect.stringContaining("TLS certificates") })]);
+  });
+
+  // #914: names were cut at 60, so long ones read the same.
+  it("keeps long hosts' names apart", () => {
+    const prefix = "docker-host-in-the-basement-rack-behind-the-water-heater-number";
+    const yaml = Array.from({ length: 3 }, (_, i) => `${prefix}-0${i + 1}:\n  host: h${i}\n  port: 2375\n`).join("");
+    const names = read([{ name: "docker.yaml", text: yaml }]).integrations.map((i) => i.name);
+    expect(new Set(names).size).toBe(3);
+    expect(names.every((n) => n.length <= 60)).toBe(true);
+    expect(names[0]).toBe("docker-host-in-the-basement-rack-behind…ter-heater-number-01");
+    // Two that would still read the same are numbered.
+    const same = `${"x".repeat(30)}-same-middle-${"y".repeat(30)}`;
+    const twins = read([{ name: "docker.yaml", text: `${same}a-tail-that-is-equal:\n  host: a\n  port: 1\n${same}b-tail-that-is-equal:\n  host: b\n  port: 1\n` }]);
+    const [one, two] = twins.integrations.map((i) => i.name);
+    expect(one).not.toBe(two);
+    expect(two.length).toBeLessThanOrEqual(60);
+    // An emoji where it's cut stays whole, or goes.
+    const emoji = `${"d".repeat(38)}\u{1F433}${"e".repeat(30)}\u{1F433}${"f".repeat(19)}`;
+    const [whale] = read([{ name: "docker.yaml", text: `"${emoji}":\n  host: w\n  port: 1\n` }]).integrations.map((i) => i.name);
+    expect(whale.replace(/\u{1F433}/gu, "")).not.toMatch(/[\uD800-\uDFFF]/);
   });
 
   it("isn't taken for any other file", () => {

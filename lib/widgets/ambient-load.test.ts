@@ -219,6 +219,9 @@ describe("loadAmbient", () => {
     stubSources();
     const data = await load([row("dead", "feed"), row("news", "feed"), row("notes", "notes")]);
     expect(data.panels).toEqual([
+      // With nothing to show: the view draws it only where it stood while
+      // it was being read, until the next turn (#903).
+      { kind: "news", id: "dead", title: "Local news", items: [], unread: true },
       {
         kind: "news",
         id: "news",
@@ -248,8 +251,12 @@ describe("loadAmbient", () => {
       )
     );
     const data = await load([row("quiet", "feed"), row("dead", "feed")], { instances: [quiet, dead] });
-    // No panel, as no box is empty; and only the dead one can't be read.
-    expect(data.panels).toEqual([]);
+    // Nothing to show, which the view draws only where it stood while it
+    // was being read (#903); and only the dead one can't be read.
+    expect(data.panels).toEqual([
+      { kind: "news", id: "quiet", title: "Village news", items: [] },
+      { kind: "news", id: "dead", title: "Local news", items: [], unread: true },
+    ]);
     expect(data.troubles).toEqual(["Can't read Local news"]);
   });
 
@@ -265,7 +272,7 @@ describe("loadAmbient", () => {
       )
     );
     const data = await load([row("mixed", "feed")], { instances: [mixed] });
-    expect(data.panels).toEqual([]);
+    expect(data.panels).toEqual([{ kind: "news", id: "mixed", title: "Mixed news", items: [], unread: true }]);
     expect(data.troubles).toEqual(["Can't read Mixed news"]);
   });
 
@@ -338,6 +345,22 @@ describe("loadAmbient", () => {
     expect(none.appStatus).toBeUndefined();
     expect(none.leftOut).toBeUndefined();
   });
+
+  // The review of #892 (#903): a kiosk with a favorites row polled status
+  // whenever checks were on, though no app it could show was checked.
+  it("marks its favorites only where one of the apps they could be is checked", async () => {
+    stubSources();
+    const unwatched = (a: AppItem) => ({ ...a, monitor: false }) as AppItem;
+    const nas = { ...app("nas", "infra"), onBoards: false } as AppItem;
+    // Plex isn't checked, and the NAS, which is, is never on a board.
+    expect((await load([row("f", "favorites")], { apps: [unwatched(APPS[0]), nas] })).appStatus).toBeUndefined();
+    expect((await load([row("f", "favorites")], { apps: [APPS[0], nas] })).appStatus).toBe(true);
+    // Standing in for an apps card, only that card's apps count: the NAS
+    // is checked, and isn't one of them.
+    const standIn = await load([row("media", "apps")], { apps: [unwatched(APPS[0]), APPS[1]] });
+    expect(standIn).toMatchObject({ favorites: true, favoriteIds: ["plex"] });
+    expect(standIn.appStatus).toBeUndefined();
+  });
 });
 
 // #883: a slow API card held the whole kiosk, the clock included, for six
@@ -382,8 +405,10 @@ describe("loadAmbient: a deadline for each source", () => {
     expect(first.late).toBe(true);
     expect(first.events?.map((e) => e.summary)).toEqual(["Dinner", "Shared"]);
     expect(first.eventsUnsure).toBe(true);
-    // It's still being read, which the week says (#892).
+    // It's still being read, which the week says (#892): one of the two,
+    // whose other's events are there (#903).
     expect(first.eventsPending).toBe(true);
+    expect(first.eventsReading).toBe("one of the calendars");
     expect(first.troubles).toEqual([]);
     expect(first.panels.map((p) => p.kind)).toEqual(["comingUp", "note"]);
     // The read went on. Still out, the next page joins it and asks no twice.
@@ -397,6 +422,7 @@ describe("loadAmbient: a deadline for each source", () => {
         expect(next.events?.map((e) => e.summary)).toEqual(["Late lunch", "Dinner", "Shared"]);
         expect(next.eventsUnsure).toBeUndefined();
         expect(next.eventsPending).toBeUndefined();
+        expect(next.eventsReading).toBeUndefined();
       },
       { timeout: 5_000 }
     );
@@ -404,7 +430,7 @@ describe("loadAmbient: a deadline for each source", () => {
 
   it("goes without a lone calendar that's late, and doesn't call the week quiet", async () => {
     const data = await slowCalendar().alone();
-    expect(data).toMatchObject({ late: true, events: null, eventsPending: true, troubles: [] });
+    expect(data).toMatchObject({ late: true, events: null, eventsPending: true, eventsReading: "the calendar", troubles: [] });
     // Coming up keeps its place for what the calendar will bring.
     expect(data.panels).toEqual([{ kind: "comingUp", id: "ambient.coming-up" }]);
   });

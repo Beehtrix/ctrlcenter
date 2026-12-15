@@ -19,7 +19,7 @@ const history = (id: string, d1: number | null) => ({
   id,
   uptime: { ...windows(null), d1 },
   latency: windows(null),
-  series: { h1: [], d1: [], d30: [], d90: [] },
+  series: { h1: [], d1: d1 == null ? [] : [{ at: "2026-12-14T10", uptime: d1, ms: null }], d30: [], d90: [] },
   since: null,
   downSince: null,
 });
@@ -62,7 +62,7 @@ describe("lastAnswer", () => {
 describe("the status page on a phone (#645)", () => {
   it("lists a row an app, by group in the site's order, each with its last answer and uptime, to its own page", async () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
-    await screen.findByText("Up · HTTP 401");
+    await screen.findAllByText("Up · HTTP 401");
     const groups = screen.getAllByRole("region").filter((r) => r.closest(".sm\\:hidden"));
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Media", "Tools", "Other"]);
     const media = within(groups[0]);
@@ -97,5 +97,46 @@ describe("the status page for the household (#803)", () => {
     const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
     expect((await within(cards[0]).findAllByText("Down · HTTP 503")).length).toBeGreaterThan(0);
     expect(within(cards[0]).queryByText("Working, behind a sign-in")).toBeNull();
+    // #917: an up row says what its check got too, as on a phone, where it
+    // said nothing.
+    expect(within(cards[0]).getAllByText("Up · HTTP 401").length).toBeGreaterThan(0);
+  });
+
+  // #917: the state goes under the address, where it has the row's room,
+  // and the figures keep a fixed place for the latency so the %s line up.
+  it("says the state under the address, and keeps the latency to a fixed width", async () => {
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
+    const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
+    const [down] = await within(cards[0]).findAllByText("Down · HTTP 503");
+    expect(down.previousElementSibling?.textContent).toBe("nas.test");
+    // No latency in the range: its place is kept from lg up all the same.
+    const figures = within(cards[0]).getAllByText("87.3%")[0].parentElement!;
+    expect(figures.lastElementChild?.className).toContain("lg:w-[5.75rem]");
+  });
+});
+
+// #873, #917: a push app waiting for its first ping, which /api/status
+// answers nothing for, reads as every other page says it.
+describe("the status page for an app with no reading yet", () => {
+  it("says it's waiting for its first check, on a phone and from sm up, once the statuses have come", async () => {
+    const apps = [...APPS, app("job", "Backups", "Other")];
+    render(<StatusPage apps={apps} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
+    const phone = await screen.findAllByRole("region");
+    await within(phone.filter((r) => r.closest(".sm\\:hidden"))[2]).findByText("Waiting for its first check");
+    const cards = screen.getAllByRole("region").filter((r) => r.closest(".max-sm\\:hidden"));
+    expect(within(cards[2]).getAllByText("Waiting for its first check").length).toBeGreaterThan(0);
+    // Only the app without one.
+    for (const card of cards.slice(0, 2)) expect(within(card).queryByText("Waiting for its first check")).toBeNull();
+  });
+});
+
+// #917: each row was two Tab stops, its link and its strip.
+describe("the status page's rows from sm up", () => {
+  it("are one Tab stop each, the strip still described", async () => {
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} />);
+    const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
+    const strips = await within(cards[0]).findAllByRole("img", { name: /24h uptime timeline/ });
+    expect(strips.length).toBeGreaterThan(0);
+    for (const strip of strips) expect(strip.hasAttribute("tabindex")).toBe(false);
   });
 });
