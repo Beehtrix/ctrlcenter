@@ -233,14 +233,16 @@ function useNumberInput(props: NumberProps) {
   // Only an optional field is ever handed null.
   const emit = props.onChange as (value: number | null) => void;
   const id = useId();
-  const [announcement, setAnnouncement] = useState("");
-  const announcementFrame = useRef<number | null>(null);
+  // "At most …", with the value it was said of: once the value changes by
+  // other means (an import, a reset), it no longer says the field is at
+  // its maximum (#929).
+  const [announcement, setAnnouncement] = useState<{ text: string; value: number } | null>(null);
+  const announcementTimer = useRef<number | null>(null);
   useEffect(
     () => () => {
-      if (announcementFrame.current !== null)
-        window.clearTimeout(announcementFrame.current);
+      if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
     },
-    [],
+    []
   );
   // The raw text while the admin types, with the stored value it belongs to:
   // when the value changes under it (a city search sets the coordinates), the
@@ -253,10 +255,9 @@ function useNumberInput(props: NumberProps) {
     typed !== null && (Number.isNaN(typed) || !accepts(typed, spec)) ? rangeMessage(spec) : null;
 
   const onInput = (raw: string) => {
-    if (announcementFrame.current !== null)
-      window.clearTimeout(announcementFrame.current);
-    announcementFrame.current = null;
-    setAnnouncement("");
+    if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
+    announcementTimer.current = null;
+    setAnnouncement(null);
     const n = readNumber(raw);
     if (n === null && optional) {
       setDraft({ text: raw, value: null });
@@ -269,7 +270,7 @@ function useNumberInput(props: NumberProps) {
       setDraft({ text: String(max), value: max });
       // Cleared above, set again a moment later: a live region only speaks
       // when its text changes, so a second clamp in a row is read out too.
-      announcementFrame.current = window.setTimeout(() => setAnnouncement(`At most ${max}.`), 120);
+      announcementTimer.current = window.setTimeout(() => setAnnouncement({ text: `At most ${max}.`, value: max }), 120);
       if (max !== value) emit(max);
     } else {
       setDraft({ text: raw, value });
@@ -298,7 +299,7 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? announcement : undefined, input };
+  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
 }
 
 const describedBy = (...ids: (string | false | null | undefined)[]) =>

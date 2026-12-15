@@ -79,7 +79,12 @@ function environmentLine(e: PortainerEndpoint, r: PortainerDetailData["resources
 
 // An environment's tallies as chips.
 function Tallies({ endpoint }: { endpoint: PortainerEndpoint }) {
-  if (!endpoint.hasSnapshot) return <Pill>No snapshot</Pill>;
+  if (!endpoint.hasSnapshot)
+    return (
+      <span className="ml-auto">
+        <Pill>No snapshot</Pill>
+      </span>
+    );
   return (
     <span className="ml-auto flex flex-wrap justify-end gap-1.5">
       <Pill tone="up">{endpoint.running} running</Pill>

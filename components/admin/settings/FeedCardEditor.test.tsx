@@ -30,7 +30,11 @@ describe("feed entry count", () => {
 
     expect(count.value).toBe("15");
     expect(screen.queryByRole("alert")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15.")); await user.type(count, "9"); expect(screen.getByRole("status").textContent).toBe(""); await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15."));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15."));
+    // A digit more is stopped again, and said again (#929).
+    await user.type(count, "9");
+    expect(screen.getByRole("status").textContent).toBe("");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 15."));
     await user.tab();
     expect(count.value).toBe("15");
   });

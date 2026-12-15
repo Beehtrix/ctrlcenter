@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { NumberField } from "./ui";
+import { NumberField, TextField } from "./ui";
 
 function Harness({ clampOnInput = false }: { clampOnInput?: boolean }) {
   const [value, setValue] = useState(10);
@@ -45,10 +45,29 @@ describe("NumberField At most announcement", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect((input as HTMLInputElement).value).toBe("99");
     expect(screen.getByRole("alert").textContent).toBe("Enter a whole number from 1 to 50.");
-   
+  });
+
+  it("stops saying At most once the value changes by other means", async () => {
+    function Resettable() {
+      const [value, setValue] = useState(10);
+      return (
+        <>
+          <NumberField label="Entries" value={value} onChange={setValue} min={1} max={50} clampOnInput />
+          <button type="button" onClick={() => setValue(5)}>
+            Reset
+          </button>
+        </>
+      );
+    }
+    render(<Resettable />);
+    const input = screen.getByLabelText("Entries");
+    fireEvent.change(input, { target: { value: "99" } });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("At most 50."));
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 });
-import { TextField } from "./ui";
 
 // #916, #928, #940: a field with a limit says so once it's reached. The
 // note is a status in the page from the start, outside the label, so the

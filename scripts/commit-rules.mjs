@@ -310,7 +310,14 @@ function commitsInRange(base, head) {
   // message for its title and body, not one by one, as squash-merging it
   // would have judged them.
   const landed = new Set();
-  const landings = /^0+$/.test(base) || !known(base) ? [] : git("rev-list", "--merges", `${base}..${head}`).split("\n").filter(Boolean);
+  // With no base to go from (a new branch, a force push), a head that is a
+  // landing is still judged as one.
+  const landings =
+    /^0+$/.test(base) || !known(base)
+      ? LANDING.test(git("log", "-1", "--format=%B", head)) && git("rev-list", "--parents", "-n", "1", head).trim().split(" ").length > 2
+        ? [head]
+        : []
+      : git("rev-list", "--merges", `${base}..${head}`).split("\n").filter(Boolean);
   for (const merge of landings.reverse()) {
     const message = git("log", "-1", "--format=%B", merge);
     if (!LANDING.test(message)) continue;
