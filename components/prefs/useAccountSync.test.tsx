@@ -572,6 +572,7 @@ describe("a change that lost, loading again only once the page is free", () => {
     });
     expect(result.current.state).toBe("replaced");
     expect(result.current.replaced).toEqual(["ctrlcenter:density"]);
+    return result;
   };
 
   it("waits while a text field holds what was typed in it, and loads once it's empty and a minute has passed", async () => {
@@ -597,12 +598,15 @@ describe("a change that lost, loading again only once the page is free", () => {
     dialog.setAttribute("role", "alertdialog");
     dialog.setAttribute("aria-modal", "true");
     document.body.append(dialog);
-    await lose();
+    const result = await lose();
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
     expect(reload).not.toHaveBeenCalled();
+    // Meanwhile the page can offer to show the account's copy now.
+    expect(result.current.reloadWaiting).toBe(true);
     dialog.remove();
     await act(() => vi.advanceTimersByTimeAsync(61_000));
     expect(reload).toHaveBeenCalledTimes(1);
+    expect(result.current.reloadWaiting).toBe(false);
   });
 
   it("loads at once when nobody has used the page, as a wall tablet's", async () => {

@@ -283,7 +283,10 @@ export function YourSettings() {
           account while it waited is kept instead, and the page says so,
           even when the one here was made later, or the other device set it
           back to what it was: your account goes by what reached it first,
-          as a device&apos;s clock can&apos;t be trusted. Your favorites and
+          as a device&apos;s clock can&apos;t be trusted. The page shows
+          what your account kept once it loads again, or at once with{" "}
+          <em>Show it now</em> on the line at the foot of My account&apos;s
+          section. Your favorites and
           what you hide are merged instead: what each device pinned,
           unpinned, hid or showed is kept, in your account&apos;s order
           with what was pinned here after it, and an app that&apos;s hidden

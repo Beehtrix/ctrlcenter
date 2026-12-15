@@ -537,10 +537,10 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saved to your account · a change to Density from another device, saved while the one made here waited, was kept instead"
+        "Your account kept a change to Density from another device, saved while the one made here waited"
       )
     );
-    screen.getByText("Saved · another device's change was kept");
+    screen.getByText("Another device's change was kept");
     expect(document.body.textContent).not.toMatch(/newer/);
   });
 
@@ -555,16 +555,41 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saving to your account… · a change to Density from another device, saved while the one made here waited, was kept instead"
+        "Saving to your account… · your account kept a change to Density from another device, saved while the one made here waited"
       )
     );
     expect(bar.getByRole("button", { name: "Save now" }).getAttribute("aria-disabled")).toBe("false");
     answered(Response.json({ ok: true }));
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saved to your account · a change to Density from another device, saved while the one made here waited, was kept instead"
+        "Your account kept a change to Density from another device, saved while the one made here waited"
       )
     );
+  });
+
+  // The second try-out: Motion still showed "As themed" pressed right above
+  // the line saying the account kept another device's, for a minute and
+  // more, as the page waits to load again till nobody's using it.
+  it("offers to show what the account kept at once while the page waits to load again", async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    mount({
+      section: "look",
+      // The phone left Motion as themed.
+      prefsAnswer: async () => Response.json({ ok: true, conflicts: { "ctrlcenter:motion": null }, changed: {} }),
+    });
+    const bar = within(document.getElementById("you-panel-look")!);
+    expect(bar.queryByRole("button", { name: "Show it now" })).toBeNull();
+    await user.click(bar.getByRole("button", { name: "Reduced" }));
+    await waitFor(
+      () => expect(bar.getByRole("status").textContent).toBe("Your account kept a change to Motion from another device, saved while the one made here waited"),
+      { timeout: 3000 }
+    );
+    // Pressed just now, the page waits to load again; the person needn't.
+    expect(reload).not.toHaveBeenCalled();
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("names the parts of the page when several changes weren't kept, and says what it can when it can't name one", async () => {
@@ -572,7 +597,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-dashboard")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saved to your account · changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited, were kept instead"
+        "Your account kept changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited"
       )
     );
   });
@@ -582,7 +607,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saved to your account · a change from another device, saved while the one made here waited, was kept instead"
+        "Your account kept a change from another device, saved while the one made here waited"
       )
     );
   });

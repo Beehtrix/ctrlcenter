@@ -524,12 +524,16 @@ const replacedName = (key: string) => REPLACED_NAMES.find(([k]) => k === key)?.[
 // one waited is kept, even when this one was made later. So that's what
 // the line says, not that the other was newer: "a change to Density from
 // another device, saved while the one made here waited, was kept instead".
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// It doesn't open with "Saved to your account": the change made here
+// wasn't (the second try-out).
 function replacedWords(keys: readonly string[]): string {
   const names = REPLACED_NAMES.map(([, name]) => name).filter((name) => keys.some((k) => replacedName(k) === name));
   const what = names.length === 0 ? "" : ` to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
   return names.length > 1
-    ? `changes${what} from another device, saved while the ones made here waited, were kept instead`
-    : `a change${what} from another device, saved while the one made here waited, was kept instead`;
+    ? `Your account kept changes${what} from another device, saved while the ones made here waited`
+    : `Your account kept a change${what} from another device, saved while the one made here waited`;
 }
 
 // Under the sections that save as they change: where they're kept, and for
@@ -544,7 +548,7 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   "too-large": "Some of it is more than an account keeps, so it stays in this browser",
   off: "Not syncing with your account on this page: load it again to try once more",
   "signed-out": "Not saved: you've been signed out here. Sign in again, and it's sent",
-  replaced: `Saved to your account · ${replacedWords([])}`,
+  replaced: replacedWords([]),
 };
 // The badge by the name says the same, shorter.
 const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "checking"> | "offline", string> = {
@@ -554,7 +558,7 @@ const SYNC_BADGE: Record<Exclude<AccountSyncState, "saved" | "checking"> | "offl
   "too-large": "Partly kept in this browser",
   off: "Not syncing on this page",
   "signed-out": "Signed out",
-  replaced: "Saved · another device's change was kept",
+  replaced: "Another device's change was kept",
 };
 // Offline, a change waiting is no trouble: it goes once the browser's back.
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -633,7 +637,7 @@ const SETTLED_MS = 4000;
 // 106px over the bottom bar, and at the top of Your dashboard it covered
 // half of Make my board.
 function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean }) {
-  const { state, tooLarge, waiting: left, replaced } = useAccountSyncStatus();
+  const { state, tooLarge, waiting: left, replaced, reloadWaiting } = useAccountSyncStatus();
   const pending = changeTo(sectionsOf(left.keys.filter((k) => !left.kept.includes(k))));
   const kept = changeTo(sectionsOf(left.kept));
   // A moment's word on what Save now did: saved, or not just now (it said
@@ -707,13 +711,21 @@ function SaveBar({ signedIn, ownHere }: { signedIn: boolean; ownHere: boolean })
                         </>
                       )
                     : state === "replaced"
-                      ? `Saved to your account · ${replacedWords(replaced ?? [])}`
+                      ? replacedWords(replaced ?? [])
                       : // On its way, and what wasn't kept still said with it.
                         state === "saving" && replaced
-                        ? `${SYNC_SAID.saving} · ${replacedWords(replaced)}`
+                        ? `${SYNC_SAID.saving} · ${lowerFirst(replacedWords(replaced))}`
                         : SYNC_SAID[state]
             : "Saved in this browser"}
       </span>
+      {/* While the page waits to load again to show what the account kept,
+          the person can have it now: it shows the losing choice till then,
+          a minute or more once nobody's using the page. */}
+      {signedIn && !ownHere && replaced && reloadWaiting && (
+        <button type="button" onClick={() => window.location.reload()} className={buttonClasses("ghost", "sm")}>
+          Show it now
+        </button>
+      )}
       {signedIn && !ownHere && (
         <button
           type="button"

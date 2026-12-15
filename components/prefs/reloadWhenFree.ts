@@ -26,8 +26,15 @@ export type FreeReload = {
 
 // Watches the page from now on for someone using it: call when the page
 // starts syncing, so what was typed before a load is asked for is known.
-export function watchForUse(): FreeReload {
+// `onWaiting` hears when a load starts or stops waiting for the page to be
+// free, so the page can offer to show the account's copy at once.
+export function watchForUse(onWaiting: (waiting: boolean) => void = () => {}): FreeReload {
   let waiting = false;
+  const wait = (now: boolean) => {
+    if (waiting === now) return;
+    waiting = now;
+    onWaiting(now);
+  };
   let lastPress = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   // What a load would lose: text typed into a field that still holds it (a
@@ -69,11 +76,11 @@ export function watchForUse(): FreeReload {
     const since = Date.now() - lastPress;
     clearTimeout(timer);
     if (!busy() && (document.hidden || since >= IDLE_MS)) {
-      waiting = false;
+      wait(false);
       window.location.reload();
       return;
     }
-    waiting = true;
+    wait(true);
     timer = setTimeout(request, Math.max(IDLE_MS - since, 1000));
   };
   const onPress = () => {

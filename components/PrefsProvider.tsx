@@ -154,9 +154,22 @@ const MyDashboardContext = createContext<MyDashboardValue | null>(null);
 // Where a signed-in account's changes stand (#1022), for My account to say,
 // with what the account said of one too big to keep (#1023), which keys are
 // still to reach it (#1043), and those whose change made here wasn't kept
-// while that's still to say (null: nothing to say).
-type AccountSyncStatus = { state: AccountSyncState; tooLarge: string | null; waiting: Waiting; replaced: readonly string[] | null };
-const AccountSyncContext = createContext<AccountSyncStatus>({ state: "saved", tooLarge: null, waiting: NOTHING_WAITING, replaced: null });
+// while that's still to say (null: nothing to say), and whether the page
+// waits to load again to show the account's copy.
+type AccountSyncStatus = {
+  state: AccountSyncState;
+  tooLarge: string | null;
+  waiting: Waiting;
+  replaced: readonly string[] | null;
+  reloadWaiting: boolean;
+};
+const AccountSyncContext = createContext<AccountSyncStatus>({
+  state: "saved",
+  tooLarge: null,
+  waiting: NOTHING_WAITING,
+  replaced: null,
+  reloadWaiting: false,
+});
 export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
 function useRequired<T>(ctx: Context<T | null>, name: string): T {
@@ -506,8 +519,8 @@ export function PrefsProvider({
   // the sync reads the browser's copy once things settle.
   const { changed } = sync;
   const syncStatus = useMemo(
-    () => ({ state: sync.state, tooLarge: sync.tooLarge, waiting: sync.waiting, replaced: sync.replaced }),
-    [sync.state, sync.tooLarge, sync.waiting, sync.replaced]
+    () => ({ state: sync.state, tooLarge: sync.tooLarge, waiting: sync.waiting, replaced: sync.replaced, reloadWaiting: sync.reloadWaiting }),
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.reloadWaiting]
   );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 

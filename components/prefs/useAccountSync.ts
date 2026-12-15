@@ -166,9 +166,12 @@ export function useAccountSync(accountId: string | null) {
   // holds: the one way it loads again on its own, whatever asks.
   const freeReload = useRef<FreeReload | null>(null);
   const reloadWhenFree = useCallback(() => freeReload.current?.request(), []);
+  // Whether a load to show the account's copy waits for the page to be
+  // free: with a change made here not kept, the page offers to show it now.
+  const [reloadWaiting, setReloadWaiting] = useState(false);
   useEffect(() => {
     if (!accountId) return;
-    const watch = watchForUse();
+    const watch = watchForUse(setReloadWaiting);
     freeReload.current = watch;
     return () => {
       watch.stop();
@@ -504,5 +507,6 @@ export function useAccountSync(accountId: string | null) {
     state,
     waiting,
     replaced: replacedKeys,
+    reloadWaiting,
   };
 }
