@@ -189,6 +189,8 @@ export function useAccountSync(accountId: string | null) {
   // Whether a load to show the account's copy waits for the page to be
   // free: with a change made here not kept, the page offers to show it now.
   const [reloadWaiting, setReloadWaiting] = useState(false);
+  // Whether a load the person asks for would lose something typed here.
+  const hasDraft = useCallback(() => freeReload.current?.drafts() ?? false, []);
   useEffect(() => {
     if (!accountId) return;
     const watch = watchForUse(setReloadWaiting);
@@ -547,5 +549,6 @@ export function useAccountSync(accountId: string | null) {
     replaced: replacedKeys,
     replacedChoices,
     reloadWaiting,
+    hasDraft,
   };
 }

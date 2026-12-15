@@ -165,6 +165,8 @@ type AccountSyncStatus = {
   // Which of the dashboard's single choices weren't kept (#1056).
   replacedChoices: ReplacedChoices | null;
   reloadWaiting: boolean;
+  // Whether loading the page now would lose a draft typed on it.
+  hasDraft: () => boolean;
 };
 const AccountSyncContext = createContext<AccountSyncStatus>({
   state: "saved",
@@ -173,6 +175,7 @@ const AccountSyncContext = createContext<AccountSyncStatus>({
   replaced: null,
   replacedChoices: null,
   reloadWaiting: false,
+  hasDraft: () => false,
 });
 export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
@@ -530,8 +533,9 @@ export function PrefsProvider({
       replaced: sync.replaced,
       replacedChoices: sync.replacedChoices,
       reloadWaiting: sync.reloadWaiting,
+      hasDraft: sync.hasDraft,
     }),
-    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting]
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting, sync.hasDraft]
   );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 

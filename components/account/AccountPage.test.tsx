@@ -590,8 +590,21 @@ describe("My account: one page for your own settings (#638)", () => {
     );
     // Pressed just now, the page waits to load again; the person needn't.
     expect(reload).not.toHaveBeenCalled();
+    // But not over something typed and not saved yet, without asking.
+    const draft = document.createElement("textarea");
+    document.body.append(draft);
+    await user.type(draft, "half a note");
     await user.click(bar.getByRole("button", { name: "Show it now" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Load the page anyway?" });
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(reload).not.toHaveBeenCalled();
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Load the page anyway?" })).getByRole("button", { name: "Load the page" }));
     expect(reload).toHaveBeenCalledTimes(1);
+    draft.remove();
+    // With nothing typed to lose, at once.
+    await user.click(bar.getByRole("button", { name: "Show it now" }));
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it("names the parts of the page when several changes weren't kept, and says what it can when it can't name one", async () => {

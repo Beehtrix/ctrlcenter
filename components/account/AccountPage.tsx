@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useAccountSyncStatus, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
 import type { AccountSyncState } from "@/components/prefs/useAccountSync";
 import { ToastProvider } from "@/components/admin/Toast";
-import { ConfirmProvider } from "@/components/admin/Confirm";
+import { ConfirmProvider, useConfirm } from "@/components/admin/Confirm";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 import Sessions from "@/components/admin/Sessions";
 import ApiTokens from "@/components/admin/ApiTokens";
@@ -661,7 +661,8 @@ function SaveBar({
   // A board's name, to name a start board kept (#1056).
   boardName: (id: string) => string | undefined;
 }) {
-  const { state, tooLarge, waiting: left, replaced, replacedChoices, reloadWaiting } = useAccountSyncStatus();
+  const { state, tooLarge, waiting: left, replaced, replacedChoices, reloadWaiting, hasDraft } = useAccountSyncStatus();
+  const confirm = useConfirm();
   const pending = changeTo(sectionsOf(left.keys.filter((k) => !left.kept.includes(k))));
   const kept = changeTo(sectionsOf(left.kept));
   // A moment's word on what Save now did: saved, or not just now (it said
@@ -746,7 +747,23 @@ function SaveBar({
           the person can have it now: it shows the losing choice till then,
           a minute or more once nobody's using the page. */}
       {signedIn && !ownHere && replaced && reloadWaiting && (
-        <button type="button" onClick={() => window.location.reload()} className={buttonClasses("ghost", "sm")}>
+        <button
+          type="button"
+          onClick={async () => {
+            // The person's own choice, so it skips the wait; but not over
+            // something typed elsewhere on the page that isn't saved yet,
+            // without asking.
+            const go =
+              !hasDraft() ||
+              (await confirm({
+                title: "Load the page anyway?",
+                message: "Something you typed here isn't saved yet, and loading the page loses it.",
+                confirmLabel: "Load the page",
+              }));
+            if (go) window.location.reload();
+          }}
+          className={buttonClasses("ghost", "sm")}
+        >
           Show it now
         </button>
       )}

@@ -21,6 +21,9 @@ export type FreeReload = {
   request: () => void;
   // Whether a load is waiting for the page to be free.
   waiting: () => boolean;
+  // Whether something typed here is a draft a load would lose, whatever
+  // the keyboard's doing: for a load someone asks for, to ask them first.
+  drafts: () => boolean;
   stop: () => void;
 };
 
@@ -104,6 +107,7 @@ export function watchForUse(onWaiting: (waiting: boolean) => void = () => {}): F
   return {
     request,
     waiting: () => waiting,
+    drafts: () => [...typedIn.keys()].some((el) => el.isConnected && holdsText(el) && !kept(el)),
     stop: () => {
       clearTimeout(timer);
       for (const type of ACTIVITY) document.removeEventListener(type, onPress, true);
