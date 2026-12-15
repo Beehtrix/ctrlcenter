@@ -14,6 +14,10 @@ here.
 
 ### Fixed
 
+- **Monitors no longer points at an interval it does not show**: with status
+  checks off, "An interval marked (site) follows the one above" had nothing
+  above it. That sentence now shows only while checks are on, with the site's
+  interval above it. (#967)
 - **Portainer's containers keep their names on a phone**: with actions on, a
   container row's buttons took nearly the whole row, cutting the name to a few
   letters and hiding "(unhealthy)" in the status line, and the environment's
