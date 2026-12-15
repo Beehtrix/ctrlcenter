@@ -385,12 +385,31 @@ describe("bringing an account's preferences in (#637)", () => {
     it("says so once for one an open page was told the account didn't keep as it merged it", () => {
       // The open page sent Media as the start board; the account kept Kitchen.
       localStorage.setItem(DASH, board({ start: "media" }));
-      localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: [DASH], base: { [DASH]: board({ start: "media" }) }, at: { [DASH]: 100 }, replaced: [DASH] }));
+      localStorage.setItem(
+        PENDING_KEY,
+        JSON.stringify({ id: "sam", keys: [DASH], base: { [DASH]: board({ start: "media" }) }, at: { [DASH]: 100 }, replaced: [DASH], choices: ["start"] })
+      );
       const account = { [DASH]: board({ start: "kitchen" }) };
       expect(load("sam", account, { changed: { [DASH]: 300 } })).toMatchObject({ replaced: true, replacedKeys: [DASH], replacedChoices: { start: "kitchen" } });
       expect(JSON.parse(localStorage.getItem(DASH)!)).toMatchObject({ start: "kitchen" });
       expect(localStorage.getItem(PENDING_KEY)).toBeNull();
       expect(load("sam", account, { changed: { [DASH]: 300 } })).toMatchObject({ replaced: false });
+    });
+
+    // A review of the try-out's fixes: only My board was changed here, yet
+    // the line named the start board too, as what's here was compared with
+    // the account's, not with what it was changed from.
+    it("names only the choices the open page worked out weren't kept, not what else differs from the account's", () => {
+      // The account held Home and My board A; the open page changed My board
+      // to B; another device chose Kitchen and My board C.
+      localStorage.setItem(DASH, board({ start: "home", mine: ["b"] }));
+      localStorage.setItem(
+        PENDING_KEY,
+        JSON.stringify({ id: "sam", keys: [DASH], base: { [DASH]: board({ start: "home", mine: ["b"] }) }, at: { [DASH]: 100 }, replaced: [DASH], choices: ["mine"] })
+      );
+      const boot = load("sam", { [DASH]: board({ start: "kitchen", mine: ["c"] }) }, { changed: { [DASH]: 300 } });
+      expect(boot).toMatchObject({ replaced: true, replacedKeys: [DASH], replacedChoices: { mine: true } });
+      expect(boot).not.toHaveProperty("replacedChoices.start");
     });
 
     it("merges one kept through a sign-out, and in a browser that keeps its own look", () => {

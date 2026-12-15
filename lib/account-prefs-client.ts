@@ -51,8 +51,16 @@ export function writeLocalPrefs(values: AccountPrefs): void {
 // the account's time is later by the next load (or, without one, it holds
 // something else), that's newer, from elsewhere, and it wins. `replaced`:
 // those the account merged leaving out a single choice made here (#1056),
-// for the next load to say so, as it says a conflict.
-type PendingRecord = { keys: string[]; base: Record<string, string | null>; at: Record<string, number>; replaced?: string[] };
+// for the next load to say so, as it says a conflict; and `choices`, which
+// ("start", "mine"), as the page that sent it worked out from what it was
+// changed from, which the merge's base no longer is.
+type PendingRecord = {
+  keys: string[];
+  base: Record<string, string | null>;
+  at: Record<string, number>;
+  replaced?: string[];
+  choices?: string[];
+};
 
 function readPendingRecord(id: string): PendingRecord {
   try {
@@ -62,6 +70,7 @@ function readPendingRecord(id: string): PendingRecord {
       base?: unknown;
       at?: unknown;
       replaced?: unknown;
+      choices?: unknown;
     } | null;
     if (!p || p.id !== id || !Array.isArray(p.keys)) return { keys: [], base: {}, at: {} };
     const keys = p.keys.filter((k): k is string => typeof k === "string");
@@ -78,7 +87,8 @@ function readPendingRecord(id: string): PendingRecord {
       }
     }
     const replaced = Array.isArray(p.replaced) ? p.replaced.filter((k): k is string => typeof k === "string" && keys.includes(k)) : [];
-    return { keys, base, at, ...(replaced.length ? { replaced } : {}) };
+    const choices = replaced.length && Array.isArray(p.choices) ? p.choices.filter((c): c is string => c === "start" || c === "mine") : [];
+    return { keys, base, at, ...(replaced.length ? { replaced } : {}), ...(choices.length ? { choices } : {}) };
   } catch {
     return { keys: [], base: {}, at: {} };
   }
@@ -94,9 +104,17 @@ function writePending(id: string, keys: string[], from: Omit<PendingRecord, "key
     else {
       const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
       const replaced = (from.replaced ?? []).filter((k) => keys.includes(k));
+      const choices = replaced.length ? (from.choices ?? []) : [];
       window.localStorage.setItem(
         PENDING_KEY,
-        JSON.stringify({ id, keys, base: only(from.base), at: only(from.at), ...(replaced.length ? { replaced } : {}) })
+        JSON.stringify({
+          id,
+          keys,
+          base: only(from.base),
+          at: only(from.at),
+          ...(replaced.length ? { replaced } : {}),
+          ...(choices.length ? { choices } : {}),
+        })
       );
     }
   } catch {
@@ -125,7 +143,7 @@ export function addPending(id: string, keys: string[], held: AccountPrefs, times
     base[k] = held[k as keyof AccountPrefs] ?? null;
     timeOf(times, k, at);
   }
-  writePending(id, [...new Set([...p.keys, ...keys])], { base, at, replaced: p.replaced });
+  writePending(id, [...new Set([...p.keys, ...keys])], { base, at, replaced: p.replaced, choices: p.choices });
 }
 
 // The keys the account now holds as this browser has them: confirmed, unless
@@ -144,7 +162,7 @@ export function settlePending(id: string, sent: Record<string, string | null>, t
   writePending(
     id,
     p.keys.filter((k) => !confirmed(k)),
-    { base, at, replaced: p.replaced }
+    { base, at, replaced: p.replaced, choices: p.choices }
   );
 }
 
@@ -153,12 +171,23 @@ export function settlePending(id: string, sent: Record<string, string | null>, t
 // change made here since is a change from that. The time stays the one
 // from before the merge, so the account merges each send of the key until
 // the page loads again with its copy. `replaced`: those of them whose merge
-// left out a start board or My board chosen here, which the next load says.
-export function mergedPending(id: string, sent: Record<string, string | null>, replaced: readonly string[] = []): void {
+// left out a start board or My board chosen here, which the next load says,
+// and `choices`, which of the two.
+export function mergedPending(
+  id: string,
+  sent: Record<string, string | null>,
+  replaced: readonly string[] = [],
+  choices: readonly string[] = []
+): void {
   const p = readPendingRecord(id);
   const base = { ...p.base };
   for (const k of Object.keys(sent)) if (p.keys.includes(k)) base[k] = sent[k];
-  writePending(id, p.keys, { base, at: p.at, replaced: [...new Set([...(p.replaced ?? []), ...replaced])] });
+  writePending(id, p.keys, {
+    base,
+    at: p.at,
+    replaced: [...new Set([...(p.replaced ?? []), ...replaced])],
+    choices: [...new Set([...(p.choices ?? []), ...choices])],
+  });
 }
 
 export function clearPending(): void {

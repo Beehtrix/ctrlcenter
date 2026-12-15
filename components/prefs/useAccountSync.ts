@@ -269,8 +269,10 @@ export function useAccountSync(accountId: string | null) {
         // Which of the dashboard's choices, and the start board kept, from
         // what it was changed from here, before that's moved on.
         let lostChoices: ReplacedChoices | null = null;
+        let lostNames: string[] = [];
         if (lost.includes(DASHBOARD_KEY)) {
           const names = droppedChoices(pendingFrom(accountId, [DASHBOARD_KEY]).base[DASHBOARD_KEY] ?? null, diff[DASHBOARD_KEY] ?? null, merged?.[DASHBOARD_KEY] ?? null);
+          lostNames = names;
           lostChoices = {};
           if (names.includes("mine")) lostChoices.mine = true;
           if (names.includes("start")) {
@@ -299,7 +301,7 @@ export function useAccountSync(accountId: string | null) {
           for (const k of [...Object.keys(made), ...mixed]) times.current[k as keyof PrefTimes] = changed[k as keyof PrefTimes] ?? 0;
         }
         settlePending(accountId, made, times.current);
-        mergedPending(accountId, Object.fromEntries(mixed.map((k) => [k, diff[k]])), lost);
+        mergedPending(accountId, Object.fromEntries(mixed.map((k) => [k, diff[k]])), lost, lostNames);
         for (const k of mixed) merging.current.add(k);
         for (const k of Object.keys(made)) {
           delete waited.current[k];

@@ -248,6 +248,7 @@ export function mirrorAccountPrefs(
       at?: unknown;
       values?: unknown;
       replaced?: unknown;
+      choices?: unknown;
     } | null;
     let unsent = pending && pending.id === data.id && Array.isArray(pending.keys) ? (pending.keys as string[]) : [];
     if (pending && pending.id !== data.id) store.removeItem(pendingKey);
@@ -270,6 +271,7 @@ export function mirrorAccountPrefs(
     const times = data.changed && typeof data.changed === "object" ? (data.changed as Record<string, unknown>) : {};
     const waiting = pending && pending.values && typeof pending.values === "object" ? (pending.values as Record<string, unknown>) : null;
     const lost = pending && Array.isArray(pending.replaced) ? (pending.replaced as unknown[]) : [];
+    const lostNames = pending && Array.isArray(pending.choices) ? (pending.choices as unknown[]).filter((c): c is string => c === "start" || c === "mine") : [];
     const merged: Record<string, string | null> = {};
     if (unsent.length && data.values) {
       const held = (k: string) => {
@@ -290,9 +292,9 @@ export function mirrorAccountPrefs(
       for (const k of order) {
         if (lost.indexOf(k) >= 0) {
           replaced.push(k);
-          // What the page sent, which the account merged leaving a choice
-          // out: what's here that isn't what's kept.
-          if (k === dashboardKey) choose(dropped(held(k), here(k), held(k)), held(k));
+          // Which choices, as the page that sent it worked out from what it
+          // was changed from: the base here is what was sent since.
+          if (k === dashboardKey) choose(lostNames, held(k));
         }
         if (settled(k)) continue;
         if (!newer(k)) left[k] = { base: base[k], at: at[k] };
