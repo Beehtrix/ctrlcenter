@@ -14,6 +14,8 @@ here.
 
 ### Fixed
 
+- **The greeting hint in Preferences** now shows the greeting for the time it
+  is in your chosen time zone, instead of always saying "Good evening". (#1037)
 - **Mode button labels in My account → Look.** The **System**, **Light**, and **Dark** buttons now expose capitalized accessible names matching what is shown on screen (#1061).
 - **Monitors no longer points at an interval it does not show**: with status
   checks off, "An interval marked (site) follows the one above" had nothing
