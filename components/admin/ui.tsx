@@ -238,7 +238,7 @@ function useNumberInput(props: NumberProps) {
   useEffect(
     () => () => {
       if (announcementFrame.current !== null)
-        cancelAnimationFrame(announcementFrame.current);
+        window.clearTimeout(announcementFrame.current);
     },
     [],
   );
@@ -254,7 +254,7 @@ function useNumberInput(props: NumberProps) {
 
   const onInput = (raw: string) => {
     if (announcementFrame.current !== null)
-      cancelAnimationFrame(announcementFrame.current);
+      window.clearTimeout(announcementFrame.current);
     announcementFrame.current = null;
     setAnnouncement("");
     const n = readNumber(raw);
