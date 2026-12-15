@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useFavorites } from "@/components/PrefsProvider";
+import { useFavorites, useMyDashboard } from "@/components/PrefsProvider";
 import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import { Row } from "./Row";
@@ -26,12 +26,15 @@ export function Glyph({ d }: { d: string }) {
 // whose section is itself called Favorites, something else (#1066).
 export default function FavoritesSection({ apps, label = "Favorites" }: { apps: AccountApp[]; label?: string }) {
   const { favorites, toggleFavorite, orderFavorites } = useFavorites();
+  const { hiddenApps } = useMyDashboard();
   const [adding, setAdding] = useState("");
   const byId = new Map(apps.map((a) => [a.id, a]));
   // Only the apps this person can see; a pin for one that's gone or hidden
-  // from them stays stored, out of the way.
-  const pinned = favorites.filter((id) => byId.has(id));
-  const rest = apps.filter((a) => !favorites.includes(a.id));
+  // from them stays stored, out of the way. Nor one they hid, which is
+  // under Hidden (#1056: one pinned on another device as it was hidden here
+  // was listed in both), or offered to add till it's shown again.
+  const pinned = favorites.filter((id) => byId.has(id) && !hiddenApps.has(id));
+  const rest = apps.filter((a) => !favorites.includes(a.id) && !hiddenApps.has(a.id));
   const move = (i: number, by: number) => {
     const next = [...pinned];
     const j = i + by;

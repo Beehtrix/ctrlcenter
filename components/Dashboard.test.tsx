@@ -180,3 +180,38 @@ describe("Customize (#794)", () => {
     expect(document.activeElement).toBe(toggle);
   });
 });
+
+// #1056: an app pinned offline on one device as the other hid it ended up
+// pinned and hidden, and showed in the Favorites row, on a phone too, while
+// My account listed it under Hidden.
+describe("Dashboard's favorites", () => {
+  it("leave out an app hidden from this person's dashboard", () => {
+    const app = (id: string, name: string) => ({ id, name, subtitle: "", url: `https://${id}.lan`, icon: "", onBoards: true, group: "media", tags: [] });
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "jellyfin"]));
+    window.localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["plex"], hiddenGroups: [] }));
+    render(
+      <PrefsProvider
+        defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+        weatherEnabled={false}
+        defaultTheme={DEFAULT_THEME}
+        account={{ id: "sam", name: "Sam" }}
+      >
+        <EditModeProvider isAdmin={false}>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              widgets={[{ id: "favorites", type: "favorites", span: 24, hidden: false }]}
+              data={{ ...DATA, apps: [app("plex", "Plex"), app("jellyfin", "Jellyfin")] } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    const row = screen.getAllByRole("region", { name: "Favorites" });
+    for (const r of row) {
+      expect(r.textContent).toContain("Jellyfin");
+      expect(r.textContent).not.toContain("Plex");
+    }
+  });
+});

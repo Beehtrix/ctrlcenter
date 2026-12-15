@@ -6,7 +6,7 @@ import type { AppItem } from "@/lib/schema";
 
 // A kiosk's ambient view (#649, #847): the board read from across a room.
 
-const prefs = vi.hoisted(() => ({ favorites: ["plex", "gone", "nas"], loaded: true }));
+const prefs = vi.hoisted(() => ({ favorites: ["plex", "gone", "nas"], loaded: true, hidden: new Set<string>() }));
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({
     timezone: "America/Chicago",
@@ -15,6 +15,7 @@ vi.mock("./PrefsProvider", () => ({
     siteUnits: "imperial",
   }),
   useFavorites: () => ({ favorites: prefs.favorites, loaded: prefs.loaded }),
+  useMyDashboard: () => ({ hiddenApps: prefs.hidden }),
 }));
 const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[] }));
 vi.mock("./StatusProvider", () => ({ useStatuses: () => statuses.map, useActiveIncidents: () => statuses.incidents }));
@@ -979,6 +980,18 @@ describe("Ambient: favorites", () => {
       ["Plex", "https://plex.lan"],
       ["Old NAS", "https://nas.lan"],
     ]);
+  });
+
+  // #1056: one pinned offline on one device as the other hid it was both.
+  it("leaves out an app hidden from your dashboard, pinned or not", () => {
+    prefs.hidden = new Set(["plex"]);
+    try {
+      render(<Ambient data={data()} apps={APPS} />);
+      const links = within(screen.getByRole("navigation", { name: "Favorites" })).getAllByRole("link");
+      expect(links.map((a) => a.textContent)).toEqual(["Old NAS"]);
+    } finally {
+      prefs.hidden = new Set();
+    }
   });
 
   it("offers only the board's own apps where they stand in for its apps cards", () => {

@@ -605,6 +605,22 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(names()).toEqual(["NAS", "Wiki"]);
   });
 
+  // #1056: an app pinned on another device as it was hidden here was listed
+  // under Favorites and under Hidden.
+  it("leaves an app hidden from the dashboard out of its favorites, and doesn't offer it to add", () => {
+    localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex", "nas"]));
+    localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: [] }));
+    mount({ section: "dashboard" });
+    const dash = within(panel("Your dashboard"));
+    expect(within(dash.getByRole("list", { name: "Your favorites" })).getAllByRole("listitem").map((li) => li.querySelector(".font-medium")!.textContent)).toEqual([
+      "Plex",
+    ]);
+    const add = dash.getByRole("combobox", { name: "App to add to your favorites" });
+    expect(within(add).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose an app", "Wiki"]);
+    within(dash.getByRole("list", { name: "Hidden from your dashboard" })).getByText("NAS");
+    expect(tab(/^Your dashboard/).textContent).toBe("Your dashboard1 favorite · 1 hidden");
+  });
+
   it("chooses a start board, and shows again what was hidden (#643)", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ctrlcenter:dashboard", JSON.stringify({ hiddenApps: ["nas"], hiddenGroups: ["tools"] }));

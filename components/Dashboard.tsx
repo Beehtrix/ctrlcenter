@@ -212,13 +212,15 @@ export default function Dashboard({
 
 
   // Pinned apps, in pin order, dropping any that no longer exist or are
-  // checks alone, on no board (#662).
+  // checks alone, on no board (#662), and any this person hid: hiding
+  // unpins, but two devices, one pinning offline while the other hid it,
+  // could leave one pinned and hidden (#1056), shown here and under Hidden.
   const favoriteApps = useMemo(() => {
     const byId = new Map(boardApps(apps).map((a) => [a.id, a]));
     return favorites
       .map((id) => byId.get(id))
-      .filter((a): a is AppItem => a !== undefined);
-  }, [apps, favorites]);
+      .filter((a): a is AppItem => a !== undefined && !hiddenApps.has(a.id));
+  }, [apps, favorites, hiddenApps]);
 
   // Whether there's anything configured at all (drives the empty state). A
   // check alone (#662) is nothing to show.

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import Icon from "../Icon";
-import { useFavorites } from "../PrefsProvider";
+import { useFavorites, useMyDashboard } from "../PrefsProvider";
 import { useStatuses } from "../StatusProvider";
 import { evenPages } from "@/lib/ambient";
 import { boardApps, type AppItem } from "@/lib/schema";
@@ -73,9 +73,11 @@ export default function Foot({
   reading?: boolean;
 }) {
   const { favorites, loaded } = useFavorites();
+  const { hiddenApps } = useMyDashboard();
   const statuses = useStatuses();
   const turning = useTurning();
-  const offered = offeredApps(apps, shown, among);
+  // Not one this person hid, pinned or not (#1056).
+  const offered = offeredApps(apps, shown, among).filter((a) => !hiddenApps.has(a.id));
   const offers = offered.length > 0;
   const byId = new Map(offered.map((a) => [a.id, a]));
   const pinned = favorites.map((id) => byId.get(id)).filter((a): a is AppItem => a !== undefined);

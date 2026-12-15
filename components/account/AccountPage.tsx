@@ -136,7 +136,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   // Held for a second factor (#449), or a password to change first: Sign-in
   // is where to start.
   const mustSignIn = Boolean(account && (account.mustChangePassword || (account.twoFactorRequired && !twoFactor && passkeys === 0)));
-  const pinned = favorites.filter((id) => apps.some((a) => a.id === id)).length;
+  const pinned = favorites.filter((id) => !hiddenApps.has(id) && apps.some((a) => a.id === id)).length;
   const hidden =
     apps.filter((a) => hiddenApps.has(a.id)).length +
     groups.filter((g) => hiddenGroups.has(g.id)).length +

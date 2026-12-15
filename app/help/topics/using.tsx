@@ -286,8 +286,9 @@ export function YourSettings() {
           as a device&apos;s clock can&apos;t be trusted. Your favorites and
           what you hide are merged instead: what each device pinned,
           unpinned, hid or showed is kept, in your account&apos;s order
-          with what was pinned here after it, and favorites merged this way
-          leave out an app that&apos;s hidden; where both chose a start
+          with what was pinned here after it, and an app that&apos;s hidden
+          isn&apos;t among your favorites, as hiding a pinned app unpins it,
+          wherever it was pinned; where both chose a start
           board, or changed My board, the one that reached your account
           first is kept, and the page says so. One waiting when you&apos;re signed out from
           elsewhere is sent when you sign in there again.

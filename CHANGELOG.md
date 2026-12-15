@@ -50,8 +50,10 @@ here.
   one meanwhile, as your account's list was kept whole. Pins and unpins from
   both are now merged, and so are the apps and groups you hide; where both
   chose a start board, or changed My board, the one that reached your
-  account first is kept, and the page says the one made here wasn't.
-  (#1056)
+  account first is kept, and the page says the one made here wasn't. An
+  app you hide isn't among your favorites, wherever it was pinned: one
+  pinned on one device as another hid it showed in Favorites and under
+  Hidden at once. (#1056)
 - **A setting changed and set back on another device isn't overwritten by
   a change that waited**: a change that waited to reach your account, made
   offline or on a page closed before it went, was saved over one another
