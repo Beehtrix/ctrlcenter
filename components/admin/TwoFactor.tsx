@@ -43,6 +43,8 @@ export default function TwoFactor({
   const [step, setStep] = useState<Step | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  // How many of the account's other sessions turning it on ended (#1112).
+  const [signedOut, setSignedOut] = useState(0);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export default function TwoFactor({
     setStep(null);
     setSetup(null);
     setRecoveryCodes([]);
+    setSignedOut(0);
     setCodesSaved(null);
     setCode("");
     setError(null);
@@ -163,6 +166,7 @@ export default function TwoFactor({
         return;
       }
       setRecoveryCodes(data.recoveryCodes ?? []);
+      setSignedOut(typeof data.signedOut === "number" ? data.signedOut : 0);
       setCode("");
       setStep("recovery");
     } catch {
@@ -315,6 +319,12 @@ export default function TwoFactor({
                   authenticator. Store them somewhere safe — they won&apos;t be
                   shown again. There are {recoveryCodes.length}, listed below.
                 </p>
+                {signedOut > 0 && (
+                  <p className="text-sm text-ink-60">
+                    {signedOut === 1 ? "Your other session was" : `Your ${signedOut} other sessions were`} signed out. Sign in
+                    there again, with a code from now on.
+                  </p>
+                )}
                 <ul
                   aria-label={`Your ${recoveryCodes.length} recovery codes`}
                   className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-fg/10 bg-fg/5 p-4 font-mono text-sm"

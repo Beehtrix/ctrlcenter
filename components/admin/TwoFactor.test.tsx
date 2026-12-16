@@ -43,7 +43,7 @@ describe("TwoFactor setup", () => {
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) =>
         init?.method === "POST" && String(init.body ?? "").includes("code")
-          ? Response.json({ ok: true, recoveryCodes: ["aaaa-1111", "bbbb-2222"] })
+          ? Response.json({ ok: true, recoveryCodes: ["aaaa-1111", "bbbb-2222"], signedOut: 2 })
           : Response.json({ secret: SECRET, otpauthUri: URI, qr: "data:image/png;base64,AA==" })
       )
     );
@@ -58,6 +58,8 @@ describe("TwoFactor setup", () => {
     // The focus goes to them, not to the page, saying what they are (#915).
     const heading = await screen.findByRole("heading", { name: "Save your recovery codes" });
     expect(document.activeElement).toBe(heading);
+    // The account's other sessions ended with it (#1112), and it says so.
+    screen.getByText(/Your 2 other sessions were signed out\. Sign in there again, with a code from now on\./);
     expect(heading.getAttribute("aria-describedby")).toBeTruthy();
     expect(document.getElementById(heading.getAttribute("aria-describedby")!)?.textContent).toMatch(/won't be\s+shown again\. There are 2, listed below\./);
     expect(screen.getByRole("list", { name: "Your 2 recovery codes" }).children).toHaveLength(2);

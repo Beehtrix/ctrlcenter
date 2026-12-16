@@ -98,7 +98,7 @@ beforeEach(() => {
       if (url === "/api/passkeys") return Response.json({ host: "localhost", origin: "http://localhost", passkeys: [] });
       if (url === "/api/2fa/setup") return Response.json({ secret: "JBSWY3DPEHPK3PXP", qr: "data:image/png;base64," });
       if (url === "/api/2fa/activate") return Response.json({ ok: true, recoveryCodes: ["aaaa-bbbb"] });
-      if (url === "/api/2fa/disable") return Response.json({ ok: true, actionsDisabled: 1 });
+      if (url === "/api/2fa/disable") return Response.json({ ok: true });
       if (url === "/api/icons") return Response.json([]);
       // Sign-in methods' cards, before their settings are read.
       if (url.startsWith("/api/sign-in")) return new Response(null, { status: 503 });

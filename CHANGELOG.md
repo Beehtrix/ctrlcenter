@@ -1021,6 +1021,11 @@ here.
   Sign-in**; they can still turn an integration's actions off, but not on.
   The Security checklist names every admin a password alone signs in as.
   (#1089)
+- **Turning on two-factor sign-in signs your account out everywhere else.**
+  A session from before, perhaps one someone else had taken, kept going
+  without the code, and now that dashboard actions follow your own
+  two-factor, it could have run them. The page you turn it on from stays
+  signed in, and says how many others were signed out. (#1112)
 
 ## [3.7.0] - 2026-12-13
 

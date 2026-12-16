@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
-import { adminSession, request, useScratchConfig } from "@/lib/testing/routes";
+import { adminSession, memberSession, request, useScratchConfig } from "@/lib/testing/routes";
 import { totpCode } from "@/lib/totp";
 import { FOUNDING_ACCOUNT_ID } from "@/lib/schema";
 
@@ -39,6 +39,23 @@ describe("POST /api/2fa/activate", () => {
       secret: PENDING,
       pendingSecret: "",
     });
+  });
+
+  // #1112: a session from before the second factor, perhaps a stolen one,
+  // would otherwise gain what it unlocks (#1089).
+  it("ends the account's other sessions, and keeps this one and other accounts'", async () => {
+    const { setTotpPendingSecret, readConfigInternal } = await import("@/lib/config");
+    const { verifySessionId } = await import("@/lib/auth");
+    const other = await adminSession();
+    const sam = await memberSession("sam");
+    await setTotpPendingSecret(FOUNDING_ACCOUNT_ID, PENDING);
+    const res = await activate(PENDING);
+    expect(res.status).toBe(200);
+    expect((await res.json()).signedOut).toBe(1);
+    const auth = (await readConfigInternal()).auth;
+    expect(await verifySessionId(other, auth)).toBeNull();
+    expect(await verifySessionId(session, auth)).not.toBeNull();
+    expect(await verifySessionId(sam, auth)).not.toBeNull();
   });
 
   it("refuses with 409 while it's on, even beside a pending secret (#384)", async () => {

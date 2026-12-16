@@ -6,6 +6,7 @@ import { verifyTotp, generateRecoveryCodes } from "@/lib/totp";
 import { hashRecoveryCodes } from "@/lib/recovery-codes";
 import { totpActivateSchema } from "@/lib/schema";
 import { eventMeta, recordSecurityEvent } from "@/lib/security-events";
+import { revokeSessions } from "@/lib/sessions";
 
 // Admin-only. Confirms a pending TOTP secret with a live code, then activates
 // 2FA and returns freshly generated recovery codes — shown to the admin once,
@@ -64,5 +65,9 @@ export async function POST(request: NextRequest) {
     throw e;
   }
   await recordSecurityEvent("totp.enabled", eventMeta(request, account.id));
-  return NextResponse.json({ ok: true, recoveryCodes });
+  // The account's other sessions end (#1112): one from before the second
+  // factor, a stolen one among them, would otherwise gain what it unlocks,
+  // dashboard actions first (#1089). This one stays.
+  const signedOut = await revokeSessions(viewer.session.id, account.id);
+  return NextResponse.json({ ok: true, recoveryCodes, signedOut });
 }

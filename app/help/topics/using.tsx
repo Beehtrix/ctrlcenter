@@ -505,7 +505,9 @@ export function YourAccount() {
           page, adds a time-based code from
           an authenticator app to sign-in. Turning it on shows one-time
           recovery codes — keep them somewhere safe, they are the way back
-          in without the app — and turning it off asks for a current code.
+          in without the app — and signs out your account everywhere else,
+          so each device signs in again with a code. Turning it off asks
+          for a current code.
           It is optional for signing in, but an admin runs dashboard
           actions on integrations only with it on their own account, or
           after signing in with a passkey: without either, actions can be
