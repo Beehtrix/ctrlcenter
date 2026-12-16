@@ -12,6 +12,14 @@ here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Retries and Confirmations say what they count.** The app's Retries are
+  quick tries inside one check; the site's Confirmations count whole checks, so
+  they multiply: Retries 2 with Confirmations 2 is three tries in each of two
+  checks, six failed tries before the alert fires. Both hints now say that.
+  (#966)
+
 ## [3.7.1] - 2026-12-15
 
 ### Fixed
