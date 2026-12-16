@@ -12,6 +12,8 @@ here.
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-15
+
 ### Fixed
 
 - **A number field that stops at its maximum says so each time**: "At most 15." is read out again when another digit is typed past the limit, the note stays until the next keystroke instead of going on blur, and fields that don't clamp no longer carry the empty note. (#929) Thanks, @TariQMah.
@@ -7182,7 +7184,8 @@ Initial release.
 - Vitest test suite covering config read/write and merge semantics, schema
   validation, authentication, and login rate limiting.
 
-[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0...HEAD
+[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.1...HEAD
+[3.7.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0...v3.7.1
 [3.7.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.0...v3.5.1
