@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getSiteConfig } from "@/lib/config";
-import { requireAdminPage } from "@/lib/api-auth";
+import { requireAdminViewer } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { STREAMS_PATH } from "@/lib/admin-nav";
 import { getMonitorSnapshot } from "@/lib/monitor";
 import { combinedStreams } from "@/lib/streams";
@@ -12,8 +13,8 @@ export const metadata: Metadata = { title: "Streams — Integrations" };
 // the Integrations deck's Streams tile opens. Gated as the Integrations page
 // is, and fed from the same snapshot (/api/monitor), which it then polls.
 export default async function Page() {
-  await requireAdminPage(STREAMS_PATH);
+  const viewer = await requireAdminViewer(STREAMS_PATH);
   const site = await getSiteConfig();
-  const snapshot = await getMonitorSnapshot(site.integrations, site.twoFactorEnabled);
+  const snapshot = await getMonitorSnapshot(site.integrations, mayRunActions(viewer.account, viewer.session));
   return <StreamsPage initial={combinedStreams(snapshot)} />;
 }

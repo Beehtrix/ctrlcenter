@@ -108,8 +108,8 @@ function openUrlOf(url: string): string | null {
 export async function getServiceDetail(
   id: string,
   integrations: Integration[],
-  // Whether the site lets dashboard actions run at all (two-factor
-  // authentication on, #367).
+  // Whether the admin reading may run dashboard actions at all (their own
+  // second factor, #367, #1089).
   actionsEnabled: boolean
 ): Promise<DetailResult | null> {
   const integration = integrations.find((i) => i.id === id);

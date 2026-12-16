@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import fs from "node:fs/promises";
 import * as YAML from "js-yaml";
-import { useScratchConfig, request, adminSession, memberSession } from "@/lib/testing/routes";
+import { useScratchConfig, request, adminSession, memberSession, otherAdminSession } from "@/lib/testing/routes";
 import { FOUNDING_ACCOUNT_ID } from "@/lib/schema";
 
 // Waking an app's machine (#546): an admin's, with two-factor on, for an app
@@ -49,5 +49,17 @@ describe("POST /api/monitor/wake", () => {
     expect(await res.json()).toEqual({ ok: true, said: "Sent the wake packet to NAS." });
     expect(sent).toEqual([["aa:bb:cc:dd:ee:ff", "192.168.1.255"]]);
     expect((await wake("plex", admin)).status).toBe(404);
+  });
+
+  // #1089: the acting admin's own second factor, not the founding admin's,
+  // which the test above turned on.
+  it("refuses another admin with no second factor of their own", async () => {
+    const ada = await otherAdminSession("ada");
+    const res = await wake("nas", ada);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("two-factor");
+    const { activateTotp } = await import("@/lib/config");
+    await activateTotp("ada", "KRSXG5CTMVRXEZLU", []);
+    expect((await wake("nas", ada)).status).toBe(200);
   });
 });

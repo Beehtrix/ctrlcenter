@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { viewerOf } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { readConfigInternal, replaceIntegrations, restoreIntegrations } from "@/lib/config";
 import { integrationsPatchSchema, integrationsUpdateSchema, type Integration } from "@/lib/schema";
 import { applyListPatch } from "@/lib/list-patch";
@@ -59,11 +60,18 @@ export async function PUT(request: NextRequest) {
     const recent = await requireRecentAuth(request, auth);
     if (!recent.ok) return recent.response;
   }
-  // Write actions need two-factor authentication on (#367): without it the
-  // opt-in is stored off, whatever the list said, and the form says why.
-  const integrations = auth.totp.enabled
+  // Write actions need the acting admin's own second factor (#367, #1089).
+  // An admin without one can turn an integration's actions off but not on,
+  // and their save keeps what others turned on, while it still points at
+  // what it pointed at: the founding admin's switch, read here before,
+  // turned everyone's off on any save.
+  const keepsOn = (i: Integration) => {
+    const was = stored.find((o) => o.id === i.id);
+    return was?.allowActions === true && was.type === i.type && TARGET_FIELDS.every((k) => i[k] === was[k]);
+  };
+  const integrations = mayRunActions(viewer.account, viewer.session)
     ? incoming
-    : incoming.map((i) => (i.allowActions ? { ...i, allowActions: false } : i));
+    : incoming.map((i) => (i.allowActions && !keepsOn(i) ? { ...i, allowActions: false } : i));
   await replaceIntegrations(integrations);
   // The audit log (#368): credential or address edits, and actions turned
   // on (which also goes out through the channels), credited to the admin

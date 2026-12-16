@@ -29,7 +29,7 @@ export default function ButtonsCard({ d }: { d: SettingsDraft }) {
       intro={
         <>
           A request you run from the search, to start a Home Assistant scene or a script on another box: type &ldquo;run&rdquo; and its
-          name. Like the integrations&apos; actions, buttons are an admin&apos;s, and need two-factor authentication on.
+          name. Like the integrations&apos; actions, buttons are an admin&apos;s, and need two-factor authentication on your own account, or a sign-in with a passkey.
         </>
       }
     >

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getSiteConfig } from "@/lib/config";
-import { requireAdminPage } from "@/lib/api-auth";
+import { requireAdminViewer } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { adminTitle, INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { getMonitorSnapshot } from "@/lib/monitor";
 import IntegrationsPage from "@/components/admin/pages/IntegrationsPage";
@@ -21,9 +22,9 @@ export const metadata: Metadata = { title: adminTitle("integrations") };
 // ?add= opens a new one's editor (#735), as Jump to a setting's Add
 // results do.
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPage(INTEGRATIONS_PATH);
+  const viewer = await requireAdminViewer(INTEGRATIONS_PATH);
   const site = await getSiteConfig();
-  const snapshot = await getMonitorSnapshot(site.integrations, site.twoFactorEnabled);
+  const snapshot = await getMonitorSnapshot(site.integrations, mayRunActions(viewer.account, viewer.session));
   const { edit, section, add, connect, url, name } = await searchParams;
   return (
     <IntegrationsPage

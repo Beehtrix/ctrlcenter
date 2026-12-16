@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { viewerOf } from "@/lib/api-auth";
 import { requireRecentAuth } from "@/lib/reauth";
-import { disableTotp, clearAllowActions } from "@/lib/config";
+import { disableTotp } from "@/lib/config";
 import { rateLimit, pruneRateLimit, clientKey } from "@/lib/rate-limit";
 import { wrongCodeMessage } from "@/lib/credentials";
 import { verifyTotpOnce } from "@/lib/totp";
 import { verifyRecoveryCode } from "@/lib/recovery-codes";
-import { FOUNDING_ACCOUNT_ID, totpDisableSchema } from "@/lib/schema";
+import { totpDisableSchema } from "@/lib/schema";
 import { eventMeta, recordSecurityEvent } from "@/lib/security-events";
 import { notifySecurityEvent } from "@/lib/security-alerts";
 
@@ -64,10 +64,10 @@ export async function POST(request: NextRequest) {
     );
   }
   await disableTotp(account.id);
-  // Write actions need the second factor (#367): off with it, and said so.
-  // The action gate (lib/services/guard.ts) reads the founding admin's, so
-  // only that one going off turns them off; a member's own doesn't (#455).
-  const actionsDisabled = account.id === FOUNDING_ACCOUNT_ID ? await clearAllowActions() : 0;
+  // Write actions need the acting admin's own second factor (#367, #1089):
+  // this account can't run them now, but the integrations keep actions on
+  // for the admins who can. The founding admin's going off turned them off
+  // for everyone before.
   notifySecurityEvent(await recordSecurityEvent("totp.disabled", eventMeta(request, account.id)));
-  return NextResponse.json({ ok: true, actionsDisabled });
+  return NextResponse.json({ ok: true });
 }

@@ -506,9 +506,10 @@ export function YourAccount() {
           an authenticator app to sign-in. Turning it on shows one-time
           recovery codes — keep them somewhere safe, they are the way back
           in without the app — and turning it off asks for a current code.
-          It is optional for signing in, but dashboard actions on
-          integrations need it: the opt-in can only be turned on once it
-          is, and turning it off turns actions off too.
+          It is optional for signing in, but an admin runs dashboard
+          actions on integrations only with it on their own account, or
+          after signing in with a passkey: without either, actions can be
+          turned off but not on, and aren&apos;t offered.
         </P>
       </Part>
       <Part title="Confirming it's you">

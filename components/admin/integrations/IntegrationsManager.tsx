@@ -582,7 +582,7 @@ export default function IntegrationsManager({
     const entry = openId ? byId.get(openId) : undefined;
     const content = entry ? tileContent(entry, now, "admin", timezone) : null;
     const onBoards = isNew ? [] : boardsShowing(draft.id, settings.widgets, settings.boards);
-    const summaries = integrationSummaries(draft, twoFactorEnabled, onBoards);
+    const summaries = integrationSummaries(draft, onBoards);
     // The pre-3.0 variable still applies to the integration with the type's
     // own id (the one a 2.x config migrated to).
     const legacy = draft.id === draft.type ? meta.legacyEnv : null;
@@ -943,20 +943,19 @@ export default function IntegrationsManager({
               label="Allow actions from the dashboard"
               hint={
                 twoFactorEnabled
-                  ? "Off by default: its page stays read-only. When on, admins can act on this service from its page. Every action is logged."
+                  ? "Off by default: its page stays read-only. When on, admins with two-factor authentication can act on this service from its page. Every action is logged."
                   : (
                       <>
-                        Needs two-factor authentication on the founding account, <strong>admin</strong>: signed in as it, turn it on
-                        under{" "}
+                        Needs two-factor authentication on your own account: turn it on under{" "}
                         <Link href="/account?section=sign-in" className="underline underline-offset-2 hover:text-fg">
                           My account → Sign-in
-                        </Link>{" "}
-                        first. Until then its page stays read-only.
+                        </Link>
+                        , or sign in with a passkey. Until then you can turn actions off here, but not on, and can&apos;t run them.
                       </>
                     )
               }
-              checked={twoFactorEnabled && draft.allowActions}
-              disabled={!twoFactorEnabled}
+              checked={draft.allowActions}
+              disabled={!twoFactorEnabled && !draft.allowActions}
               onChange={(allowActions) => set({ ...draft, allowActions })}
             />
           )}

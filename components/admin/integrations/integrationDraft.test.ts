@@ -63,8 +63,8 @@ describe("an integration's draft", () => {
     expect(integrationSchema.parse({ ...unifi, offlineAllowed: "a few" }).offlineAllowed).toBeUndefined();
     expect(integrationSchema.parse({ ...unifi, offlineAllowed: 12 }).offlineAllowed).toBe(12);
     // Its Dashboard section says so.
-    expect(integrationSummaries({ ...unifi, offlineAllowed: 3 }, false, ["Home"]).dashboard).toBe("3 allowed offline · On Home");
-    expect(integrationSummaries(unifi, false, ["Home"]).dashboard).toBe("On Home");
+    expect(integrationSummaries({ ...unifi, offlineAllowed: 3 }, ["Home"]).dashboard).toBe("3 allowed offline · On Home");
+    expect(integrationSummaries(unifi, ["Home"]).dashboard).toBe("On Home");
   });
 
   it("wants an address of a new one, and a real one of any", () => {
@@ -127,15 +127,15 @@ describe("an integration's draft", () => {
   });
 
   it("gives each section a line on what it holds", () => {
-    const s = integrationSummaries({ ...nas, alertOn: ["pool"] }, false, ["Home"]);
+    const s = integrationSummaries({ ...nas, alertOn: ["pool"] }, ["Home"]);
     expect(s.connection).toBe("nas.lan");
     expect(s.alerts).toMatch(/^1 of \d on$/);
     expect(s.dashboard).toBe("On Home");
-    expect(integrationSummaries({ ...nas, enabled: false }, false, []).connection).toBe("Turned off");
+    expect(integrationSummaries({ ...nas, enabled: false }, []).connection).toBe("Turned off");
     const qb = integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", allowActions: true });
-    // Actions only count once two-factor is on.
-    expect(integrationSummaries(qb, true, []).dashboard).toBe("Actions on · On no board");
-    expect(integrationSummaries(qb, false, []).dashboard).toBe("Read-only · On no board");
+    // Actions are on as the integration stores them (#1089).
+    expect(integrationSummaries(qb, []).dashboard).toBe("Actions on · On no board");
+    expect(integrationSummaries({ ...qb, allowActions: false }, []).dashboard).toBe("Read-only · On no board");
   });
 });
 

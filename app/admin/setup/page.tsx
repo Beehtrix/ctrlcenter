@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { readConfigInternal, settingsForAdmin } from "@/lib/config";
-import { requireAdminPage } from "@/lib/api-auth";
+import { requireAdminViewer } from "@/lib/api-auth";
 import { resolveThemePacks } from "@/lib/theme";
 import { needsSetup } from "@/lib/setup";
 import SetupWizard from "@/components/admin/SetupWizard";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Set up CtrlCenter" };
 // (or once anything has been added), this goes to the admin page instead.
 export default async function SetupPage() {
   const config = await readConfigInternal();
-  await requireAdminPage("/admin/setup", config.auth);
+  const viewer = await requireAdminViewer("/admin/setup", config.auth);
   if (!needsSetup(config)) redirect("/admin");
   // The same toast and confirm hosts the admin dashboard has (#399): the
   // two-factor card reports through toasts, and the icon picker asks before
@@ -30,7 +30,7 @@ export default async function SetupPage() {
         <SetupWizard
           settings={settingsForAdmin(config.settings)}
           packs={resolveThemePacks(config.themes)}
-          twoFactorEnabled={config.auth.totp.enabled}
+          twoFactorEnabled={viewer.account.totp.enabled}
         />
       </ConfirmProvider>
     </ToastProvider>

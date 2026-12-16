@@ -30,7 +30,8 @@ export async function gatherOverview(config: Config, now = Date.now()): Promise<
   // The same answers /api/status gives: the poller's latest checks, a down
   // app inside a maintenance window marked so.
   const statuses = checksOn ? currentStatuses(monitored, config.settings, now, { waitMs: SNAPSHOT_WAIT_MS }).catch(() => null) : null;
-  const reading = getMonitorSnapshot(config.integrations, config.auth.totp.enabled).catch(() => null);
+  // Read for status alone: nothing here offers an action (#1089).
+  const reading = getMonitorSnapshot(config.integrations, false).catch(() => null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const snapshot = await Promise.race([
     reading,

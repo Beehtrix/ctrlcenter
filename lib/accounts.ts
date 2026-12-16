@@ -59,6 +59,17 @@ export function mustSetUpTwoFactor(account: Pick<User, "requireTwoFactor" | "tot
   return account.requireTwoFactor && !account.totp.enabled;
 }
 
+// Whether this session may run dashboard actions (#367): the acting
+// account's own second factor (#1089), not the founding admin's, which
+// gated every admin's actions before. Either the account has an
+// authenticator, which every password sign-in to it then asks for, or this
+// session signed in with one: a passkey, or a provider that vouched for a
+// second factor. An account's passkey alone isn't enough, since its
+// password still signs in without one.
+export function mayRunActions(account: Pick<User, "totp">, session: { twoFactor?: boolean }): boolean {
+  return account.totp.enabled || session.twoFactor === true;
+}
+
 // Whether the account may act as an admin: the role, and not disabled.
 export function isAdminAccount(account: Pick<User, "role" | "enabled">): boolean {
   return account.enabled && account.role === "admin";

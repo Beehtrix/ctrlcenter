@@ -11,7 +11,7 @@ An admin makes one under **My account → API tokens**. It's shown once, so copy
 curl -H "Authorization: Bearer cct_…" https://home.example.com/api/status
 ```
 
-A token sees what its account sees, and can't change settings. One made as **Read and act** can also run [the actions](/guide/integrations/#actions-from-the-page) you've allowed, and read Portainer's and your Docker hosts' container lists and logs.
+A token sees what its account sees, and can't change settings. One made as **Read and act** can also run [the actions](/guide/integrations/#actions-from-the-page) you've allowed, and read Portainer's and your Docker hosts' container lists and logs, but only while its account has two-factor authentication on. Signing in with a passkey doesn't count for a token: it gets `403`.
 
 A new token lasts 90 days unless you choose otherwise when you make it. For something that runs unattended, like the Home Assistant sensor below, choose **Never** or note when to make a new one: an expired token gets `401`.
 

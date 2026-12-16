@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/api-auth";
+import { viewerOf } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { readConfigInternal } from "@/lib/config";
 import { getMonitorSnapshot } from "@/lib/monitor";
 
@@ -15,10 +16,12 @@ export async function GET(request: NextRequest) {
   // isAdminRequest instead of letting it read and parse config.yaml a second
   // time (the fast path the polled status routes already take).
   const config = await readConfigInternal();
-  if (!(await isAdminRequest(request, config.auth))) {
+  const viewer = await viewerOf(request, config.auth);
+  if (!viewer?.isAdmin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // The cards offer actions to an admin who may run them (#1089).
   return NextResponse.json(
-    await getMonitorSnapshot(config.integrations, config.auth.totp.enabled)
+    await getMonitorSnapshot(config.integrations, mayRunActions(viewer.account, viewer.session))
   );
 }

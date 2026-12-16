@@ -151,7 +151,7 @@ function statusFor(integration: Integration, actionsEnabled: boolean): Promise<S
     integration.enabled === true,
     integration.url.trim() !== "",
     // Actions are live only when the integration is both configured and opted
-    // in, and the site has two-factor authentication on (#367); the types
+    // in, and the admin reading may run them (#367, #1089); the types
     // without action support never render a control for it.
     configured && integration.allowActions === true && actionsEnabled,
     serviceFingerprint(integration),
@@ -173,9 +173,9 @@ export function invalidateService(id: string): void {
   forgetService(id);
 }
 
-// `actionsEnabled` is whether the site lets dashboard actions run at all
-// (two-factor authentication on, #367); the guard enforces it, this only
-// decides whether the cards offer the controls.
+// `actionsEnabled` is whether the admin reading may run dashboard actions at
+// all (their own second factor, #367, #1089); the guard enforces it, this
+// only decides whether the cards offer the controls.
 // What a Gluetun guards (#205), from the snapshot of the qBittorrent behind
 // it: whether it is moving data, and the address it sees itself at. Null
 // when that integration has nothing to read just now (off, unreachable, or

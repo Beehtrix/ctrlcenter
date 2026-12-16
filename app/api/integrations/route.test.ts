@@ -88,6 +88,29 @@ describe("PUT /api/integrations", () => {
     expect((await readConfigInternal()).integrations[0].allowActions).toBe(true);
   });
 
+  // #1089: each admin's own second factor, not the founding admin's (on since
+  // the test above). One without can turn actions off but not on, and a save
+  // of theirs keeps what another admin turned on.
+  it("keeps what's on, and turns nothing on, for an admin with no second factor of their own", async () => {
+    const qb = integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", username: "u", password: "p", allowActions: true });
+    const pt = integrationSchema.parse({ id: "pt", type: "portainer", url: "http://p", apiKey: "k", allowActions: false });
+    expect((await put([qb, pt])).status).toBe(200);
+    const ada = await otherAdminSession("ada");
+    const putAs = (body: unknown) => route.PUT(request("/api/integrations", { method: "PUT", body, session: ada }));
+    const { readConfigInternal } = await import("@/lib/config");
+    const stored = async () => (await readConfigInternal()).integrations.map((i) => [i.id, i.allowActions]);
+    expect((await putAs([{ ...qb, name: "Downloads" }, { ...pt, allowActions: true }])).status).toBe(200);
+    expect(await stored()).toEqual([
+      ["qb", true],
+      ["pt", false],
+    ]);
+    expect((await putAs([{ ...qb, allowActions: false }, pt])).status).toBe(200);
+    expect(await stored()).toEqual([
+      ["qb", false],
+      ["pt", false],
+    ]);
+  });
+
   it("turns actions off on the session alone, but asks to confirm turning them on (#366)", async () => {
     // Settings clears the opt-in from its draft when the second factor goes
     // off (#384); that save must not prompt for the password.

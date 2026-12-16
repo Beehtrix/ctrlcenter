@@ -51,7 +51,11 @@ export type OldCopyLine = { name: string; from?: KeptBefore; detail: string };
 export type SessionFact = { ip: string | null; https: boolean; forwarded: boolean | null };
 
 export type SecurityFacts = {
-  totpEnabled: boolean;
+  // The enabled admin accounts a password alone signs in to, with no
+  // authenticator (#1089). The founding admin's alone was read before. One
+  // with no password (a provider's) isn't named: it has no password to
+  // guess.
+  adminsWithoutTwoFactor: string[];
   // A password set in the portal (stored hash) / the ADMIN_PASSWORD env var.
   passwordStored: boolean;
   passwordEnv: boolean;
@@ -125,14 +129,20 @@ const list = (names: string[]) =>
 export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   const rows: ChecklistRow[] = [];
 
+  const without = f.adminsWithoutTwoFactor;
   rows.push(
-    f.totpEnabled
-      ? { id: "totp", level: "ok", title: "Two-factor authentication", detail: "On: sign-in needs a code from your authenticator app." }
+    without.length === 0
+      ? {
+          id: "totp",
+          level: "ok",
+          title: "Two-factor authentication",
+          detail: "On for every admin: signing in as one needs a code from their authenticator app.",
+        }
       : {
           id: "totp",
           level: "bad",
           title: "Two-factor authentication",
-          detail: "Off: anyone with the password can sign in. Turn it on under My account → Sign-in before exposing the portal.",
+          detail: `Off for ${list(without)}: a password alone signs in as ${without.length === 1 ? "that admin" : "each of them"}. Turn it on under My account → Sign-in, as each, before exposing the portal.`,
         }
   );
 
@@ -388,13 +398,18 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   rows.push(
     f.actionsOn.length === 0
       ? { id: "actions", level: "ok", title: "Dashboard actions", detail: "No integration allows actions from the dashboard." }
-      : f.totpEnabled
-        ? { id: "actions", level: "ok", title: "Dashboard actions", detail: `On for ${list(f.actionsOn)}, behind two-factor authentication.` }
+      : without.length === 0
+        ? {
+            id: "actions",
+            level: "ok",
+            title: "Dashboard actions",
+            detail: `On for ${list(f.actionsOn)}, behind each admin's two-factor authentication.`,
+          }
         : {
             id: "actions",
-            level: "bad",
+            level: "ok",
             title: "Dashboard actions",
-            detail: `On for ${list(f.actionsOn)} but two-factor authentication is off, so they stay blocked until it's on.`,
+            detail: `On for ${list(f.actionsOn)}, for the admins with two-factor authentication on, or signed in with a passkey.`,
           }
   );
 
@@ -572,7 +587,9 @@ export async function collectSecurityFacts(
       ? "volume"
       : "password";
   return {
-    totpEnabled: config.auth.totp.enabled,
+    adminsWithoutTwoFactor: accountsOf(config.auth)
+      .filter((u) => u.role === "admin" && u.enabled && !u.totp.enabled && passwordConfigured(u))
+      .map((u) => u.id),
     passwordStored: Boolean(foundingAccount(config.auth).passwordHash),
     passwordEnv: Boolean(process.env.ADMIN_PASSWORD),
     sessionSecret,

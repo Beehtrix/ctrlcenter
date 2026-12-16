@@ -189,14 +189,7 @@ export default function TwoFactor({
         return;
       }
       onChange(false);
-      // Write actions need the second factor (#367): the server turned them
-      // off with it.
-      const n = typeof data?.actionsDisabled === "number" ? data.actionsDisabled : 0;
-      toast(
-        n > 0
-          ? `Two-factor authentication disabled; dashboard actions turned off for ${n} integration${n === 1 ? "" : "s"}`
-          : "Two-factor authentication disabled"
-      );
+      toast("Two-factor authentication disabled");
       close();
     } catch {
       setError("Couldn't disable");

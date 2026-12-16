@@ -150,14 +150,16 @@ export const boardsShowing = (id: string, widgets: readonly WidgetInstance[], bo
     .filter((b) => b.shown)
     .map((b) => b.name);
 
-// The line under each section's name.
-export function integrationSummaries(d: IntegrationDraft, twoFactor: boolean, onBoards: string[]) {
+// The line under each section's name. Actions are on as the integration
+// stores them: whether this admin may run them is their own second
+// factor's to say (#1089), on the toggle.
+export function integrationSummaries(d: IntegrationDraft, onBoards: string[]) {
   const meta = SERVICE_META[d.type];
   const connection = !d.enabled ? "Turned off" : hostOf(d.url) || "No address yet";
   const conditions = meta.alertConditions ?? [];
   const on = conditions.filter((c) => d.alertOn?.includes(c.id)).length;
   const alerts = on === 0 ? "None" : on === conditions.length ? "All on" : `${on} of ${conditions.length} on`;
-  const actions = meta.actions ? (twoFactor && d.allowActions ? "Actions on" : "Read-only") : null;
+  const actions = meta.actions ? (d.allowActions ? "Actions on" : "Read-only") : null;
   const tiles = onBoards.length > 0 ? `On ${onBoards.join(", ")}` : "On no board";
   const allowed = meta.offlineAllowed && (d.offlineAllowed ?? 0) > 0 ? `${d.offlineAllowed} allowed offline` : null;
   return { connection, alerts, dashboard: [actions, allowed, tiles].filter(Boolean).join(" · ") };

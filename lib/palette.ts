@@ -2,8 +2,8 @@
 // bar's search, built from what the Monitor's integrations hold right now:
 // the Seerr requests waiting, the qBittorrent torrents and the Portainer and
 // Docker containers, on each integration with actions turned on (and the
-// site's two-factor, which every action needs, #367), the admin's outbound
-// buttons, and a Wake for each app with a MAC address. Each runs through
+// admin's own second factor, which every action needs, #367, #1089), the
+// admin's outbound buttons, and a Wake for each app with a MAC address. Each runs through
 // its route (/api/monitor/action, with its checks and its step-up for the
 // destructive verbs, /api/monitor/button or /api/monitor/wake).
 // Admins only: the route that serves these is.
@@ -42,13 +42,14 @@ export type PaletteAction = {
 
 const ACTING = new Set(["seerr", "qbittorrent", "portainer", "docker"]);
 
+// `actionsAllowed`: whether the admin asking may run actions (#367, #1089).
 export async function paletteActions(config: {
   integrations: Integration[];
-  auth: { totp: { enabled: boolean } };
+  actionsAllowed: boolean;
   settings: { webhooks: { buttons: WebhookButton[] } };
   apps: Pick<AppItem, "id" | "name" | "mac">[];
 }): Promise<PaletteAction[]> {
-  if (!config.auth.totp.enabled) return [];
+  if (!config.actionsAllowed) return [];
   // The admin's buttons, each by its name ("Run Goodnight").
   const buttons = config.settings.webhooks.buttons
     .filter((b) => b.name.trim() && b.url.trim())
@@ -149,11 +150,11 @@ async function actionsOf(i: Integration, label: string): Promise<PaletteAction[]
 // on the first Seerr with actions on, as actions whose words are the search
 // as typed, so each stays listed for it whatever Seerr matched on.
 export async function requestActions(
-  config: { integrations: Integration[]; auth: { totp: { enabled: boolean } } },
+  config: { integrations: Integration[]; actionsAllowed: boolean },
   query: string
 ): Promise<PaletteAction[]> {
   const q = query.trim();
-  if (!config.auth.totp.enabled || q.length < 2) return [];
+  if (!config.actionsAllowed || q.length < 2) return [];
   const seerr = config.integrations.find((i) => i.type === "seerr" && i.allowActions && isServiceConfigured(i));
   if (!seerr) return [];
   const label = integrationLabels(config.integrations)[seerr.id];

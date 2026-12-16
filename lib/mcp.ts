@@ -169,7 +169,8 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     admin: true,
     run: async (_args, ctx) => {
-      const snapshot = await getMonitorSnapshot(ctx.config.integrations, ctx.config.auth.totp.enabled);
+      // Read for status alone: a token runs no actions (#1089).
+      const snapshot = await getMonitorSnapshot(ctx.config.integrations, false);
       return {
         integrations: snapshot.map((e) => {
           // An *arr's week by the site's days (#752).

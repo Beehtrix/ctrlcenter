@@ -36,7 +36,8 @@ export type AdminInitial = {
   groups: Group[];
   integrations: Integration[];
   themes: ThemeEntryConfig[];
-  // Only the boolean crosses to the client, never the TOTP secret (#198).
+  // Whether this admin may run dashboard actions: their own second factor
+  // (#1089). Only the boolean crosses to the client, never a secret (#198).
   twoFactorEnabled: boolean;
   // The signed-in admin's own second factor, for the Security page's
   // pointer to the account page (#578): whether it has an authenticator,
@@ -137,9 +138,10 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
   );
   const monitored = useMemo(() => monitoredApps(items.apps).map(({ id, name }) => ({ id, name })), [items.apps]);
 
-  // Whether two-factor authentication is on (#384): Integrations needs it to
-  // unlock the actions opt-in (#367). It is changed on the account page
-  // (#578), outside this frame, which is read afresh on the way back in.
+  // Whether this admin may run dashboard actions (#384, #367): their own
+  // second factor, an authenticator or a passkey they signed in with
+  // (#1089), which unlocks the actions opt-in. It is changed on the account
+  // page (#578), outside this frame, which is read afresh on the way back in.
   const twoFactorEnabled = initial.twoFactorEnabled;
   const me = initial.me ?? { twoFactor: initial.twoFactorEnabled, passkeys: 0, twoFactorRequired: false };
 

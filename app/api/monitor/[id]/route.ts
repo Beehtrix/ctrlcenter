@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/api-auth";
+import { viewerOf } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { readConfigInternal } from "@/lib/config";
 import { getServiceDetail } from "@/lib/monitor-detail";
 
@@ -13,10 +14,11 @@ export async function GET(
 ) {
   const { id } = await params;
   const config = await readConfigInternal();
-  if (!(await isAdminRequest(request, config.auth))) {
+  const viewer = await viewerOf(request, config.auth);
+  if (!viewer?.isAdmin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const result = await getServiceDetail(id, config.integrations, config.auth.totp.enabled);
+  const result = await getServiceDetail(id, config.integrations, mayRunActions(viewer.account, viewer.session));
   // No such integration, or not configured — nothing to show.
   if (!result) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

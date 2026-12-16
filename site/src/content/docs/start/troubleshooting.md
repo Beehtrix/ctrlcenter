@@ -151,7 +151,7 @@ TrueNAS cancels a key that arrives over plain http. Make a new key, and use the 
 
 ### The action buttons aren't there
 
-They're off until you turn on **Allow actions from the dashboard** in the integration's settings, and that needs [two-factor sign-in](/guide/your-account/#two-factor-authentication).
+They're off until you turn on **Allow actions from the dashboard** in the integration's settings. Then each admin sees them only with [two-factor sign-in](/guide/your-account/#two-factor-authentication) on their own account, or after signing in with a passkey.
 
 ## Alerts
 

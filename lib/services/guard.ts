@@ -9,8 +9,9 @@
 //      app/api/monitor/route.
 //   3. Integration configured — enabled with a URL set (isServiceConfigured).
 //   4. allowActions opt-in — the per-integration write flag, default off.
-//   5. Two-factor authentication on (#367) — a write action is the most a
-//      stolen session could do, so it takes the second factor being in place.
+//   5. Two-factor authentication (#367) — a write action is the most a
+//      stolen session could do, so it takes the acting admin's own second
+//      factor (#1089): mayRunActions.
 //
 // requireAction runs gates 2–5 (gate 1 is the proxy's) and hands the route the
 // resolved config, or a typed failure it maps straight to a status + message.
@@ -19,10 +20,16 @@
 import type { NextRequest } from "next/server";
 import { viewerOf } from "../api-auth";
 import { readConfigInternal } from "../config";
+import { mayRunActions } from "../accounts";
 import type { Integration } from "../schema";
 import type { ServiceId } from "./ids";
 import { isServiceConfigured } from "./registry";
 import { resolveIntegration, type ResolvedIntegration } from "./resolve";
+
+// Why an admin without a second factor of their own is refused (#1089). A
+// token's account needs its authenticator: a token signs in with nothing.
+export const ACTIONS_NEED_TWO_FACTOR =
+  "Actions need two-factor authentication on your account, or a sign-in with a passkey";
 
 export type GuardFailure = { ok: false; status: number; error: string };
 export type GuardSuccess = {
@@ -63,12 +70,8 @@ export async function requireAction(
       error: "Actions are not enabled for this integration",
     };
   }
-  if (!config.auth.totp.enabled) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Actions need two-factor authentication to be on",
-    };
+  if (!mayRunActions(viewer.account, viewer.session)) {
+    return { ok: false, status: 403, error: ACTIONS_NEED_TWO_FACTOR };
   }
   return { ok: true, integration, cfg: resolveIntegration(integration), account: viewer.account.id };
 }

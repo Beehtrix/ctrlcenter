@@ -9,6 +9,7 @@ import {
   widgetForAdmin,
 } from "@/lib/config";
 import { needsSetup } from "@/lib/setup";
+import { mayRunActions } from "@/lib/accounts";
 import { readPublicConfig, requireAdminViewer } from "@/lib/api-auth";
 import { ADMIN_HOME } from "@/lib/admin-nav";
 import { overviewForRequest } from "@/lib/admin-overview-server";
@@ -50,8 +51,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         groups: config.groups,
         integrations: integrationsForAdmin(config.integrations),
         themes: config.themes,
-        // Only the boolean crosses to the client, never the TOTP secret (#198).
-        twoFactorEnabled: config.auth.totp.enabled,
+        // Whether this admin may run dashboard actions: their own second
+        // factor (#1089), not the founding admin's. Only the boolean crosses
+        // to the client, never a secret (#198).
+        twoFactorEnabled: mayRunActions(viewer.account, viewer.session),
         me: { twoFactor: viewer.account.totp.enabled, passkeys: viewer.account.passkeys.length, twoFactorRequired: viewer.account.requireTwoFactor },
         // What needs attention (#591), for the sidebar's counts.
         overview,

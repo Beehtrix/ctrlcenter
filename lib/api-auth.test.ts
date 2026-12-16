@@ -102,7 +102,7 @@ describe("admin authorization doesn't rely on the proxy alone", () => {
     for (const page of pages) {
       if (page === path.join("app", "admin", "login", "page.tsx")) continue;
       const source = await fs.readFile(path.join(ROOT, page), "utf8");
-      if (!source.includes("requireAdminPage(")) unguarded.push(page);
+      if (!source.includes("requireAdminPage(") && !source.includes("requireAdminViewer(")) unguarded.push(page);
     }
     expect(pages.length).toBeGreaterThan(1);
     expect(unguarded).toEqual([]);

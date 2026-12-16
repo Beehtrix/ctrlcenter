@@ -145,6 +145,12 @@ describe("POST /api/monitor/action target ids (#379)", () => {
     expect((await act(start)).status).toBe(200);
     expect(await latestAuditEntry()).toMatchObject({ kind: "action", account: FOUNDING_ACCOUNT_ID });
     const ada = await otherAdminSession("ada");
+    // With no second factor of her own she can't act, whatever the founding
+    // admin has (#1089); with her own authenticator she can.
+    const refused = await POST(request("/api/monitor/action", { method: "POST", body: start, session: ada }));
+    expect(refused.status).toBe(403);
+    const { activateTotp } = await import("@/lib/config");
+    await activateTotp("ada", "JBSWY3DPEHPK3PXP", []);
     const res = await POST(request("/api/monitor/action", { method: "POST", body: start, session: ada }));
     expect(res.status).toBe(200);
     expect(await latestAuditEntry()).toMatchObject({ kind: "action", account: "ada" });

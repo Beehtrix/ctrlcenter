@@ -4,7 +4,7 @@ import { configSchema } from "./schema";
 
 // A deployment with nothing to fix, to vary one fact at a time.
 const GREEN: SecurityFacts = {
-  totpEnabled: true,
+  adminsWithoutTwoFactor: [],
   passwordStored: true,
   passwordEnv: false,
   sessionSecret: "volume",
@@ -36,7 +36,12 @@ describe("securityChecklist (#367)", () => {
   });
 
   it("flags two-factor authentication off as red", () => {
-    expect(row({ totpEnabled: false }, "totp").level).toBe("bad");
+    expect(row({ adminsWithoutTwoFactor: ["admin"] }, "totp")).toMatchObject({
+      level: "bad",
+      detail: expect.stringContaining("Off for admin: a password alone signs in as that admin."),
+    });
+    // Every admin's own, not only the founding admin's (#1089).
+    expect(row({ adminsWithoutTwoFactor: ["sam", "kim"] }, "totp").detail).toContain("Off for sam, kim:");
   });
 
   it("grades the admin password: stored, env-only, none", () => {
@@ -312,9 +317,9 @@ describe("securityChecklist (#367)", () => {
       level: "ok",
       detail: expect.stringContaining("qBittorrent"),
     });
-    expect(row({ actionsOn: ["qBittorrent", "Portainer"], totpEnabled: false }, "actions")).toMatchObject({
-      level: "bad",
-      detail: expect.stringContaining("blocked"),
+    expect(row({ actionsOn: ["qBittorrent", "Portainer"], adminsWithoutTwoFactor: ["sam"] }, "actions")).toMatchObject({
+      level: "ok",
+      detail: expect.stringContaining("for the admins with two-factor authentication on, or signed in with a passkey"),
     });
     expect(row({ actionsOn: ["a", "b", "c", "d", "e"] }, "actions").detail).toContain("a, b, c and 2 more");
   });

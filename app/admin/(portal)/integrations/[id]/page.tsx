@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getSiteConfig, readConfigInternal } from "@/lib/config";
-import { requireAdminPage } from "@/lib/api-auth";
+import { requireAdminViewer } from "@/lib/api-auth";
+import { mayRunActions } from "@/lib/accounts";
 import { integrationPath } from "@/lib/admin-nav";
 import { getServiceDetail, liteIntegrationTarget } from "@/lib/monitor-detail";
 import { integrationLabels } from "@/lib/services/ids";
@@ -21,14 +22,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function Page({ params }: Params) {
   const { id } = await params;
-  await requireAdminPage(integrationPath(id));
+  const viewer = await requireAdminViewer(integrationPath(id));
   const site = await getSiteConfig();
   // A lite integration (#755) has no page: its address leads to the
   // service.
   const lite = liteIntegrationTarget(id, site.integrations, (await readConfigInternal()).apps);
   if (lite) redirect(lite);
   // An unknown id 404s the same way an unconfigured integration does.
-  const result = await getServiceDetail(id, site.integrations, site.twoFactorEnabled);
+  const result = await getServiceDetail(id, site.integrations, mayRunActions(viewer.account, viewer.session));
   if (!result) notFound();
   return <MonitorDetail initial={result} />;
 }

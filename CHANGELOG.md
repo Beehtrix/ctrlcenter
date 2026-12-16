@@ -1007,6 +1007,20 @@ here.
   sessions of whoever had just signed out. A page brought back that way after
   a sign-out now loads again at once, so it shows the browser as it is now.
   (#1109)
+- **Each admin needs their own two-factor sign-in to run dashboard actions.**
+  The integrations' actions (starting and stopping containers, approving
+  requests, deleting torrents), Wake and the outbound buttons checked only
+  the founding admin's two-factor. Once it was on, every other admin could
+  run them without a second factor of their own. While it was off, nobody
+  could, and turning it off, or saving the integrations, turned every
+  **Allow actions** off. Now each admin runs them with two-factor sign-in on
+  their own account, or after signing in with a passkey, and an API token
+  made as **Read and act** runs them only while its account has two-factor
+  sign-in on. **After upgrading**, an admin with neither sees the
+  integrations read-only until they turn it on under **My account →
+  Sign-in**; they can still turn an integration's actions off, but not on.
+  The Security checklist names every admin a password alone signs in as.
+  (#1089)
 
 ## [3.7.0] - 2026-12-13
 

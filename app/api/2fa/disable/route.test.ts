@@ -4,8 +4,8 @@ import { totpCode } from "@/lib/totp";
 import { FOUNDING_ACCOUNT_ID, integrationSchema } from "@/lib/schema";
 
 // Turning a second factor off (#198), for the caller's own account (#423).
-// Write actions follow the founding admin's factor, the one the action gate
-// reads, and no one else's (#455).
+// The integrations keep actions on whoever turns theirs off: each admin's
+// own second factor gates what they run (#455, #1089).
 let route: typeof import("./route");
 
 beforeAll(async () => {
@@ -37,14 +37,14 @@ describe("POST /api/2fa/disable", () => {
 
     const res = await disable(member, "KRSXG5CTMVRXEZLU");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, actionsDisabled: 0 });
+    expect(await res.json()).toEqual({ ok: true });
     const auth = (await readConfigInternal()).auth;
     expect(findAccount(auth, "sam")?.totp.enabled).toBe(false);
     expect(auth.totp.enabled).toBe(true);
     expect(await actionsOn()).toEqual([true]);
   });
 
-  it("turns write actions off when the founding admin's second factor goes off", async () => {
+  it("leaves write actions on when the founding admin's second factor goes off (#1089)", async () => {
     const { activateTotp, replaceIntegrations, readConfigInternal } = await import("@/lib/config");
     const admin = await adminSession();
     await activateTotp(FOUNDING_ACCOUNT_ID, "GEZDGNBVGY3TQOJQ", []);
@@ -53,8 +53,8 @@ describe("POST /api/2fa/disable", () => {
     ]);
     const res = await disable(admin, "GEZDGNBVGY3TQOJQ");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, actionsDisabled: 1 });
+    expect(await res.json()).toEqual({ ok: true });
     expect((await readConfigInternal()).auth.totp.enabled).toBe(false);
-    expect(await actionsOn()).toEqual([false]);
+    expect(await actionsOn()).toEqual([true]);
   });
 });

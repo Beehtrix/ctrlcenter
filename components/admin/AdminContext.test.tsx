@@ -177,11 +177,23 @@ describe("two-factor authentication and the admin (#384, #578)", () => {
     // #698: and the page is a link.
     const link = screen.getByRole("link", { name: "My account → Sign-in" });
     expect(link.getAttribute("href")).toBe("/account?section=sign-in");
-    // #1089: the gate reads the founding admin's second factor, so the
-    // hint names that account rather than the one reading it.
+    // #1089: each admin's own second factor, not the founding admin's.
     expect(link.parentElement!.textContent).toMatch(
-      /^Needs two-factor authentication on the founding account, admin: signed in as it, turn it on under My account → Sign-in first\./
+      /^Needs two-factor authentication on your own account: turn it on under My account → Sign-in, or sign in with a passkey\./
     );
+  });
+
+  // #1089: actions another admin turned on show as on, and one without a
+  // second factor of their own can turn them off, but not back on.
+  it("shows actions others turned on, and lets an admin without two-factor turn them off only", async () => {
+    const user = userEvent.setup();
+    admin({ integrations: [qb({ allowActions: true })] }).open(<IntegrationsPage snapshot={[]} />);
+    await configure(user, "qBittorrent", /^Page and tile/);
+    expect(actionsSwitch().checked).toBe(true);
+    expect(actionsSwitch().disabled).toBe(false);
+    await user.click(actionsSwitch());
+    expect(actionsSwitch().checked).toBe(false);
+    expect(actionsSwitch().disabled).toBe(true);
   });
 
   it("keeps Security to what is about the site, with a pointer to your own sign-in", () => {

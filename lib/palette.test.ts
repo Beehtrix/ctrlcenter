@@ -50,7 +50,7 @@ const APPS = [
 ];
 const config = (allowActions: boolean, totp: boolean, buttons = [] as typeof BUTTONS, apps = [] as typeof APPS) => ({
   integrations: integrations(allowActions),
-  auth: { totp: { enabled: totp } },
+  actionsAllowed: totp,
   settings: { webhooks: { buttons } },
   apps,
 });

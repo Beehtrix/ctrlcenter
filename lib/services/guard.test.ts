@@ -12,7 +12,7 @@ vi.mock("../api-auth", () => ({ viewerOf }));
 
 // The viewers the session gate sees: an admin account (not the founding one,
 // so the result's `account` is visibly the actor's, #457) and a member.
-const ADMIN = { isAdmin: true, account: { id: "ada" } };
+const ADMIN = { isAdmin: true, account: { id: "ada", totp: { enabled: true } }, session: {} };
 const MEMBER = { isAdmin: false, account: { id: "sam" } };
 
 import { requireAction } from "./guard";
@@ -62,11 +62,20 @@ describe("requireAction", () => {
     vi.unstubAllEnvs();
   });
 
-  it("refuses an opted-in integration while two-factor authentication is off (#367)", async () => {
-    viewerOf.mockResolvedValue(ADMIN);
-    withQbit({}, false);
+  // The acting admin's own second factor, not the founding admin's (#1089).
+  it("refuses an admin with no second factor of their own, whatever the founding admin has (#367, #1089)", async () => {
+    viewerOf.mockResolvedValue({ ...ADMIN, account: { id: "ada", totp: { enabled: false } } });
+    withQbit({}, true);
     const result = await requireAction(req, "qbit", "qbittorrent");
     expect(result).toMatchObject({ ok: false, status: 403, error: expect.stringContaining("two-factor") });
+  });
+
+  it("lets an admin act on their own authenticator, or a sign-in with a passkey, with the founding admin's off", async () => {
+    withQbit({}, false);
+    viewerOf.mockResolvedValue(ADMIN);
+    expect((await requireAction(req, "qbit", "qbittorrent")).ok).toBe(true);
+    viewerOf.mockResolvedValue({ ...ADMIN, account: { id: "ada", totp: { enabled: false } }, session: { twoFactor: true } });
+    expect((await requireAction(req, "qbit", "qbittorrent")).ok).toBe(true);
   });
 
   it("rejects a non-admin session with 401, before any config gate", async () => {

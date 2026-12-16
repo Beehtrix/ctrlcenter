@@ -425,9 +425,9 @@ export function Integrations() {
       <Part title="Actions from the page">
         <ol className={STEPS_CLASS}>
           <li>
-            Turn on two-factor sign-in for the founding admin account,{" "}
-            <strong>admin</strong>: signed in as it, under{" "}
-            <A href="/account?section=sign-in">My account → Sign-in</A>.
+            Turn on two-factor sign-in for your own account, under{" "}
+            <A href="/account?section=sign-in">My account → Sign-in</A>, or
+            sign in with a passkey. Each admin who runs actions needs one.
           </li>
           <li>
             On <strong>Admin → Integrations</strong>, press{" "}
@@ -445,10 +445,11 @@ export function Integrations() {
           there while they&apos;re off),
           to control them from the page — start, stop, or restart containers and
           read their logs; approve or decline requests; pause, resume, recheck or
-          delete torrents. Actions stay off until you enable them, need the
-          founding admin&apos;s two-factor sign-in on, ask before anything
-          destructive, and are logged on the server. Leave the switch off
-          and the dashboard can look but never touch.
+          delete torrents. Actions stay off until you enable them, need
+          two-factor sign-in on the account of the admin who runs them (or
+          a sign-in with a passkey), ask before anything destructive, and
+          are logged on the server. Leave the switch off and the dashboard
+          can look but never touch.
         </P>
       </Part>
       <Part title="Gluetun, the VPN guard">
@@ -895,7 +896,8 @@ export function InboundWebhooks() {
           undone, and it waits to be pressed again, and for you to confirm
           it&apos;s you if you haven&apos;t lately. Like the
           integrations&apos; actions, buttons are an admin&apos;s, and need
-          the founding admin&apos;s two-factor authentication on.
+          two-factor authentication on your own account, or a sign-in with a
+          passkey.
         </P>
       </Part>
       <Part title="Bursts">
