@@ -31,8 +31,9 @@ agreed on 2026-12-06:
     the workflows, the Dockerfile or the dependencies;
   - public communication beyond triage (announcements, discussions);
   - deleting anything: branches, tags, releases, issues, people's data
-    (but a run may delete a branch it created once its work has landed;
-    agreed 2026-12-13);
+    (but a run may delete a branch it created once its work has landed,
+    and the daily run a `wip/` branch whose issue is closed as completed;
+    agreed 2026-12-13 and 2026-12-15);
   - changing this section.
 
 After each block of work, report to the maintainer: what shipped, what was
